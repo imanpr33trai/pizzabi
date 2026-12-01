@@ -340,6 +340,19 @@ dependencies {
   implementation(libs.ktor.serialization.kotlinx.json)
   implementation(libs.okhttp)
   implementation(libs.razorpay.checkout)
+  // Razorpay's checkout POM declares standard-core as `LATEST`, so resolution
+  // otherwise follows Maven Central state and silently drifts away from the
+  // verified checksums. Pin the Maven-verified transitive versions instead.
+  constraints {
+    implementation(libs.razorpay.standard.core) {
+      version { strictly(libs.versions.razorpayStandardCore.get()) }
+      because("checkout 1.6.41 declares standard-core as LATEST")
+    }
+    implementation(libs.razorpay.core) {
+      version { strictly(libs.versions.razorpayCore.get()) }
+      because("standard-core 1.7.23 pins core 1.0.23")
+    }
+  }
   implementation("net.java.dev.jna:jna:${libs.versions.jna.get()}@aar")
 
   testImplementation(libs.androidx.compose.ui.test.junit4)
