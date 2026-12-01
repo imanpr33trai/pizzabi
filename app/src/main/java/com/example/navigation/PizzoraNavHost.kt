@@ -574,7 +574,8 @@ fun CustomerRoleShell(
           }
 
           when {
-            selectedIndex == 0 && catalogViewModel != null && menuState != null -> {
+            selectedIndex == 0 && catalogViewModel != null -> {
+              val menuState by catalogViewModel.uiState.collectAsStateWithLifecycle()
               CustomerMenuScreen(
                 uiState = menuState,
                 onSearchQueryChange = catalogViewModel::onSearchQueryChange,
@@ -587,201 +588,180 @@ fun CustomerRoleShell(
                 onAddCustomizedToCart = { prod, variant, crust, toppings, qty ->
                   cartViewModel?.addCustomizedPizza(prod, variant, crust, toppings, qty)
                 },
+                onAddConfiguredToCart = { input, displayName ->
+                  cartViewModel?.addConfiguredPizza(input, menuState.publicMenuSnapshot, displayName)
+                },
                 modifier = Modifier.weight(1f),
               )
             }
-          }
-        }
+            selectedIndex == 1 && cartViewModel != null -> {
+              val cartState by cartViewModel.uiState.collectAsStateWithLifecycle()
+              val quoteState = checkoutQuoteViewModel?.uiState?.collectAsStateWithLifecycle()?.value
 
-        when {
-          selectedIndex == 0 && catalogViewModel != null -> {
-            val menuState by catalogViewModel.uiState.collectAsStateWithLifecycle()
-            CustomerMenuScreen(
-              uiState = menuState,
-              onSearchQueryChange = catalogViewModel::onSearchQueryChange,
-              onCategorySelected = catalogViewModel::onCategorySelected,
-              onVegOnlyToggle = catalogViewModel::onVegOnlyToggle,
-              onClearFilters = catalogViewModel::clearFilters,
-              onRefreshMenu = { catalogViewModel.loadMenu(initialLoad = false) },
-              onOpenCustomizer = catalogViewModel::openCustomizer,
-              onDismissCustomizer = catalogViewModel::dismissCustomizer,
-              onAddCustomizedToCart = { prod, variant, crust, toppings, qty ->
-                cartViewModel?.addCustomizedPizza(prod, variant, crust, toppings, qty)
-              },
-              onAddConfiguredToCart = { input, displayName ->
-                cartViewModel?.addConfiguredPizza(input, menuState.publicMenuSnapshot, displayName)
-              },
-              modifier = Modifier.weight(1f),
-            )
-          }
-          selectedIndex == 1 && cartViewModel != null -> {
-            val cartState by cartViewModel.uiState.collectAsStateWithLifecycle()
-            val quoteState = checkoutQuoteViewModel?.uiState?.collectAsStateWithLifecycle()?.value
-
-            LaunchedEffect(cartState.items, cartState.subtotalPaise, checkoutQuoteViewModel) {
-              checkoutQuoteViewModel?.onCartChanged(cartState.items, cartState.subtotalPaise)
-            }
-
-            if (isCheckoutOpen && checkoutViewModel != null) {
-              val checkoutState by checkoutViewModel.uiState.collectAsStateWithLifecycle()
-              LaunchedEffect(Unit) {
-                checkoutViewModel.loadAddresses()
+              LaunchedEffect(cartState.items, cartState.subtotalPaise, checkoutQuoteViewModel) {
+                checkoutQuoteViewModel?.onCartChanged(cartState.items, cartState.subtotalPaise)
               }
-              CheckoutScreen(
-                uiState = checkoutState,
-                quoteState = quoteState,
-                itemCount = cartState.totalItemCount,
-                subtotalPaise = cartState.subtotalPaise,
-                onFulfillmentTypeChange = { type ->
-                  checkoutQuoteViewModel?.onFulfillmentTypeChange(type)
-                  checkoutViewModel.onFulfillmentChanged(type)
-                },
-                onSelectAddress = checkoutViewModel::selectAddress,
-                onOpenAddAddress = checkoutViewModel::openAddAddressDialog,
-                onDismissAddAddress = checkoutViewModel::dismissAddAddressDialog,
-                onSaveAddress = { label, line1, pincode, city ->
-                  checkoutViewModel.saveNewAddress(label, line1, pincode, city)
-                },
-                onSelectPaymentMethod = checkoutViewModel::selectPaymentMethod,
-                onPlaceOrder = {
-                  checkoutViewModel.placeOrder(
-                    cartItems = cartState.items,
-                    fulfillmentType = quoteState?.fulfillmentType ?: FulfillmentType.DELIVERY,
-                    couponCode = quoteState?.appliedCouponCode,
-                    onCartCleared = {
-                      cartViewModel.clearCart()
-                      checkoutQuoteViewModel?.removeCoupon()
-                    },
-                  )
-                },
-                onBackToCart = { isCheckoutOpen = false },
-                modifier = Modifier.weight(1f),
-                onCheckAddressZone = checkoutViewModel::checkSelectedAddressServiceability,
-                onScheduleTypeChange = { scheduleType ->
-                  checkoutViewModel.onScheduleTypeChange(
-                    scheduleType,
-                    quoteState?.fulfillmentType ?: FulfillmentType.DELIVERY,
-                  )
-                },
-                onSlotDateChange = { date ->
-                  checkoutViewModel.onSlotDateChange(
-                    date,
-                    quoteState?.fulfillmentType ?: FulfillmentType.DELIVERY,
-                  )
-                },
-                onSelectSlot = checkoutViewModel::selectSlot,
-                onRefreshSlots = {
-                  checkoutViewModel.loadAvailableSlots(
-                    quoteState?.fulfillmentType ?: FulfillmentType.DELIVERY,
-                  )
-                },
-                onSaveAddressWithDetails = { label, line1, line2, landmark, pincode, city, isDefault ->
-                  checkoutViewModel.saveNewAddress(
-                    label = label,
-                    line1 = line1,
-                    pincode = pincode,
-                    city = city,
-                    line2 = line2,
-                    landmark = landmark,
-                    isDefault = isDefault,
-                  )
-                },
-              )
-            } else {
-              CartScreen(
-                uiState = cartState,
-                onUpdateQuantity = cartViewModel::updateQuantity,
-                onRemoveItem = cartViewModel::removeItem,
-                onClearCart = cartViewModel::clearCart,
-                onValidateAndSync = cartViewModel::validateAndSyncCart,
+
+              if (isCheckoutOpen && checkoutViewModel != null) {
+                val checkoutState by checkoutViewModel.uiState.collectAsStateWithLifecycle()
+                LaunchedEffect(Unit) {
+                  checkoutViewModel.loadAddresses()
+                }
+                CheckoutScreen(
+                  uiState = checkoutState,
+                  quoteState = quoteState,
+                  itemCount = cartState.totalItemCount,
+                  subtotalPaise = cartState.subtotalPaise,
+                  onFulfillmentTypeChange = { type ->
+                    checkoutQuoteViewModel?.onFulfillmentTypeChange(type)
+                    checkoutViewModel.onFulfillmentChanged(type)
+                  },
+                  onSelectAddress = checkoutViewModel::selectAddress,
+                  onOpenAddAddress = checkoutViewModel::openAddAddressDialog,
+                  onDismissAddAddress = checkoutViewModel::dismissAddAddressDialog,
+                  onSaveAddress = { label, line1, pincode, city ->
+                    checkoutViewModel.saveNewAddress(label, line1, pincode, city)
+                  },
+                  onSelectPaymentMethod = checkoutViewModel::selectPaymentMethod,
+                  onPlaceOrder = {
+                    checkoutViewModel.placeOrder(
+                      cartItems = cartState.items,
+                      fulfillmentType = quoteState?.fulfillmentType ?: FulfillmentType.DELIVERY,
+                      couponCode = quoteState?.appliedCouponCode,
+                      onCartCleared = {
+                        cartViewModel.clearCart()
+                        checkoutQuoteViewModel?.removeCoupon()
+                      },
+                    )
+                  },
+                  onBackToCart = { isCheckoutOpen = false },
+                  modifier = Modifier.weight(1f),
+                  onCheckAddressZone = checkoutViewModel::checkSelectedAddressServiceability,
+                  onScheduleTypeChange = { scheduleType ->
+                    checkoutViewModel.onScheduleTypeChange(
+                      scheduleType,
+                      quoteState?.fulfillmentType ?: FulfillmentType.DELIVERY,
+                    )
+                  },
+                  onSlotDateChange = { date ->
+                    checkoutViewModel.onSlotDateChange(
+                      date,
+                      quoteState?.fulfillmentType ?: FulfillmentType.DELIVERY,
+                    )
+                  },
+                  onSelectSlot = checkoutViewModel::selectSlot,
+                  onRefreshSlots = {
+                    checkoutViewModel.loadAvailableSlots(
+                      quoteState?.fulfillmentType ?: FulfillmentType.DELIVERY,
+                    )
+                  },
+                  onSaveAddressWithDetails = { label, line1, line2, landmark, pincode, city, isDefault ->
+                    checkoutViewModel.saveNewAddress(
+                      label = label,
+                      line1 = line1,
+                      pincode = pincode,
+                      city = city,
+                      line2 = line2,
+                      landmark = landmark,
+                      isDefault = isDefault,
+                    )
+                  },
+                )
+              } else {
+                CartScreen(
+                  uiState = cartState,
+                  onUpdateQuantity = cartViewModel::updateQuantity,
+                  onRemoveItem = cartViewModel::removeItem,
+                  onClearCart = cartViewModel::clearCart,
+                  onValidateAndSync = cartViewModel::validateAndSyncCart,
+                  onBrowseMenu = { selectedIndex = 0 },
+                  modifier = Modifier.weight(1f),
+                  quoteState = quoteState,
+                  onFulfillmentTypeChange = { checkoutQuoteViewModel?.onFulfillmentTypeChange(it) },
+                  onPincodeInputChange = { checkoutQuoteViewModel?.onPincodeInputChange(it) },
+                  onCheckPincode = { checkoutQuoteViewModel?.applyPincodeCheck() },
+                  onCouponInputChange = { checkoutQuoteViewModel?.onCouponInputChange(it) },
+                  onApplyCoupon = { checkoutQuoteViewModel?.applyCouponCode(it) },
+                  onRemoveCoupon = { checkoutQuoteViewModel?.removeCoupon() },
+                  onOpenCouponPicker = { checkoutQuoteViewModel?.openCouponPicker() },
+                  onDismissCouponPicker = { checkoutQuoteViewModel?.dismissCouponPicker() },
+                  onProceedToCheckout = if (checkoutViewModel != null) {
+                    {
+                      isCheckoutOpen = true
+                    }
+                  } else {
+                    null
+                  },
+                )
+              }
+            }
+            selectedIndex == 2 && ordersViewModel != null -> {
+              val ordersState by ordersViewModel.uiState.collectAsStateWithLifecycle()
+              LaunchedEffect(Unit) {
+                ordersViewModel.loadOrders()
+              }
+              OrdersScreen(
+                uiState = ordersState,
+                onRefreshOrders = ordersViewModel::loadOrders,
+                onOpenOrder = ordersViewModel::openOrderDetail,
+                onBackToList = ordersViewModel::clearSelectedOrder,
+                onCancelOrder = ordersViewModel::cancelSelectedOrder,
                 onBrowseMenu = { selectedIndex = 0 },
+                onOpenPaymentSheet = ordersViewModel::openPaymentSheet,
+                onDismissPaymentSheet = ordersViewModel::dismissPaymentSheet,
+                onRetryPayment = { ordersViewModel.retryPayment() },
+                customerName = session.user.fullName,
+                customerEmail = session.user.email,
+                customerPhone = session.user.phone,
+                razorpayCheckoutLauncher = razorpayCheckoutLauncher,
+                onRazorpayLaunchStarted = ordersViewModel::markRazorpayLaunchStarted,
+                onRazorpaySdkError = { code, desc -> ordersViewModel.onRazorpaySdkError(code, desc, null) },
                 modifier = Modifier.weight(1f),
-                quoteState = quoteState,
-                onFulfillmentTypeChange = { checkoutQuoteViewModel?.onFulfillmentTypeChange(it) },
-                onPincodeInputChange = { checkoutQuoteViewModel?.onPincodeInputChange(it) },
-                onCheckPincode = { checkoutQuoteViewModel?.applyPincodeCheck() },
-                onCouponInputChange = { checkoutQuoteViewModel?.onCouponInputChange(it) },
-                onApplyCoupon = { checkoutQuoteViewModel?.applyCouponCode(it) },
-                onRemoveCoupon = { checkoutQuoteViewModel?.removeCoupon() },
-                onOpenCouponPicker = { checkoutQuoteViewModel?.openCouponPicker() },
-                onDismissCouponPicker = { checkoutQuoteViewModel?.dismissCouponPicker() },
-                onProceedToCheckout = if (checkoutViewModel != null) {
-                  {
-                    isCheckoutOpen = true
-                  }
+              )
+            }
+            selectedIndex == 3 && profileViewModel != null -> {
+              val profileState by profileViewModel.uiState.collectAsStateWithLifecycle()
+              LaunchedEffect(session.user.id, profileViewModel) {
+                profileViewModel.loadProfileAndAddresses(session.user)
+              }
+              CustomerProfileScreen(
+                uiState = profileState,
+                onRefresh = { profileViewModel.loadProfileAndAddresses(session.user) },
+                onOpenEditProfile = profileViewModel::openEditProfileDialog,
+                onDismissEditProfile = profileViewModel::dismissEditProfileDialog,
+                onSaveProfile = profileViewModel::saveProfile,
+                onOpenAddAddress = profileViewModel::openAddAddressDialog,
+                onOpenEditAddress = profileViewModel::openEditAddressDialog,
+                onDismissAddressDialog = profileViewModel::dismissAddressDialog,
+                onSaveAddress = profileViewModel::saveAddress,
+                onSetDefaultAddress = profileViewModel::setDefaultAddress,
+                onDeleteAddress = profileViewModel::deleteAddress,
+                onPincodeInputChange = profileViewModel::onPincodeCheckInputChange,
+                onCheckPincode = { profileViewModel.checkPincodeServiceability() },
+                onSignOut = onSignOut,
+                modifier = Modifier.weight(1f),
+                updateUiState = updateUiState,
+                onCheckForUpdates = onCheckForUpdates,
+                onOpenUpdateDialog = onOpenUpdateDialog,
+                onRetryUpdate = onRetryUpdate,
+              )
+            }
+            else -> {
+              RoleShellCard(
+                title = "${stringResource(R.string.role_customer_title)} • ${tabs[selectedIndex].first}",
+                subtitle = "Signed in as ${session.user.fullName} (${session.user.email})",
+                badge = "CUSTOMER",
+                onSignOut = if (selectedIndex == 3) {
+                  { showFallbackSignOutConfirm = true }
                 } else {
                   null
                 },
+                modifier = Modifier.weight(1f),
               )
             }
           }
-          selectedIndex == 2 && ordersViewModel != null -> {
-            val ordersState by ordersViewModel.uiState.collectAsStateWithLifecycle()
-            LaunchedEffect(Unit) {
-              ordersViewModel.loadOrders()
-            }
-            OrdersScreen(
-              uiState = ordersState,
-              onRefreshOrders = ordersViewModel::loadOrders,
-              onOpenOrder = ordersViewModel::openOrderDetail,
-              onBackToList = ordersViewModel::clearSelectedOrder,
-              onCancelOrder = ordersViewModel::cancelSelectedOrder,
-              onBrowseMenu = { selectedIndex = 0 },
-              onOpenPaymentSheet = ordersViewModel::openPaymentSheet,
-              onDismissPaymentSheet = ordersViewModel::dismissPaymentSheet,
-              onRetryPayment = { ordersViewModel.retryPayment() },
-              customerName = session.user.fullName,
-              customerEmail = session.user.email,
-              customerPhone = session.user.phone,
-              razorpayCheckoutLauncher = razorpayCheckoutLauncher,
-              onRazorpayLaunchStarted = ordersViewModel::markRazorpayLaunchStarted,
-              onRazorpaySdkError = { code, desc -> ordersViewModel.onRazorpaySdkError(code, desc, null) },
-              modifier = Modifier.weight(1f),
-            )
-          }
-          selectedIndex == 3 && profileViewModel != null -> {
-            val profileState by profileViewModel.uiState.collectAsStateWithLifecycle()
-            LaunchedEffect(session.user.id, profileViewModel) {
-              profileViewModel.loadProfileAndAddresses(session.user)
-            }
-            CustomerProfileScreen(
-              uiState = profileState,
-              onRefresh = { profileViewModel.loadProfileAndAddresses(session.user) },
-              onOpenEditProfile = profileViewModel::openEditProfileDialog,
-              onDismissEditProfile = profileViewModel::dismissEditProfileDialog,
-              onSaveProfile = profileViewModel::saveProfile,
-              onOpenAddAddress = profileViewModel::openAddAddressDialog,
-              onOpenEditAddress = profileViewModel::openEditAddressDialog,
-              onDismissAddressDialog = profileViewModel::dismissAddressDialog,
-              onSaveAddress = profileViewModel::saveAddress,
-              onSetDefaultAddress = profileViewModel::setDefaultAddress,
-              onDeleteAddress = profileViewModel::deleteAddress,
-              onPincodeInputChange = profileViewModel::onPincodeCheckInputChange,
-              onCheckPincode = { profileViewModel.checkPincodeServiceability() },
-              onSignOut = onSignOut,
-              modifier = Modifier.weight(1f),
-              updateUiState = updateUiState,
-              onCheckForUpdates = onCheckForUpdates,
-              onOpenUpdateDialog = onOpenUpdateDialog,
-              onRetryUpdate = onRetryUpdate,
-            )
-          }
-          else -> {
-            RoleShellCard(
-              title = "${stringResource(R.string.role_customer_title)} • ${tabs[selectedIndex].first}",
-              subtitle = "Signed in as ${session.user.fullName} (${session.user.email})",
-              badge = "CUSTOMER",
-              onSignOut = if (selectedIndex == 3) {
-                { showFallbackSignOutConfirm = true }
-              } else {
-                null
-              },
-              modifier = Modifier.weight(1f),
-            )
-          }
         }
       }
-    }
     }
 
     // Unified shell-level full-screen overlay host (Notifications today; Builder & Checkout in Phases 3 & 5)

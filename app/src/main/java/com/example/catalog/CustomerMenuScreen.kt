@@ -77,6 +77,8 @@ import com.example.ui.components.PizzoraMenuCardSkeleton
 import com.example.ui.components.PizzoraStatusBanner
 import com.example.ui.theme.LocalPizzoraSemanticColors
 import com.example.ui.theme.PizzoraMonoBody
+import com.example.ui.theme.PizzoraMonoTitle
+import com.example.ui.theme.WarmParchmentText
 import com.pizzora.contracts.CartItemInputDto
 import com.pizzora.contracts.CrustOptionDto
 import com.pizzora.contracts.Money
