@@ -696,6 +696,12 @@ jobs:
     # are fast CI; release tags build the signed production APK instead.
     if: ${{ github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' }}
     needs: [preflight, kotlin-contracts-and-backend, android-prep, test-android, test-android-instrumented]
+    # Export the staged artifact identity. Undeclared step outputs resolve to
+    # empty strings in downstream jobs, so any future artifact-based APK
+    # installation would receive an unresolved (possibly empty) path.
+    outputs:
+      artifact_name: ${{ steps.stage.outputs.artifact_name }}
+      apk_path: ${{ steps.stage.outputs.apk_path }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
@@ -770,8 +776,8 @@ jobs:
             ARTIFACT_ID="manual-${SHORT_SHA}"
           fi
           APK_SRC="app/build/outputs/apk/debug/app-debug.apk"
-          if [ ! -f "$APK_SRC" ]; then
-            echo "ERROR: Expected debug APK at $APK_SRC was not generated." >&2
+          if [ ! -s "$APK_SRC" ]; then
+            echo "ERROR: Expected debug APK at $APK_SRC is missing or empty." >&2
             exit 1
           fi
           mkdir -p preview-apks
@@ -786,6 +792,7 @@ jobs:
           name: ${{ steps.stage.outputs.artifact_name }}
           path: ${{ steps.stage.outputs.apk_path }}
           retention-days: 14
+          if-no-files-found: error
 
   build-release-apk:
     name: Stage 7 — Build Signed Production Release APK
@@ -970,8 +977,8 @@ jobs:
         run: |
           set -euo pipefail
           APK_SRC="app/build/outputs/apk/release/app-release.apk"
-          if [ ! -f "$APK_SRC" ]; then
-            echo "ERROR: Expected signed release APK at $APK_SRC was not generated." >&2
+          if [ ! -s "$APK_SRC" ]; then
+            echo "ERROR: Expected signed release APK at $APK_SRC is missing or empty." >&2
             exit 1
           fi
           ZIP_LIST="$(unzip -l "$APK_SRC")"
@@ -1100,6 +1107,7 @@ jobs:
             release-apks/SHA256SUMS.txt
             release-apks/release-notes.md
           retention-days: 30
+          if-no-files-found: error
 
   publish-github-release:
     name: Stage 7 — Create GitHub Release
@@ -1388,6 +1396,7 @@ jobs:
       - test-android-instrumented
       - backend-docker
       - rust-docker
+      - build-preview-apk
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -1414,6 +1423,7 @@ jobs:
           ANDROID_INSTRUMENTED: ${{ needs.test-android-instrumented.result }}
           BACKEND_DOCKER: ${{ needs.backend-docker.result }}
           RUST_DOCKER: ${{ needs.rust-docker.result }}
+          PREVIEW_APK: ${{ needs.build-preview-apk.result }}
         run: |
           set -euo pipefail
 
@@ -1483,10 +1493,11 @@ jobs:
           check "Stage 5 — Android Instrumentation Tests (API 36 Emulator)" "$ANDROID_INSTRUMENTED"
           check "Stage 6 — Kotlin Backend Docker (Validate Only)" "$BACKEND_DOCKER"
           check "Stage 6 — Rust Backend Docker (Validate Only)" "$RUST_DOCKER"
+          check "Stage 7 — Build Android Debug Preview APK" "$PREVIEW_APK"
 
           if [ "$failed" -eq 0 ]; then
             OUTCOME="✅ PASSED"
-            EXPLANATION="All 11 required validation stages concluded \`success\` for this run."
+            EXPLANATION="All 12 required validation stages concluded \`success\` for this run."
           else
             OUTCOME="❌ FAILED"
             EXPLANATION="At least one required validation stage did not conclude \`success\`. A skipped, cancelled, failed or missing stage is never accepted as validation."
