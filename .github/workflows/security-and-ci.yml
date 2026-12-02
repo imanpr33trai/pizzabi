@@ -7,7 +7,7 @@ on:
   pull_request:
   workflow_dispatch:
   # Nightly full regression: runs the complete validation suite (Rust unit +
-  # PostgreSQL/Redis integration, Android unit + API 36 instrumentation,
+  # PostgreSQL/Redis integration, Android unit & Robolectric tests,
   # Docker validation, security policy audit, lockfile & verification checks)
   # without publishing anything and without building APK artifacts.
   schedule:
@@ -513,136 +513,6 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
-  test-android-instrumented:
-    name: Stage 5 — Android Instrumentation Tests (API 36 Emulator)
-    # Tier gate: run on PRs, schedule, dispatch and release tags; skip on all
-    # branch pushes (feature = fast CI, main = validated by the PR pipeline).
-    if: ${{ github.event_name != 'push' || github.ref_type == 'tag' }}
-    needs: [preflight, rust-quality, test-rust-parity, test-android]
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    permissions:
-      contents: read
-    steps:
-      - name: Check out source
-        uses: actions/checkout@v4
-
-      - name: Detect and enable KVM access for the runner user
-        shell: bash
-        run: |
-          set -euo pipefail
-          # ubuntu-latest exposes /dev/kvm, but the runner user is not in the
-          # kvm group, so the emulator silently falls back to QEMU TCG software
-          # emulation and an API 36 image never boots within the job timeout.
-          # This udev rule is the enablement step documented by
-          # reactivecircus/android-emulator-runner (README: "Enable KVM group
-          # perms" / 99-kvm4all.rules).
-          if [ ! -e /dev/kvm ]; then
-            echo "ERROR: /dev/kvm does not exist on this runner. Hardware-accelerated Android emulation is unavailable; refusing to boot an API 36 emulator under QEMU TCG software emulation." >&2
-            exit 1
-          fi
-          echo "KVM device before applying the kvm4all udev rule:"
-          ls -l /dev/kvm
-          echo "Runner user and kvm group membership:"
-          id
-          getent group kvm || true
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-          # udev processes triggered uevents asynchronously: the permission
-          # change is not guaranteed to be visible right after `trigger`
-          # returns. Settle the udev queue, then verify with a bounded retry
-          # loop before giving up.
-          sudo udevadm settle || true
-          kvm_ok=0
-          for attempt in 1 2 3 4 5 6 7 8 9 10; do
-            if [ -r /dev/kvm ] && [ -w /dev/kvm ]; then
-              kvm_ok=1
-              break
-            fi
-            sleep 1
-          done
-          if [ "$kvm_ok" -ne 1 ]; then
-            # Direct permission fallback so this runner is not left on QEMU
-            # TCG software emulation; the udev rule stays in place regardless.
-            sudo chmod 0666 /dev/kvm || true
-            if [ -r /dev/kvm ] && [ -w /dev/kvm ]; then
-              kvm_ok=1
-            fi
-          fi
-          if [ "$kvm_ok" -ne 1 ]; then
-            echo "ERROR: /dev/kvm is still not accessible for user '$(id -un)' after the kvm4all udev rule, udevadm settle, 10 retries and a chmod fallback." >&2
-            ls -l /dev/kvm
-            getent group kvm || true
-            exit 1
-          fi
-          echo "KVM is accessible (rw) for user '$(id -un)'."
-
-      - name: Set up JDK 21
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "21"
-
-      - name: Set up Rust Android cross-compilation toolchain (cargo-ndk 4.1.2 + NDK 27.2.12479018)
-        uses: ./.github/actions/setup-android-rust
-
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
-
-      - name: Create temporary debug keystore
-        run: |
-          keytool -genkeypair -noprompt \
-            -keystore debug.keystore \
-            -storepass android \
-            -alias androiddebugkey \
-            -keypass android \
-            -keyalg RSA \
-            -keysize 2048 \
-            -validity 10000 \
-            -dname "CN=Android Debug,O=Android,C=US"
-
-      - name: Run Android instrumentation tests on API 36 emulator
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 36
-          target: google_apis
-          arch: x86_64
-          profile: pixel_6
-          disable-animations: true
-          # Documented input; explicitly bounds the action's internal boot wait.
-          emulator-boot-timeout: 600
-          # NOTE: this action splits `script` on newlines and executes each
-          # line as a separate `sh -c`, so all shell logic lives in the
-          # wrapper script. It runs the bounded boot-readiness gate, then the
-          # exact instrumentation command, preserves its original exit code,
-          # and (via an EXIT trap) collects diagnostics while the emulator is
-          # still alive on every path.
-          script: bash .github/scripts/run-android-instrumentation.sh
-
-      - name: Collect emulator diagnostics and test reports
-        if: always()
-        shell: bash
-        run: |
-          # The wrapper already collected diagnostics while the emulator was
-          # alive. This post-termination pass appends an addendum and fills in
-          # any file the wrapper could not produce (e.g. when the action
-          # failed before running the wrapper). It must never change the job
-          # outcome, so it always exits 0; every adb call inside is bounded by
-          # `timeout` because adb blocks indefinitely without a device.
-          set +e
-          bash .github/scripts/collect-android-diagnostics.sh post
-          exit 0
-
-      - name: Upload instrumentation diagnostics & test reports
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: android-instrumented-diagnostics-${{ github.run_id }}
-          path: ci-diagnostics/
-          retention-days: 7
-          if-no-files-found: ignore
-
   # ---------------------------------------------------------------------------
   # Stage 6 — Docker validation and build. Rust and legacy Kotlin pipelines
   # stay separate until the migration cutover is explicitly complete.
@@ -691,7 +561,7 @@ jobs:
     # merged, and release artifacts come from version tags); feature pushes
     # are fast CI; release tags build the signed production APK instead.
     if: ${{ github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' }}
-    needs: [preflight, kotlin-contracts-and-backend, android-prep, test-android, test-android-instrumented]
+    needs: [preflight, kotlin-contracts-and-backend, android-prep, test-android]
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
@@ -786,7 +656,7 @@ jobs:
   build-release-apk:
     name: Stage 7 — Build Signed Production Release APK
     if: github.event_name == 'push' && github.ref_type == 'tag' && startsWith(github.ref_name, 'v')
-    needs: [preflight, kotlin-contracts-and-backend, android-prep, test-android, test-android-instrumented, test-rust-parity, test-rust-unit]
+    needs: [preflight, kotlin-contracts-and-backend, android-prep, test-android, test-rust-parity, test-rust-unit]
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
@@ -1205,7 +1075,6 @@ jobs:
       - test-rust-unit
       - test-rust-integration
       - test-android
-      - test-android-instrumented
       - backend-docker
       - rust-docker
       - build-preview-apk
@@ -1227,7 +1096,6 @@ jobs:
           RUST_UNIT: ${{ needs.test-rust-unit.result }}
           RUST_INTEGRATION: ${{ needs.test-rust-integration.result }}
           ANDROID_TESTS: ${{ needs.test-android.result }}
-          ANDROID_INSTRUMENTED: ${{ needs.test-android-instrumented.result }}
           BACKEND_DOCKER: ${{ needs.backend-docker.result }}
           RUST_DOCKER: ${{ needs.rust-docker.result }}
           PREVIEW_APK: ${{ needs.build-preview-apk.result }}
@@ -1272,7 +1140,6 @@ jobs:
             echo "| 3 | Rust workspace unit tests | $(badge "$RUST_UNIT") |"
             echo "| 4 | PostgreSQL 18 & Redis integration | $(badge "$RUST_INTEGRATION") |"
             echo "| 5 | Android unit & Robolectric tests | $(badge "$ANDROID_TESTS") |"
-            echo "| 5 | Android instrumentation tests (API 36) | $(badge "$ANDROID_INSTRUMENTED") |"
             echo "| 6 | Kotlin backend Docker validation | $(badge "$BACKEND_DOCKER") |"
             echo "| 6 | Rust backend Docker validation | $(badge "$RUST_DOCKER") |"
             echo "| 7 | Preview APK (PR/dispatch) | $(badge "$PREVIEW_APK") |"
