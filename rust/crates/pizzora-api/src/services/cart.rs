@@ -271,13 +271,21 @@ pub async fn load_extended_catalog_ref_lookup(
     .fetch_all(&mut *conn)
     .await?;
     let mut standard_toppings = HashMap::with_capacity(std_topping_rows.len());
+    // Canonical display order (sort_order ASC, name ASC) per product, mirroring Kotlin
+    // `ModifierCatalog.load`; consumed by the core evaluation for view ordering.
+    let mut standard_topping_order: HashMap<Uuid, Vec<Uuid>> = HashMap::new();
     for r in std_topping_rows {
         let id: Uuid = r.try_get("id")?;
+        let product_id: Uuid = r.try_get("product_id")?;
+        standard_topping_order
+            .entry(product_id)
+            .or_default()
+            .push(id);
         standard_toppings.insert(
             id,
             CatalogStandardToppingRef {
                 id,
-                product_id: r.try_get("product_id")?,
+                product_id,
                 name: r.try_get("name")?,
                 is_veg: r.try_get("is_veg")?,
                 extra_price_paise: r.try_get("extra_price_paise")?,
@@ -347,7 +355,20 @@ pub async fn load_extended_catalog_ref_lookup(
         cheeses,
         sauces,
         standard_toppings,
-        half_and_half_configs,
+        standard_topping_order,
+        half_and_half_configs: {
+            // Normalize config topping arrays (dedupe + sort by UUID) so the exact-config
+            // check is order-insensitive against parse-normalized cart selections.
+            let mut normalized = HashMap::with_capacity(base.half_and_half_configs.len());
+            for (id, mut config) in base.half_and_half_configs {
+                config.left_topping_ids.sort();
+                config.left_topping_ids.dedup();
+                config.right_topping_ids.sort();
+                config.right_topping_ids.dedup();
+                normalized.insert(id, config);
+            }
+            normalized
+        },
         product_toppings,
     })
 }

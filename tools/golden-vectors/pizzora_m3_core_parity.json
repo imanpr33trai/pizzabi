@@ -1,0 +1,730 @@
+{
+  "source": "PIZZORA M3 canonical core business rules \u2014 accepted Kotlin behavior of record on ui-ux-changes (backend Phase8Modifiers.kt / CartService.kt / shared-contracts PricingEngine.kt) with the preserved Phase 8 contract docs/PHASE8_REVIEWED_CONTRACT_RESOLUTIONS.md (U8-01..U8-06). Both the Rust pizzora-core engine and the Kotlin backend/shared contracts must satisfy every vector byte-exactly.",
+  "issue_code_serial_names": [
+    "PRODUCT_UNAVAILABLE",
+    "VARIANT_UNAVAILABLE",
+    "CRUST_UNAVAILABLE",
+    "TOPPING_UNAVAILABLE",
+    "INVALID_QUANTITY",
+    "VARIANT_PRODUCT_MISMATCH",
+    "CHEESE_UNAVAILABLE",
+    "SAUCE_UNAVAILABLE",
+    "STANDARD_TOPPING_UNAVAILABLE",
+    "HALF_AND_HALF_UNAVAILABLE",
+    "HALF_AND_HALF_TOPPING_LIMIT_EXCEEDED",
+    "HALF_AND_HALF_LEFT_RIGHT_OVERLAP",
+    "STANDARD_TOPPING_NOT_IN_PRODUCT",
+    "CHEESE_NOT_IN_PRODUCT",
+    "SAUCE_NOT_IN_PRODUCT",
+    "HALF_AND_HALF_CONFIG_NOT_IN_PRODUCT"
+  ],
+  "half_and_half_rounding_vectors": [
+    {
+      "id": "HH-R-01",
+      "scenario": "even sum averages exactly",
+      "left_half_base_paise": 30400,
+      "right_half_base_paise": 29900,
+      "expected_average_paise": 30150
+    },
+    {
+      "id": "HH-R-02",
+      "scenario": "odd sum rounds half up (29961.5 -> 29962)",
+      "left_half_base_paise": 30023,
+      "right_half_base_paise": 29900,
+      "expected_average_paise": 29962
+    },
+    {
+      "id": "HH-R-03",
+      "scenario": "odd sum in the low paise range rounds half up (5.5 -> 6)",
+      "left_half_base_paise": 6,
+      "right_half_base_paise": 5,
+      "expected_average_paise": 6
+    },
+    {
+      "id": "HH-R-04",
+      "scenario": "odd sum in the low paise range rounds half up (4.5 -> 5)",
+      "left_half_base_paise": 4,
+      "right_half_base_paise": 5,
+      "expected_average_paise": 5
+    },
+    {
+      "id": "HH-R-05",
+      "scenario": "identical halves average to themselves",
+      "left_half_base_paise": 12345,
+      "right_half_base_paise": 12345,
+      "expected_average_paise": 12345
+    },
+    {
+      "id": "HH-R-06",
+      "scenario": "large odd sum stays exact without i64 overflow",
+      "left_half_base_paise": 9223372036854775807,
+      "right_half_base_paise": 9223372036854775806,
+      "expected_average_paise": 9223372036854775807
+    }
+  ],
+  "cart_modifier_evaluation_vectors": [
+    {
+      "id": "CE-01",
+      "scenario": "linear price: variant + crust + extra toppings + available cheese + available non-default standard toppings (U8-01)",
+      "product_id": "p1",
+      "variant_price_paise": 29900,
+      "crust_extra_paise": 0,
+      "topping_ids": [
+        "t1",
+        "t2"
+      ],
+      "cheese_id": "ch1",
+      "sauce_id": "sa1",
+      "standard_topping_ids": [
+        "st1",
+        "st2"
+      ],
+      "half_and_half_config_id": null,
+      "half_and_half_left_topping_ids": [],
+      "half_and_half_right_topping_ids": [],
+      "expected_unit_price_paise": 33400,
+      "expected_issue_codes": [],
+      "expected_is_available": true,
+      "expected_standard_views": [
+        {
+          "id": "st1",
+          "is_default": true,
+          "is_removed": false,
+          "extra_price_paise": 0,
+          "is_available": true
+        },
+        {
+          "id": "st2",
+          "is_default": false,
+          "is_removed": false,
+          "extra_price_paise": 300,
+          "is_available": true
+        },
+        {
+          "id": "st3",
+          "is_default": false,
+          "is_removed": false,
+          "extra_price_paise": 400,
+          "is_available": true
+        },
+        {
+          "id": "st4",
+          "is_default": false,
+          "is_removed": false,
+          "extra_price_paise": 0,
+          "is_available": false
+        }
+      ]
+    },
+    {
+      "id": "CE-02",
+      "scenario": "removed default standard topping is zero credit and flagged removed (U8-01/U8-06)",
+      "product_id": "p1",
+      "variant_price_paise": 29900,
+      "crust_extra_paise": 0,
+      "topping_ids": [],
+      "cheese_id": null,
+      "sauce_id": null,
+      "standard_topping_ids": [
+        "st2",
+        "st3"
+      ],
+      "half_and_half_config_id": null,
+      "half_and_half_left_topping_ids": [],
+      "half_and_half_right_topping_ids": [],
+      "expected_unit_price_paise": 30600,
+      "expected_issue_codes": [],
+      "expected_is_available": true,
+      "expected_standard_views": [
+        {
+          "id": "st1",
+          "is_default": true,
+          "is_removed": true,
+          "extra_price_paise": 0,
+          "is_available": true
+        },
+        {
+          "id": "st2",
+          "is_default": false,
+          "is_removed": false,
+          "extra_price_paise": 300,
+          "is_available": true
+        },
+        {
+          "id": "st3",
+          "is_default": false,
+          "is_removed": false,
+          "extra_price_paise": 400,
+          "is_available": true
+        },
+        {
+          "id": "st4",
+          "is_default": false,
+          "is_removed": false,
+          "extra_price_paise": 0,
+          "is_available": false
+        }
+      ]
+    },
+    {
+      "id": "CE-03",
+      "scenario": "inactive cheese contributes 0 and surfaces CHEESE_UNAVAILABLE (availability-gated extras)",
+      "product_id": "p1",
+      "variant_price_paise": 29900,
+      "crust_extra_paise": 0,
+      "topping_ids": [],
+      "cheese_id": "ch2",
+      "sauce_id": null,
+      "standard_topping_ids": [],
+      "half_and_half_config_id": null,
+      "half_and_half_left_topping_ids": [],
+      "half_and_half_right_topping_ids": [],
+      "expected_unit_price_paise": 29900,
+      "expected_issue_codes": [
+        "CHEESE_UNAVAILABLE"
+      ],
+      "expected_is_available": false,
+      "expected_standard_views": [
+        {
+          "id": "st1",
+          "is_default": true,
+          "is_removed": true,
+          "extra_price_paise": 0,
+          "is_available": true
+        },
+        {
+          "id": "st2",
+          "is_default": false,
+          "is_removed": false,
+          "extra_price_paise": 300,
+          "is_available": true
+        },
+        {
+          "id": "st3",
+          "is_default": false,
+          "is_removed": false,
+          "extra_price_paise": 400,
+          "is_available": true
+        },
+        {
+          "id": "st4",
+          "is_default": false,
+          "is_removed": false,
+          "extra_price_paise": 0,
+          "is_available": false
+        }
+      ]
+    },
+    {
+      "id": "CE-04",
+      "scenario": "cheese not resolvable on this product surfaces CHEESE_UNAVAILABLE in the availability pass and contributes 0",
+      "product_id": "p1",
+      "variant_price_paise": 29900,
+      "crust_extra_paise": 0,
+      "topping_ids": [],
+      "cheese_id": "ch3",
+      "sauce_id": null,
+      "standard_topping_ids": [],
+      "half_and_half_config_id": null,
+      "half_and_half_left_topping_ids": [],
+      "half_and_half_right_topping_ids": [],
+      "expected_unit_price_paise": 29900,
+      "expected_issue_codes": [
+        "CHEESE_UNAVAILABLE"
+      ],
+      "expected_is_available": false,
+      "expected_standard_views": [
+        {
+          "id": "st1",
+          "is_default": true,
+          "is_removed": true,
+          "extra_price_paise": 0,
+          "is_available": true
+        },
+        {
+          "id": "st2",
+          "is_default": false,
+          "is_removed": false,
+          "extra_price_paise": 300,
+          "is_available": true
+        },
+        {
+          "id": "st3",
+          "is_default": false,
+          "is_removed": false,
+          "extra_price_paise": 400,
+          "is_available": true
+        },
+        {
+          "id": "st4",
+          "is_default": false,
+          "is_removed": false,
+          "extra_price_paise": 0,
+          "is_available": false
+        }
+      ]
+    },
+    {
+      "id": "CE-05",
+      "scenario": "inactive half-and-half config prices linearly (no averaged halves, no surcharge) and surfaces HALF_AND_HALF_UNAVAILABLE",
+      "product_id": "p1",
+      "variant_price_paise": 29900,
+      "crust_extra_paise": 0,
+      "topping_ids": [],
+      "cheese_id": null,
+      "sauce_id": null,
+      "standard_topping_ids": [],
+      "half_and_half_config_id": "hh2",
+      "half_and_half_left_topping_ids": [
+        "t1"
+      ],
+      "half_and_half_right_topping_ids": [
+        "t2"
+      ],
+      "expected_unit_price_paise": 29900,
+      "expected_issue_codes": [
+        "HALF_AND_HALF_UNAVAILABLE"
+      ],
+      "expected_is_available": false,
+      "expected_half_view": {
+        "config_id": "hh2",
+        "surcharge_paise": 0,
+        "left_half_base_paise": 0,
+        "right_half_base_paise": 0,
+        "average_paise": 0,
+        "is_available": false
+      }
+    },
+    {
+      "id": "CE-06",
+      "scenario": "available half-and-half: averaged halves + fixed surcharge (U8-04)",
+      "product_id": "p1",
+      "variant_price_paise": 29900,
+      "crust_extra_paise": 0,
+      "topping_ids": [],
+      "cheese_id": null,
+      "sauce_id": null,
+      "standard_topping_ids": [],
+      "half_and_half_config_id": "hh1",
+      "half_and_half_left_topping_ids": [
+        "t1"
+      ],
+      "half_and_half_right_topping_ids": [
+        "t2"
+      ],
+      "expected_unit_price_paise": 31500,
+      "expected_issue_codes": [],
+      "expected_is_available": true,
+      "expected_half_view": {
+        "config_id": "hh1",
+        "surcharge_paise": 1000,
+        "left_half_base_paise": 30400,
+        "right_half_base_paise": 30600,
+        "average_paise": 30500,
+        "is_available": true
+      }
+    },
+    {
+      "id": "CE-07",
+      "scenario": "half-and-half odd-paise average rounds half up (29961.5 -> 29962)",
+      "product_id": "p1",
+      "variant_price_paise": 29900,
+      "crust_extra_paise": 0,
+      "topping_ids": [],
+      "cheese_id": null,
+      "sauce_id": null,
+      "standard_topping_ids": [],
+      "half_and_half_config_id": "hh1",
+      "half_and_half_left_topping_ids": [
+        "t5"
+      ],
+      "half_and_half_right_topping_ids": [],
+      "expected_unit_price_paise": 30962,
+      "expected_issue_codes": [],
+      "expected_is_available": true,
+      "expected_half_view": {
+        "config_id": "hh1",
+        "surcharge_paise": 1000,
+        "left_half_base_paise": 30023,
+        "right_half_base_paise": 29900,
+        "average_paise": 29962,
+        "is_available": true
+      }
+    },
+    {
+      "id": "CE-08",
+      "scenario": "overlapping halves surface HALF_AND_HALF_LEFT_RIGHT_OVERLAP and price linearly",
+      "product_id": "p1",
+      "variant_price_paise": 29900,
+      "crust_extra_paise": 0,
+      "topping_ids": [],
+      "cheese_id": null,
+      "sauce_id": null,
+      "standard_topping_ids": [],
+      "half_and_half_config_id": "hh1",
+      "half_and_half_left_topping_ids": [
+        "t1"
+      ],
+      "half_and_half_right_topping_ids": [
+        "t1"
+      ],
+      "expected_unit_price_paise": 29900,
+      "expected_issue_codes": [
+        "HALF_AND_HALF_LEFT_RIGHT_OVERLAP"
+      ],
+      "expected_is_available": false,
+      "expected_half_view": {
+        "config_id": "hh1",
+        "surcharge_paise": 0,
+        "left_half_base_paise": 0,
+        "right_half_base_paise": 0,
+        "average_paise": 0,
+        "is_available": false
+      }
+    },
+    {
+      "id": "CE-09",
+      "scenario": "more than 10 toppings on one half surfaces HALF_AND_HALF_TOPPING_LIMIT_EXCEEDED and prices linearly",
+      "product_id": "p1",
+      "variant_price_paise": 29900,
+      "crust_extra_paise": 0,
+      "topping_ids": [],
+      "cheese_id": null,
+      "sauce_id": null,
+      "standard_topping_ids": [],
+      "half_and_half_config_id": "hh1",
+      "half_and_half_left_topping_ids": [
+        "t1",
+        "t2",
+        "t3",
+        "t5",
+        "t6",
+        "t7",
+        "t8",
+        "t9",
+        "t10",
+        "t11",
+        "t12"
+      ],
+      "half_and_half_right_topping_ids": [],
+      "expected_unit_price_paise": 29900,
+      "expected_issue_codes": [
+        "HALF_AND_HALF_TOPPING_LIMIT_EXCEEDED"
+      ],
+      "expected_is_available": false,
+      "expected_half_view": {
+        "config_id": "hh1",
+        "surcharge_paise": 0,
+        "left_half_base_paise": 0,
+        "right_half_base_paise": 0,
+        "average_paise": 0,
+        "is_available": false
+      }
+    },
+    {
+      "id": "CE-10",
+      "scenario": "selected standard topping unknown to the product is never silently ignored",
+      "product_id": "p1",
+      "variant_price_paise": 29900,
+      "crust_extra_paise": 0,
+      "topping_ids": [],
+      "cheese_id": null,
+      "sauce_id": null,
+      "standard_topping_ids": [
+        "st9"
+      ],
+      "half_and_half_config_id": null,
+      "half_and_half_left_topping_ids": [],
+      "half_and_half_right_topping_ids": [],
+      "expected_unit_price_paise": 29900,
+      "expected_issue_codes": [
+        "STANDARD_TOPPING_UNAVAILABLE"
+      ],
+      "expected_is_available": false,
+      "expected_standard_views": [
+        {
+          "id": "st1",
+          "is_default": true,
+          "is_removed": true,
+          "extra_price_paise": 0,
+          "is_available": true
+        },
+        {
+          "id": "st2",
+          "is_default": false,
+          "is_removed": false,
+          "extra_price_paise": 300,
+          "is_available": true
+        },
+        {
+          "id": "st3",
+          "is_default": false,
+          "is_removed": false,
+          "extra_price_paise": 400,
+          "is_available": true
+        },
+        {
+          "id": "st4",
+          "is_default": false,
+          "is_removed": false,
+          "extra_price_paise": 0,
+          "is_available": false
+        }
+      ]
+    },
+    {
+      "id": "CE-11",
+      "scenario": "sauce not resolvable on this product surfaces SAUCE_UNAVAILABLE in the availability pass and contributes 0",
+      "product_id": "p1",
+      "variant_price_paise": 29900,
+      "crust_extra_paise": 0,
+      "topping_ids": [],
+      "cheese_id": null,
+      "sauce_id": "sa2",
+      "standard_topping_ids": [],
+      "half_and_half_config_id": null,
+      "half_and_half_left_topping_ids": [],
+      "half_and_half_right_topping_ids": [],
+      "expected_unit_price_paise": 29900,
+      "expected_issue_codes": [
+        "SAUCE_UNAVAILABLE"
+      ],
+      "expected_is_available": false,
+      "expected_standard_views": [
+        {
+          "id": "st1",
+          "is_default": true,
+          "is_removed": true,
+          "extra_price_paise": 0,
+          "is_available": true
+        },
+        {
+          "id": "st2",
+          "is_default": false,
+          "is_removed": false,
+          "extra_price_paise": 300,
+          "is_available": true
+        },
+        {
+          "id": "st3",
+          "is_default": false,
+          "is_removed": false,
+          "extra_price_paise": 400,
+          "is_available": true
+        },
+        {
+          "id": "st4",
+          "is_default": false,
+          "is_removed": false,
+          "extra_price_paise": 0,
+          "is_available": false
+        }
+      ]
+    }
+  ],
+  "cart_modifier_catalog_fixture": {
+    "products": [
+      {
+        "id": "p1",
+        "name": "Margherita",
+        "is_veg": true
+      },
+      {
+        "id": "p2",
+        "name": "Foreign Product",
+        "is_veg": false
+      }
+    ],
+    "toppings": [
+      {
+        "id": "t1",
+        "name": "Olives",
+        "is_veg": true,
+        "extra_price_paise": 500,
+        "is_active": true
+      },
+      {
+        "id": "t2",
+        "name": "Jalapenos",
+        "is_veg": true,
+        "extra_price_paise": 700,
+        "is_active": true
+      },
+      {
+        "id": "t3",
+        "name": "Chicken",
+        "is_veg": false,
+        "extra_price_paise": 900,
+        "is_active": true
+      },
+      {
+        "id": "t5",
+        "name": "Truffle",
+        "is_veg": true,
+        "extra_price_paise": 123,
+        "is_active": true
+      },
+      {
+        "id": "t6",
+        "name": "Pepperoni",
+        "is_veg": false,
+        "extra_price_paise": 110,
+        "is_active": true
+      },
+      {
+        "id": "t7",
+        "name": "Mushroom",
+        "is_veg": true,
+        "extra_price_paise": 120,
+        "is_active": true
+      },
+      {
+        "id": "t8",
+        "name": "Onion",
+        "is_veg": true,
+        "extra_price_paise": 130,
+        "is_active": true
+      },
+      {
+        "id": "t9",
+        "name": "Capsicum",
+        "is_veg": true,
+        "extra_price_paise": 140,
+        "is_active": true
+      },
+      {
+        "id": "t10",
+        "name": "Corn",
+        "is_veg": true,
+        "extra_price_paise": 150,
+        "is_active": true
+      },
+      {
+        "id": "t11",
+        "name": "Paprika",
+        "is_veg": true,
+        "extra_price_paise": 160,
+        "is_active": true
+      },
+      {
+        "id": "t12",
+        "name": "Garlic",
+        "is_veg": true,
+        "extra_price_paise": 170,
+        "is_active": true
+      }
+    ],
+    "product_toppings": {
+      "p1": [
+        "t1",
+        "t2",
+        "t3",
+        "t5",
+        "t6",
+        "t7",
+        "t8",
+        "t9",
+        "t10",
+        "t11",
+        "t12"
+      ]
+    },
+    "cheeses": [
+      {
+        "id": "ch1",
+        "product_id": "p1",
+        "name": "Mozzarella",
+        "extra_price_paise": 2000,
+        "is_active": true
+      },
+      {
+        "id": "ch2",
+        "product_id": "p1",
+        "name": "Cheddar",
+        "extra_price_paise": 1500,
+        "is_active": false
+      },
+      {
+        "id": "ch3",
+        "product_id": "p2",
+        "name": "Foreign Cheese",
+        "extra_price_paise": 3000,
+        "is_active": true
+      }
+    ],
+    "sauces": [
+      {
+        "id": "sa1",
+        "product_id": "p1",
+        "name": "Tomato",
+        "extra_price_paise": 0,
+        "is_active": true
+      },
+      {
+        "id": "sa2",
+        "product_id": "p2",
+        "name": "Pesto",
+        "extra_price_paise": 1500,
+        "is_active": true
+      }
+    ],
+    "standard_toppings": [
+      {
+        "id": "st1",
+        "product_id": "p1",
+        "name": "Mozzarella Base",
+        "is_veg": true,
+        "extra_price_paise": 0,
+        "is_default": true,
+        "is_active": true
+      },
+      {
+        "id": "st2",
+        "product_id": "p1",
+        "name": "Basil",
+        "is_veg": true,
+        "extra_price_paise": 300,
+        "is_default": false,
+        "is_active": true
+      },
+      {
+        "id": "st3",
+        "product_id": "p1",
+        "name": "Rocket",
+        "is_veg": true,
+        "extra_price_paise": 400,
+        "is_default": false,
+        "is_active": true
+      },
+      {
+        "id": "st4",
+        "product_id": "p1",
+        "name": "Inactive Extra",
+        "is_veg": true,
+        "extra_price_paise": 600,
+        "is_default": false,
+        "is_active": false
+      }
+    ],
+    "half_and_half_configs": [
+      {
+        "id": "hh1",
+        "product_id": "p1",
+        "name": "Two Taste",
+        "left_topping_ids": [],
+        "right_topping_ids": [],
+        "half_and_half_surcharge_paise": 1000,
+        "is_active": true
+      },
+      {
+        "id": "hh2",
+        "product_id": "p1",
+        "name": "Inactive Two Taste",
+        "left_topping_ids": [],
+        "right_topping_ids": [],
+        "half_and_half_surcharge_paise": 500,
+        "is_active": false
+      }
+    ]
+  }
+}

@@ -432,6 +432,11 @@ pub struct FfiPricedLineInputExtended {
     pub half_and_half_left_topping_extras: Option<Vec<i64>>,
     pub half_and_half_right_topping_extras: Option<Vec<i64>>,
     pub half_and_half_surcharge_paise: Option<i64>,
+    /// Topping identities for each half. Required for ID-keyed half-and-half validation
+    /// (limits, distinct count and left/right overlap) — accepted contract §7 requires
+    /// identity-keyed, never price-keyed, half-and-half validation.
+    pub half_and_half_left_topping_ids: Option<Vec<String>>,
+    pub half_and_half_right_topping_ids: Option<Vec<String>>,
     pub quantity: i32,
 }
 
@@ -846,10 +851,34 @@ pub fn pricing_calculate_standard_toppings_extra_paise(
 
 /// Validate half-and-half limits with the core constants and return the exact paise breakdown
 /// produced by the core pricing engine. No pricing arithmetic is duplicated here.
+///
+/// Validation is ID-keyed (accepted contract §7): limits, distinct-topping count and
+/// left/right overlap are computed on topping identities, never on prices. When the caller
+/// cannot supply topping IDs, only per-half length limits are checked — identity rules are
+/// enforced by `cart_validate_with_modifiers`, which always carries IDs.
 #[uniffi::export]
 pub fn pricing_validate_half_and_half(
     input: FfiPricedLineInputExtended,
 ) -> Result<FfiHalfAndHalfBreakdown, UniffiDomainError> {
+    let left_ids: Option<Vec<Uuid>> = input
+        .half_and_half_left_topping_ids
+        .as_ref()
+        .map(|raws| {
+            raws.iter()
+                .map(|raw| parse_ffi_uuid(raw, "half_and_half_left_topping_id"))
+                .collect::<Result<Vec<_>, _>>()
+        })
+        .transpose()?;
+    let right_ids: Option<Vec<Uuid>> = input
+        .half_and_half_right_topping_ids
+        .as_ref()
+        .map(|raws| {
+            raws.iter()
+                .map(|raw| parse_ffi_uuid(raw, "half_and_half_right_topping_id"))
+                .collect::<Result<Vec<_>, _>>()
+        })
+        .transpose()?;
+
     let core_input: PricedLineInputExtended = input.try_into()?;
     let half_and_half = core_input.half_and_half.as_ref().ok_or_else(|| {
         UniffiDomainError::Domain {
@@ -858,7 +887,16 @@ pub fn pricing_validate_half_and_half(
         }
     })?;
 
-    if half_and_half.left_topping_extras.len() > MAX_HALF_AND_HALF_TOPPINGS_PER_HALF {
+    let left_len = left_ids.as_ref().map_or(
+        half_and_half.left_topping_extras.len(),
+        |ids: &Vec<Uuid>| ids.len(),
+    );
+    let right_len = right_ids.as_ref().map_or(
+        half_and_half.right_topping_extras.len(),
+        |ids: &Vec<Uuid>| ids.len(),
+    );
+
+    if left_len > MAX_HALF_AND_HALF_TOPPINGS_PER_HALF {
         return Err(DomainError::HalfAndHalfToppingLimitExceeded {
             code: "HALF_AND_HALF_TOPPING_LIMIT_EXCEEDED",
             message: format!(
@@ -868,7 +906,7 @@ pub fn pricing_validate_half_and_half(
         }
         .into());
     }
-    if half_and_half.right_topping_extras.len() > MAX_HALF_AND_HALF_TOPPINGS_PER_HALF {
+    if right_len > MAX_HALF_AND_HALF_TOPPINGS_PER_HALF {
         return Err(DomainError::HalfAndHalfToppingLimitExceeded {
             code: "HALF_AND_HALF_TOPPING_LIMIT_EXCEEDED",
             message: format!(
@@ -879,28 +917,32 @@ pub fn pricing_validate_half_and_half(
         .into());
     }
 
-    let mut distinct: HashSet<&i64> = HashSet::new();
-    distinct.extend(half_and_half.left_topping_extras.iter());
-    distinct.extend(half_and_half.right_topping_extras.iter());
-    if distinct.len() > MAX_HALF_AND_HALF_DISTINCT_TOPPINGS {
-        return Err(DomainError::HalfAndHalfToppingLimitExceeded {
-            code: "HALF_AND_HALF_TOPPING_LIMIT_EXCEEDED",
-            message: format!(
-                "Half-and-half cannot have more than \
-                 {MAX_HALF_AND_HALF_DISTINCT_TOPPINGS} distinct toppings total."
-            ),
+    // Identity-keyed distinct/overlap checks run only when topping IDs are supplied;
+    // price-keyed approximations are prohibited (two distinct toppings can share a price).
+    if let (Some(left), Some(right)) = (&left_ids, &right_ids) {
+        let left_set: HashSet<&Uuid> = left.iter().collect();
+        let right_set: HashSet<&Uuid> = right.iter().collect();
+        if !left_set.is_disjoint(&right_set) {
+            return Err(DomainError::HalfAndHalfLeftRightOverlap {
+                code: "HALF_AND_HALF_LEFT_RIGHT_OVERLAP",
+                message: "Half-and-half left and right sides cannot share toppings.".to_owned(),
+            }
+            .into());
         }
-        .into());
-    }
 
-    let left_set: HashSet<_> = half_and_half.left_topping_extras.iter().collect();
-    let right_set: HashSet<_> = half_and_half.right_topping_extras.iter().collect();
-    if !left_set.is_disjoint(&right_set) {
-        return Err(DomainError::HalfAndHalfLeftRightOverlap {
-            code: "HALF_AND_HALF_LEFT_RIGHT_OVERLAP",
-            message: "Half-and-half left and right sides cannot share toppings.".to_owned(),
+        let mut distinct: HashSet<&Uuid> = HashSet::new();
+        distinct.extend(left.iter());
+        distinct.extend(right.iter());
+        if distinct.len() > MAX_HALF_AND_HALF_DISTINCT_TOPPINGS {
+            return Err(DomainError::HalfAndHalfToppingLimitExceeded {
+                code: "HALF_AND_HALF_TOPPING_LIMIT_EXCEEDED",
+                message: format!(
+                    "Half-and-half cannot have more than \
+                     {MAX_HALF_AND_HALF_DISTINCT_TOPPINGS} distinct toppings total."
+                ),
+            }
+            .into());
         }
-        .into());
     }
 
     let std_extra =
@@ -1042,7 +1084,9 @@ pub struct FfiCartValidationIssue {
 impl From<pizzora_core::CartValidationIssue> for FfiCartValidationIssue {
     fn from(i: pizzora_core::CartValidationIssue) -> Self {
         Self {
-            code: format!("{:?}", i.code),
+            // Canonical wire code (e.g. "PRODUCT_UNAVAILABLE"), byte-identical to the
+            // Kotlin `CartValidationIssueCode` @SerialName values. Never `format!("{:?}")`.
+            code: i.code.as_str().to_owned(),
             message: i.message,
         }
     }
@@ -1058,7 +1102,11 @@ impl From<pizzora_core::EvaluatedCartItem> for FfiEvaluatedCartItem {
             is_taxable: e.is_taxable,
             image_url: e.image_url,
             variant_id: e.variant_id,
-            size_code: e.size_code.map(|s| format!("{s:?}")),
+            size_code: e.size_code.map(|s| match s {
+                pizzora_core::SizeCode::Regular => "REGULAR".to_owned(),
+                pizzora_core::SizeCode::Medium => "MEDIUM".to_owned(),
+                pizzora_core::SizeCode::Large => "LARGE".to_owned(),
+            }),
             base_price_paise: e.base_price_paise,
             crust_id: e.crust_id,
             crust_name: e.crust_name,
@@ -1295,6 +1343,13 @@ fn build_catalog_lookup(
                 is_active: standard_topping.is_active,
             },
         );
+        // The platform supplies catalog order (sort_order ASC, name ASC); preserve it so
+        // evaluated views render in exactly the order the Kotlin backend produces.
+        lookup
+            .standard_topping_order
+            .entry(product_id)
+            .or_default()
+            .push(id);
     }
 
     for config in &catalog.half_and_half_configs {
@@ -2210,6 +2265,8 @@ mod tests {
                 .half_and_half
                 .as_ref()
                 .map(|h| h.left_topping_extras.clone()),
+            half_and_half_left_topping_ids: None,
+            half_and_half_right_topping_ids: None,
             half_and_half_right_topping_extras: inputs
                 .half_and_half
                 .as_ref()
@@ -2447,41 +2504,107 @@ mod tests {
 
     #[test]
     fn pricing_validate_half_and_half_limits() {
-        let half_input =
-            |left: Vec<i64>, right: Vec<i64>, surcharge: i64| FfiPricedLineInputExtended {
+        // ID-keyed input builder (canonical contract §7: identity, never price, drives
+        // distinct/overlap validation).
+        let half_input = |left_ids: Vec<String>, right_ids: Vec<String>, surcharge: i64| {
+            FfiPricedLineInputExtended {
                 variant_price_paise: 10_000,
                 crust_extra_paise: 100,
                 cheese_extra_paise: 0,
                 sauce_extra_paise: 0,
                 standard_toppings: vec![],
                 extra_topping_extras: vec![],
-                half_and_half_left_topping_extras: Some(left),
-                half_and_half_right_topping_extras: Some(right),
+                half_and_half_left_topping_extras: Some(vec![100; left_ids.len()]),
+                half_and_half_right_topping_extras: Some(vec![100; right_ids.len()]),
+                half_and_half_left_topping_ids: Some(left_ids),
+                half_and_half_right_topping_ids: Some(right_ids),
                 half_and_half_surcharge_paise: Some(surcharge),
                 quantity: 1,
-            };
+            }
+        };
+        let id = |n: u8| format!("00000000-0000-0000-0000-{n:012}");
+        let ids = |range: std::ops::Range<u8>| range.map(id).collect::<Vec<_>>();
 
-        // Test per-half limit from the core constant.
-        let left = (0..MAX_HALF_AND_HALF_TOPPINGS_PER_HALF as i64 + 1).collect::<Vec<_>>();
-        let result = pricing_validate_half_and_half(half_input(left, vec![], 0));
+        // Per-half limit from the core constant (ID-keyed).
+        let result = pricing_validate_half_and_half(half_input(
+            ids(0..MAX_HALF_AND_HALF_TOPPINGS_PER_HALF as u8 + 1),
+            vec![],
+            0,
+        ));
         assert!(result.is_err());
         assert!(format!("{}", result.unwrap_err()).contains("HALF_AND_HALF_TOPPING_LIMIT_EXCEEDED"));
 
-        // Test distinct-total limit from the core constant.
-        let half_size = MAX_HALF_AND_HALF_DISTINCT_TOPPINGS as i64 / 2 + 1;
-        let left = (0..half_size).collect::<Vec<_>>();
-        let right = (half_size..half_size * 2).collect::<Vec<_>>();
-        let result = pricing_validate_half_and_half(half_input(left, right, 0));
+        // Distinct-total limit from the core constant (ID-keyed).
+        let half_size = MAX_HALF_AND_HALF_DISTINCT_TOPPINGS as u8 / 2 + 1;
+        let result = pricing_validate_half_and_half(half_input(
+            ids(0..half_size),
+            ids(half_size..half_size * 2),
+            0,
+        ));
         assert!(result.is_err());
         assert!(format!("{}", result.unwrap_err()).contains("HALF_AND_HALF_TOPPING_LIMIT_EXCEEDED"));
 
-        // Test no left/right overlap.
-        let result = pricing_validate_half_and_half(half_input(vec![1, 2], vec![2, 3], 0));
+        // Left/right overlap is identity-keyed: a shared topping ID is rejected.
+        let result =
+            pricing_validate_half_and_half(half_input(vec![id(1), id(2)], vec![id(2), id(3)], 0));
         assert!(result.is_err());
         assert!(format!("{}", result.unwrap_err()).contains("HALF_AND_HALF_LEFT_RIGHT_OVERLAP"));
 
+        // Two DISTINCT toppings that share the same extra price must NOT be falsely
+        // rejected (the former price-keyed defect: equal prices ≠ same topping).
+        let same_price = |left_ids: Vec<String>, right_ids: Vec<String>| {
+            let mut input = half_input(left_ids, right_ids, 0);
+            input.half_and_half_left_topping_extras = Some(vec![100]);
+            input.half_and_half_right_topping_extras = Some(vec![100]);
+            input
+        };
+        let result = pricing_validate_half_and_half(same_price(vec![id(1)], vec![id(2)]));
+        assert!(
+            result.is_ok(),
+            "distinct toppings with equal prices must pass: {:?}",
+            result.err()
+        );
+
+        // Without IDs only the per-half length limits can be checked; no price-keyed
+        // identity approximation runs.
+        let extras_only = |left: Vec<i64>, right: Vec<i64>| FfiPricedLineInputExtended {
+            variant_price_paise: 10_000,
+            crust_extra_paise: 100,
+            cheese_extra_paise: 0,
+            sauce_extra_paise: 0,
+            standard_toppings: vec![],
+            extra_topping_extras: vec![],
+            half_and_half_left_topping_extras: Some(left),
+            half_and_half_right_topping_extras: Some(right),
+            half_and_half_left_topping_ids: None,
+            half_and_half_right_topping_ids: None,
+            half_and_half_surcharge_paise: Some(0),
+            quantity: 1,
+        };
+        let result = pricing_validate_half_and_half(extras_only(vec![1, 2], vec![2, 3]));
+        assert!(
+            result.is_ok(),
+            "equal prices without IDs must not imply overlap: {:?}",
+            result.err()
+        );
+        let result = pricing_validate_half_and_half(extras_only(
+            (0..=MAX_HALF_AND_HALF_TOPPINGS_PER_HALF as i64).collect(),
+            vec![],
+        ));
+        assert!(result.is_err());
+        assert!(format!("{}", result.unwrap_err()).contains("HALF_AND_HALF_TOPPING_LIMIT_EXCEEDED"));
+
+        // Malformed topping IDs are rejected, never silently coerced.
+        let mut bad = half_input(vec![id(1)], vec![id(2)], 0);
+        bad.half_and_half_left_topping_ids = Some(vec!["not-a-uuid".to_owned()]);
+        assert!(pricing_validate_half_and_half(bad).is_err());
+
         // Valid case.
-        let result = pricing_validate_half_and_half(half_input(vec![1, 2], vec![3, 4], 1000));
+        let result = pricing_validate_half_and_half(half_input(
+            vec![id(1), id(2)],
+            vec![id(3), id(4)],
+            1000,
+        ));
         assert!(result.is_ok());
         let breakdown = result.unwrap();
         assert_eq!(breakdown.surcharge_paise, 1000);
@@ -2561,6 +2684,8 @@ mod tests {
     const SAUCE: &str = "77777777-7777-7777-7777-777777777777";
     const STANDARD_TOPPING: &str = "88888888-8888-8888-8888-888888888888";
     const HALF_CONFIG: &str = "99999999-9999-9999-9999-999999999999";
+    const LEFT_TOPPING: &str = "aaaa0000-0000-0000-0000-000000000001";
+    const RIGHT_TOPPING: &str = "aaaa0000-0000-0000-0000-000000000002";
     const ORDER: &str = "cccccccc-cccc-cccc-cccc-cccccccccccc";
     const ORDER_ITEM: &str = "dddddddd-dddd-dddd-dddd-dddddddddddd";
     const ORDER_ITEM_2: &str = "eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee";
@@ -2828,6 +2953,8 @@ mod tests {
             extra_topping_extras: vec![],
             half_and_half_left_topping_extras: Some(vec![500]),
             half_and_half_right_topping_extras: Some(vec![700]),
+            half_and_half_left_topping_ids: Some(vec![LEFT_TOPPING.to_owned()]),
+            half_and_half_right_topping_ids: Some(vec![RIGHT_TOPPING.to_owned()]),
             half_and_half_surcharge_paise: Some(1_000),
             quantity: 1,
         };
@@ -2882,6 +3009,8 @@ mod tests {
             extra_topping_extras: vec![],
             half_and_half_left_topping_extras: None,
             half_and_half_right_topping_extras: None,
+            half_and_half_left_topping_ids: None,
+            half_and_half_right_topping_ids: None,
             half_and_half_surcharge_paise: None,
             quantity: 1,
         };
@@ -2904,5 +3033,130 @@ mod tests {
         let mut bad_catalog = test_catalog();
         bad_catalog.cheeses[0].id = "not-a-uuid".to_owned();
         assert!(cart_validate_with_modifiers(vec![valid_cart_item()], bad_catalog).is_err());
+    }
+
+    #[test]
+    fn ffi_issue_codes_use_canonical_screaming_snake_wire_names() {
+        // Accepted contract §7 / architecture §4: the FFI must expose the same wire codes
+        // as the Kotlin `CartValidationIssueCode` @SerialName values — never Debug text.
+        let cases = [
+            (
+                pizzora_core::CartValidationIssueCode::ProductUnavailable,
+                "PRODUCT_UNAVAILABLE",
+            ),
+            (
+                pizzora_core::CartValidationIssueCode::VariantUnavailable,
+                "VARIANT_UNAVAILABLE",
+            ),
+            (
+                pizzora_core::CartValidationIssueCode::CrustUnavailable,
+                "CRUST_UNAVAILABLE",
+            ),
+            (
+                pizzora_core::CartValidationIssueCode::ToppingUnavailable,
+                "TOPPING_UNAVAILABLE",
+            ),
+            (
+                pizzora_core::CartValidationIssueCode::InvalidQuantity,
+                "INVALID_QUANTITY",
+            ),
+            (
+                pizzora_core::CartValidationIssueCode::VariantProductMismatch,
+                "VARIANT_PRODUCT_MISMATCH",
+            ),
+            (
+                pizzora_core::CartValidationIssueCode::CheeseUnavailable,
+                "CHEESE_UNAVAILABLE",
+            ),
+            (
+                pizzora_core::CartValidationIssueCode::SauceUnavailable,
+                "SAUCE_UNAVAILABLE",
+            ),
+            (
+                pizzora_core::CartValidationIssueCode::StandardToppingUnavailable,
+                "STANDARD_TOPPING_UNAVAILABLE",
+            ),
+            (
+                pizzora_core::CartValidationIssueCode::HalfAndHalfUnavailable,
+                "HALF_AND_HALF_UNAVAILABLE",
+            ),
+            (
+                pizzora_core::CartValidationIssueCode::HalfAndHalfToppingLimitExceeded,
+                "HALF_AND_HALF_TOPPING_LIMIT_EXCEEDED",
+            ),
+            (
+                pizzora_core::CartValidationIssueCode::HalfAndHalfLeftRightOverlap,
+                "HALF_AND_HALF_LEFT_RIGHT_OVERLAP",
+            ),
+            (
+                pizzora_core::CartValidationIssueCode::StandardToppingNotInProduct,
+                "STANDARD_TOPPING_NOT_IN_PRODUCT",
+            ),
+            (
+                pizzora_core::CartValidationIssueCode::CheeseNotInProduct,
+                "CHEESE_NOT_IN_PRODUCT",
+            ),
+            (
+                pizzora_core::CartValidationIssueCode::SauceNotInProduct,
+                "SAUCE_NOT_IN_PRODUCT",
+            ),
+            (
+                pizzora_core::CartValidationIssueCode::HalfAndHalfConfigNotInProduct,
+                "HALF_AND_HALF_CONFIG_NOT_IN_PRODUCT",
+            ),
+        ];
+        for (variant, expected) in cases {
+            let issue = pizzora_core::CartValidationIssue {
+                code: variant,
+                message: "probe".to_owned(),
+            };
+            let ffi: FfiCartValidationIssue = issue.into();
+            assert_eq!(ffi.code, expected);
+        }
+    }
+
+    #[test]
+    fn ffi_size_codes_use_contract_serial_names() {
+        let evaluate = |size_code: Option<pizzora_core::SizeCode>| {
+            let core = pizzora_core::EvaluatedCartItem {
+                item_id: "line-0".to_owned(),
+                product_id: PRODUCT.to_owned(),
+                product_name: "P".to_owned(),
+                is_veg: true,
+                is_taxable: true,
+                image_url: None,
+                variant_id: VARIANT.to_owned(),
+                size_code,
+                base_price_paise: 1_000,
+                crust_id: CRUST.to_owned(),
+                crust_name: "Classic".to_owned(),
+                crust_extra_price_paise: 0,
+                toppings: vec![],
+                cheese: None,
+                sauce: None,
+                standard_toppings: vec![],
+                half_and_half: None,
+                quantity: 1,
+                unit_price_paise: 1_000,
+                line_total_paise: 1_000,
+                is_available: true,
+                issues: vec![],
+            };
+            let ffi: FfiEvaluatedCartItem = core.into();
+            ffi.size_code
+        };
+        assert_eq!(
+            evaluate(Some(pizzora_core::SizeCode::Regular)).as_deref(),
+            Some("REGULAR")
+        );
+        assert_eq!(
+            evaluate(Some(pizzora_core::SizeCode::Medium)).as_deref(),
+            Some("MEDIUM")
+        );
+        assert_eq!(
+            evaluate(Some(pizzora_core::SizeCode::Large)).as_deref(),
+            Some("LARGE")
+        );
+        assert_eq!(evaluate(None), None);
     }
 }

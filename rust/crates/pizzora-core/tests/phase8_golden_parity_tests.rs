@@ -770,7 +770,7 @@ fn validation_rejects_inactive_and_foreign_modifiers() {
 }
 
 #[test]
-fn validation_enforces_half_and_half_limits_without_config_id() {
+fn validation_enforces_half_and_half_config_requirement_and_limits() {
     let product = test_uuid(1);
     let base_topping = test_uuid(4);
     let mut lookup = valid_lookup();
@@ -797,37 +797,92 @@ fn validation_enforces_half_and_half_limits_without_config_id() {
             },
         );
     }
+    // A valid, active half-and-half config owned by the product (canonical requirement:
+    // half toppings always reference a config, Kotlin CartService.validateModifierRefs).
+    let config_id = test_uuid(30);
+    lookup.half_and_half_configs.insert(
+        config_id,
+        CatalogHalfAndHalfConfigRef {
+            id: config_id,
+            product_id: product,
+            name: "Two Taste".to_owned(),
+            left_topping_ids: vec![],
+            right_topping_ids: vec![],
+            half_and_half_surcharge_paise: 1_000,
+            is_active: true,
+        },
+    );
 
-    // >10 toppings on the left half, with NO config ID.
+    // Half toppings with NO config ID are rejected (canonical wire behavior).
     let mut item = valid_item();
+    item.half_and_half_left_topping_ids = vec![available[0]];
+    let err = CartValidation::ensure_catalog_fk_references(&[item], &lookup)
+        .expect_err("half toppings without a config ID must be rejected");
+    assert_validation_code(err, "HALF_AND_HALF_UNAVAILABLE");
+
+    // >10 toppings on the left half, with a valid config ID.
+    let mut item = valid_item();
+    item.half_and_half_config_id = Some(config_id);
     item.half_and_half_left_topping_ids = available[..11].to_vec();
     let err = CartValidation::ensure_catalog_fk_references(&[item], &lookup)
-        .expect_err("left-half limit must apply without config ID");
+        .expect_err("left-half limit must apply");
     assert_validation_code(err, "HALF_AND_HALF_TOPPING_LIMIT_EXCEEDED");
 
-    // >15 distinct toppings total (8 left + 8 right), with NO config ID.
+    // >15 distinct toppings total (8 left + 8 right), with a valid config ID.
     let mut item = valid_item();
+    item.half_and_half_config_id = Some(config_id);
     item.half_and_half_left_topping_ids = available[..8].to_vec();
     item.half_and_half_right_topping_ids = available[8..16].to_vec();
     let err = CartValidation::ensure_catalog_fk_references(&[item], &lookup)
-        .expect_err("distinct limit must apply without config ID");
+        .expect_err("distinct limit must apply");
     assert_validation_code(err, "HALF_AND_HALF_TOPPING_LIMIT_EXCEEDED");
 
-    // Left/right overlap, with NO config ID.
+    // Left/right overlap, with a valid config ID.
     let mut item = valid_item();
+    item.half_and_half_config_id = Some(config_id);
     item.half_and_half_left_topping_ids = vec![base_topping, test_uuid(5)];
     item.half_and_half_right_topping_ids = vec![base_topping];
     let err = CartValidation::ensure_catalog_fk_references(&[item], &lookup)
-        .expect_err("overlap must apply without config ID");
+        .expect_err("overlap must apply");
     assert_validation_code(err, "HALF_AND_HALF_LEFT_RIGHT_OVERLAP");
 
-    // Half-and-half topping absent from product_toppings must be rejected.
+    // Half-and-half topping absent from product_toppings must be rejected with the
+    // canonical TOPPING_UNAVAILABLE code (Kotlin validateModifierRefs).
     let foreign_topping = test_uuid(200);
     let mut item = valid_item();
+    item.half_and_half_config_id = Some(config_id);
     item.half_and_half_left_topping_ids = vec![foreign_topping];
     let err = CartValidation::ensure_catalog_fk_references(&[item], &lookup)
         .expect_err("foreign half-and-half topping must be rejected");
-    assert_validation_code(err, "STANDARD_TOPPING_NOT_IN_PRODUCT");
+    assert_validation_code(err, "TOPPING_UNAVAILABLE");
+
+    // A half topping known to the toppings table but absent from product_toppings is
+    // likewise TOPPING_UNAVAILABLE (existence AND product membership are required).
+    let unlisted_topping = test_uuid(201);
+    lookup.toppings.insert(
+        unlisted_topping,
+        CatalogToppingRef {
+            id: unlisted_topping,
+            name: "Unlisted".to_owned(),
+            is_veg: true,
+            extra_price_paise: 100,
+            is_active: true,
+        },
+    );
+    let mut item = valid_item();
+    item.half_and_half_config_id = Some(config_id);
+    item.half_and_half_right_topping_ids = vec![unlisted_topping];
+    let err = CartValidation::ensure_catalog_fk_references(&[item], &lookup)
+        .expect_err("unlisted half-and-half topping must be rejected");
+    assert_validation_code(err, "TOPPING_UNAVAILABLE");
+
+    // A valid selection with a config ID passes.
+    let mut item = valid_item();
+    item.half_and_half_config_id = Some(config_id);
+    item.half_and_half_left_topping_ids = vec![available[0], available[1]];
+    item.half_and_half_right_topping_ids = vec![available[2]];
+    CartValidation::ensure_catalog_fk_references(&[item], &lookup)
+        .expect("valid half-and-half selection with config ID must pass");
 }
 
 #[test]

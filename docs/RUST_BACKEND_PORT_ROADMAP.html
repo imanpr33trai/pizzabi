@@ -1,0 +1,2313 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="description" content="PIZZORA Rust backend port roadmap: milestones, dependencies, tasks, blockers, architecture, evidence and offline progress tracking.">
+  <title>PIZZORA Rust Backend Port Roadmap</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0b0d10;
+      --bg-elev-1: #12161b;
+      --bg-elev-2: #171d24;
+      --bg-hover: #1e262f;
+      --surface: #131920;
+      --border: #263039;
+      --border-strong: #38454f;
+      --text: #e8edf2;
+      --text-muted: #9aa7b4;
+      --text-subtle: #74828f;
+      --accent: #64b5f6;
+      --accent-soft: rgba(100,181,246,.14);
+      --green: #4ade80;
+      --green-soft: rgba(74,222,128,.13);
+      --amber: #fbbf24;
+      --amber-soft: rgba(251,191,36,.14);
+      --red: #f87171;
+      --red-soft: rgba(248,113,113,.14);
+      --purple: #c4b5fd;
+      --purple-soft: rgba(196,181,253,.13);
+      --cyan: #67e8f9;
+      --cyan-soft: rgba(103,232,249,.13);
+      --focus: #ffd54f;
+      --shadow: 0 10px 28px rgba(0,0,0,.28);
+      --radius: 14px;
+      --radius-sm: 9px;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+      --sans: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+      --content-width: 1360px;
+      --nav-height: 58px;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background:
+        radial-gradient(1000px 480px at 80% -18%, rgba(100,181,246,.075), transparent 62%),
+        radial-gradient(740px 360px at 8% 0%, rgba(196,181,253,.055), transparent 65%),
+        var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      font-size: 15px;
+      line-height: 1.5;
+      -webkit-text-size-adjust: 100%;
+    }
+
+    .skip-link {
+      position: fixed;
+      top: -60px;
+      left: 12px;
+      z-index: 1000;
+      background: var(--accent);
+      color: #071017;
+      border: 0;
+      border-radius: 8px;
+      padding: 10px 16px;
+      font-weight: 800;
+      transition: top .18s ease;
+    }
+    .skip-link:focus { top: 12px; }
+
+    .storage-banner {
+      position: fixed;
+      z-index: 940;
+      left: 50%;
+      bottom: 16px;
+      transform: translateX(-50%);
+      max-width: min(760px, calc(100vw - 24px));
+      background: #20242a;
+      border: 1px solid var(--border-strong);
+      border-radius: 12px;
+      padding: 10px 13px;
+      box-shadow: var(--shadow);
+      color: var(--text);
+      font-size: 13px;
+      display: none;
+    }
+    .storage-banner.visible { display: block; }
+    .storage-banner button { margin-left: 8px; }
+
+    header.masthead {
+      max-width: var(--content-width);
+      margin: 0 auto;
+      padding: 26px 18px 18px;
+      display: grid;
+      grid-template-columns: minmax(0,1fr) auto;
+      gap: 18px;
+      align-items: end;
+    }
+    .eyebrow {
+      color: var(--accent);
+      text-transform: uppercase;
+      letter-spacing: .16em;
+      font-size: 11px;
+      font-weight: 800;
+      margin: 0 0 7px;
+    }
+    h1 {
+      margin: 0;
+      font-size: clamp(26px, 4vw, 40px);
+      line-height: 1.08;
+      letter-spacing: -.028em;
+      font-weight: 830;
+    }
+    .subtitle {
+      max-width: 850px;
+      margin: 9px 0 0;
+      color: var(--text-muted);
+      font-size: 14px;
+    }
+    .audit-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 11px;
+      border: 1px solid var(--border);
+      background: rgba(18,24,31,.92);
+      border-radius: 999px;
+      color: var(--text-muted);
+      font-size: 12px;
+      margin-top: 10px;
+    }
+    .audit-chip strong { color: var(--text); font-weight: 700; }
+    .audit-chip .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--amber); box-shadow: 0 0 0 4px var(--amber-soft); }
+
+    nav.view-tabs {
+      position: sticky;
+      top: 0;
+      z-index: 500;
+      border-top: 1px solid rgba(255,255,255,.045);
+      border-bottom: 1px solid var(--border);
+      background: rgba(10,12,15,.94);
+      backdrop-filter: blur(12px);
+    }
+    .tabs-inner {
+      max-width: var(--content-width);
+      margin: auto;
+      padding: 0 10px;
+      display: flex;
+      gap: 4px;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .tabs-inner::-webkit-scrollbar { display: none; }
+    .tab {
+      flex: 0 0 auto;
+      appearance: none;
+      border: 0;
+      background: transparent;
+      color: var(--text-muted);
+      min-height: var(--nav-height);
+      padding: 0 13px;
+      font: inherit;
+      font-size: 13px;
+      font-weight: 720;
+      border-bottom: 3px solid transparent;
+      border-top: 3px solid transparent;
+      cursor: pointer;
+      transition: color .18s ease, background-color .18s ease, border-color .18s ease;
+    }
+    .tab:hover, .tab:focus-visible { color: var(--text); background: rgba(255,255,255,.035); }
+    .tab[aria-selected="true"] {
+      color: var(--text);
+      border-bottom-color: var(--accent);
+      background: linear-gradient(180deg, transparent, var(--accent-soft));
+    }
+
+    main { max-width: var(--content-width); margin: auto; padding: 0 18px 78px; }
+    section.view { display: none; animation: view-enter .24s ease both; }
+    section.view.active { display: block; }
+    .view-head { display: flex; justify-content: space-between; align-items: end; gap: 16px; margin: 26px 0 16px; }
+    .view-head h2 { margin: 0; font-size: clamp(21px,2.4vw,27px); letter-spacing: -.02em; }
+    .view-head p { margin: 5px 0 0; color: var(--text-muted); max-width: 820px; }
+    .view-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+    .card {
+      background: linear-gradient(180deg, rgba(255,255,255,.021), transparent 46%), var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: 0 3px 14px rgba(0,0,0,.12);
+    }
+    .section-card { padding: 18px; margin-bottom: 16px; }
+    .section-card > h3 { margin: 0 0 10px; font-size: 16px; }
+    .section-card > .muted { margin: 0 0 14px; font-size: 13px; color: var(--text-muted); }
+
+    .metrics-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0,1fr));
+      gap: 11px;
+      margin-bottom: 14px;
+    }
+    .metric {
+      padding: 14px 15px 12px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      background: linear-gradient(180deg, rgba(255,255,255,.024), transparent 58%), var(--bg-elev-1);
+      min-width: 0;
+    }
+    .metric-label {
+      display: flex; align-items: center; justify-content: space-between;
+      color: var(--text-subtle);
+      font-size: 10.5px; font-weight: 820; letter-spacing: .1em; text-transform: uppercase;
+      margin-bottom: 7px;
+    }
+    .metric-value { font-size: 24px; font-weight: 780; line-height: 1; }
+    .metric-sub { margin-top: 6px; color: var(--text-muted); font-size: 12px; }
+    .metric.accent .metric-value { color: var(--accent); }
+    .metric.green .metric-value { color: var(--green); }
+    .metric.amber .metric-value { color: var(--amber); }
+    .metric.red .metric-value { color: var(--red); }
+
+    .progress-track {
+      height: 7px; width: 100%; overflow: hidden;
+      background: #1d252d; border: 1px solid #29323c; border-radius: 999px;
+    }
+    .progress-fill {
+      height: 100%; width: 0; border-radius: inherit;
+      background: linear-gradient(90deg, #3e8ec4, var(--accent));
+      transition: width .5s cubic-bezier(.2,.7,.3,1);
+    }
+    .progress-fill.green { background: linear-gradient(90deg, #2f9e5b, var(--green)); }
+    .progress-fill.amber { background: linear-gradient(90deg, #b97e15, var(--amber)); }
+    .progress-fill.red { background: linear-gradient(90deg, #b65050, var(--red)); }
+    .progress-row { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 10px; align-items: center; }
+    .progress-value { color: var(--text-muted); font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+    .status-pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-elev-2);
+      color: var(--text-muted);
+      padding: 3px 8px; border-radius: 999px;
+      font-size: 10.5px; font-weight: 820; letter-spacing: .055em; text-transform: uppercase;
+      white-space: nowrap;
+    }
+    .status-pill::before { content:""; width:6px; height:6px; border-radius:50%; background: currentColor; }
+    .status-pill.not_started { color:#b8c4cf; }
+    .status-pill.in_progress { color: var(--accent); background: var(--accent-soft); border-color: rgba(100,181,246,.32); }
+    .status-pill.ready_for_review { color: var(--cyan); background: var(--cyan-soft); border-color: rgba(103,232,249,.28); }
+    .status-pill.blocked { color: var(--red); background: var(--red-soft); border-color: rgba(248,113,113,.28); }
+    .status-pill.complete { color: var(--green); background: var(--green-soft); border-color: rgba(74,222,128,.25); }
+
+    .badge {
+      display: inline-flex; align-items: center; gap: 5px;
+      border: 1px solid var(--border);
+      background: var(--bg-elev-1); color: var(--text-muted);
+      border-radius: 999px; padding: 2.5px 7px;
+      font-size: 10.5px; font-weight: 750; white-space: nowrap;
+    }
+    .badge.owner { color: var(--purple); background: var(--purple-soft); border-color: rgba(196,181,253,.25); }
+    .badge.critical { color: var(--red); background: var(--red-soft); border-color: rgba(248,113,113,.25); }
+    .badge.high { color: var(--amber); background: var(--amber-soft); border-color: rgba(251,191,36,.25); }
+    .badge.medium { color: var(--accent); background: var(--accent-soft); border-color: rgba(100,181,246,.25); }
+    .badge.low { color: #b8c4cf; }
+    .badge.available { color: var(--green); background: var(--green-soft); border-color: rgba(74,222,128,.22); }
+    .badge.verified { color: var(--green); background: rgba(74,222,128,.19); border-color: rgba(74,222,128,.38); }
+    .badge.in_progress { color: var(--accent); background: var(--accent-soft); }
+    .badge.not_created { color: #9aa7b4; }
+    .badge.blocked { color: var(--red); background: var(--red-soft); }
+
+    button.btn, a.btn {
+      appearance: none; border: 1px solid var(--border-strong);
+      background: var(--bg-elev-2); color: var(--text);
+      padding: 8px 12px; border-radius: 9px;
+      font: inherit; font-size: 13px; font-weight: 700;
+      cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 7px;
+      transition: background-color .18s ease, border-color .18s ease, transform .12s ease;
+    }
+    button.btn:hover { background: var(--bg-hover); border-color: #4d5d6b; }
+    button.btn:active { transform: translateY(1px); }
+    button.btn.primary { background: var(--accent); border-color: transparent; color: #071017; }
+    button.btn.primary:hover { background: #79c1f8; }
+    button.btn.danger { color: #ffd7d7; border-color: rgba(248,113,113,.38); background: rgba(248,113,113,.08); }
+    button.btn.danger:hover { background: rgba(248,113,113,.15); }
+    button.btn.ghost { border-color: transparent; background: transparent; color: var(--text-muted); }
+    button.btn.ghost:hover { color: var(--text); background: rgba(255,255,255,.045); }
+    button.btn:disabled { opacity: .48; cursor: not-allowed; transform: none; }
+
+    input[type="text"], input[type="search"], select, textarea {
+      width: 100%;
+      background: #0e1318;
+      border: 1px solid var(--border-strong);
+      border-radius: 9px;
+      color: var(--text);
+      padding: 8px 10px;
+      font: inherit; font-size: 13px;
+      transition: border-color .16s ease, box-shadow .16s ease;
+    }
+    input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-visible, [tabindex]:focus-visible {
+      outline: 2px solid var(--focus);
+      outline-offset: 2px;
+    }
+    textarea { min-height: 66px; resize: vertical; }
+    label { color: var(--text-muted); font-size: 12px; font-weight: 700; }
+
+    .sr-only {
+      position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden;
+      clip:rect(0,0,0,0); white-space:nowrap; border:0;
+    }
+    .muted { color: var(--text-muted); }
+    .mono { font-family: var(--mono); font-size: .92em; }
+    .nowrap { white-space: nowrap; }
+    .split { display: grid; grid-template-columns: minmax(0,1.55fr) minmax(0,1fr); gap: 16px; }
+    .stack { display: grid; gap: 16px; align-content: start; }
+
+    @keyframes view-enter { from { opacity: 0; transform: translateY(7px); } to { opacity:1; transform:none; } }
+    @keyframes card-enter { from { opacity: 0; transform: translateY(8px); } to { opacity:1; transform:none; } }
+    @keyframes check-pop { 0% { transform: scale(.88); } 55% { transform: scale(1.07); } 100% { transform: scale(1); } }
+    @keyframes pulse-border { 0%,100% { box-shadow: 0 0 0 0 rgba(251,191,36,.18); } 50% { box-shadow: 0 0 0 4px rgba(251,191,36,.06); } }
+
+    @media (max-width: 1080px) {
+      .metrics-grid { grid-template-columns: repeat(2, minmax(0,1fr)); }
+      .split { grid-template-columns: 1fr; }
+      header.masthead { grid-template-columns: 1fr; align-items: start; }
+    }
+    @media (max-width: 620px) {
+      body { font-size: 14px; }
+      .metrics-grid { grid-template-columns: 1fr; }
+      main { padding-left: 12px; padding-right: 12px; }
+      header.masthead { padding: 20px 12px 14px; }
+      .view-head { flex-direction: column; align-items: flex-start; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      *, *::before, *::after {
+        animation-duration: .01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: .01ms !important;
+        scroll-behavior: auto !important;
+      }
+    }
+
+    .stage-box {
+      display: grid; grid-template-columns: auto minmax(0,1fr) auto; gap: 14px; align-items: center;
+      padding: 13px; margin-bottom: 14px;
+      background: linear-gradient(90deg, rgba(103,232,249,.08), transparent 74%), #10161c;
+      border: 1px solid rgba(103,232,249,.24); border-radius: 12px;
+    }
+    .stage-box .stage-id { font-size: 17px; font-weight: 830; color: var(--cyan); }
+    .stage-box h4 { margin: 0 0 3px; font-size: 15px; }
+    .stage-box p { margin: 0; color: var(--text-muted); font-size: 13px; }
+    .next-action {
+      border-left: 3px solid var(--accent); background: #101820;
+      padding: 10px 12px; border-radius: 0 10px 10px 0; margin-bottom: 14px;
+    }
+    .next-action .label { font-size: 10.5px; font-weight: 850; letter-spacing: .1em; text-transform: uppercase; color: var(--text-subtle); margin-bottom: 3px; }
+    .next-action div:last-child { color: #dbe6ef; font-size: 13.5px; }
+    .mini-stats { display: grid; grid-template-columns: repeat(3,1fr); gap: 8px; }
+    .mini-stats > div { background: #0f151b; border: 1px solid var(--border); border-radius: 9px; padding: 8px 10px; }
+    .mini-stats span { display: block; }
+    .mini-stats .mini-label { color: var(--text-subtle); font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; margin-bottom: 2px; }
+    .mini-stats span:last-child { font-size: 17px; font-weight: 760; }
+    .blocker-preview-list { display: grid; gap: 8px; margin-bottom: 14px; }
+    .blocker-preview { display: grid; grid-template-columns: auto minmax(0,1fr); gap: 9px; align-items: start; background: #10161c; border: 1px solid var(--border); border-radius: 10px; padding: 9px 10px; }
+    .blocker-preview .id { font-family: var(--mono); color: var(--red); font-weight: 800; font-size: 12px; }
+    .blocker-preview .title { color: var(--text); font-size: 13px; font-weight: 700; }
+    .blocker-preview .meta { color: var(--text-muted); font-size: 11.5px; margin-top: 2px; }
+    .status-distribution { display: grid; gap: 9px; margin-bottom: 16px; }
+    .status-dist-row { display: grid; grid-template-columns: 145px minmax(0,1fr) 58px; gap: 10px; align-items: center; }
+    .status-dist-label { color: var(--text-muted); font-size: 12px; font-weight: 750; text-transform: uppercase; letter-spacing: .05em; }
+    .status-dist-count { text-align: right; font-variant-numeric: tabular-nums; color: var(--text-muted); }
+    .milestone-strip { display: grid; grid-template-columns: repeat(13, minmax(0,1fr)); gap: 5px; }
+    .strip-item { border: 1px solid var(--border); background: #0f151b; border-radius: 8px; padding: 7px 5px; text-align: center; }
+    .strip-item strong { display: block; font-size: 11px; margin-bottom: 5px; }
+    .strip-bar { height: 4px; border-radius: 99px; background: #232d36; overflow: hidden; }
+    .strip-fill { height: 100%; width: 0; background: var(--accent); }
+    @media (max-width: 860px) { .milestone-strip { grid-template-columns: repeat(7,minmax(0,1fr)); } }
+    @media (max-width: 480px) { .milestone-strip { grid-template-columns: repeat(4,minmax(0,1fr)); } }
+
+    .roadmap-filter { max-width: 430px; }
+    .milestone-timeline { list-style: none; margin: 0; padding: 0; position: relative; }
+    .milestone-timeline::before {
+      content:""; position:absolute; left:21px; top:8px; bottom:8px; width:2px;
+      background: linear-gradient(180deg, var(--border), rgba(100,181,246,.36), var(--border));
+    }
+    .milestone-item { position:relative; padding-left: 51px; margin-bottom: 17px; animation: card-enter .22s ease both; }
+    .milestone-node {
+      position:absolute; left:11px; top:22px; width:23px; height:23px; border-radius:50%;
+      display:grid; place-items:center; font-size:9px; font-weight:900;
+      background:#10161c; border:2px solid var(--border-strong); color:var(--text-muted); z-index:2;
+    }
+    .milestone-node.in_progress { border-color:var(--accent); color:var(--accent); }
+    .milestone-node.blocked { border-color:var(--red); color:var(--red); }
+    .milestone-node.ready_for_review { border-color:var(--cyan); color:var(--cyan); animation:pulse-border 2.6s ease-in-out infinite; }
+    .milestone-node.complete { border-color:var(--green); color:var(--green); }
+    .milestone-card { overflow:hidden; }
+    .milestone-summary {
+      width:100%; appearance:none; border:0; background:transparent; color:inherit; font:inherit;
+      display:grid; grid-template-columns:minmax(0,1fr) auto; gap:14px; align-items:center;
+      padding:14px 15px; text-align:left; cursor:pointer;
+    }
+    .milestone-summary:hover { background:rgba(255,255,255,.028); }
+    .milestone-top { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-bottom:6px; }
+    .milestone-id { font-family:var(--mono); color:var(--accent); font-weight:850; font-size:13px; }
+    .milestone-title { font-size:17px; font-weight:780; letter-spacing:-.015em; }
+    .milestone-desc { color:var(--text-muted); font-size:13px; margin:0; max-width:870px; }
+    .milestone-right { min-width:178px; display:grid; gap:6px; justify-items:end; }
+    .chevron { width:13px; height:13px; border-right:2px solid var(--text-muted); border-bottom:2px solid var(--text-muted); transform:rotate(45deg); transition:transform .2s ease; margin-left:auto; }
+    .milestone-summary[aria-expanded="true"] .chevron { transform:rotate(225deg); }
+    .milestone-detail { display:grid; grid-template-rows:0fr; transition:grid-template-rows .25s ease; }
+    .milestone-detail.open { grid-template-rows:1fr; }
+    .detail-clip { overflow:hidden; min-height:0; }
+    .detail-inner { border-top:1px solid var(--border); padding:16px 15px; background:rgba(9,12,16,.58); display:grid; gap:15px; }
+    .detail-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; }
+    .detail-block { background:#10161c; border:1px solid var(--border); border-radius:10px; padding:12px; }
+    .detail-block h4 { margin:0 0 7px; font-size:12px; text-transform:uppercase; letter-spacing:.09em; color:var(--text-subtle); }
+    .detail-block ul { margin:0; padding-left:18px; color:#d5dfe8; font-size:13px; }
+    .detail-block li + li { margin-top:5px; }
+    .milestone-task-list { display:grid; gap:8px; }
+    .milestone-footer { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; border-top:1px solid var(--border); padding-top:12px; }
+    .mst-progress { min-width:230px; }
+    @media (max-width:760px) {
+      .milestone-item { padding-left:40px; }
+      .milestone-timeline::before { left:14px; }
+      .milestone-node { left:4px; top:20px; width:20px; height:20px; }
+      .milestone-summary { grid-template-columns:1fr; }
+      .milestone-right { justify-items:start; }
+      .detail-grid { grid-template-columns:1fr; }
+      .mst-progress { min-width:0; width:100%; }
+    }
+
+    .filter-bar { max-width:none; }
+    .filter-grid { display:grid; grid-template-columns:minmax(220px,1.7fr) repeat(3,minmax(140px,1fr)) auto; gap:10px; align-items:end; }
+    .filter-buttons { display:flex; align-items:end; }
+    .filter-summary { margin:10px 0 0; color:var(--text-muted); font-size:12.5px; }
+    .task-groups { display:grid; gap:16px; }
+    .task-group { overflow:hidden; }
+    .task-group-head { width:100%; appearance:none; border:0; background:transparent; color:inherit; font:inherit; display:flex; justify-content:space-between; gap:12px; align-items:center; padding:13px 15px; cursor:pointer; text-align:left; }
+    .task-group-head:hover { background:rgba(255,255,255,.028); }
+    .task-group-title { display:flex; align-items:center; gap:9px; min-width:0; }
+    .task-group-count { color:var(--text-muted); font-size:12px; font-variant-numeric:tabular-nums; }
+    .task-body { display:grid; grid-template-rows:0fr; transition:grid-template-rows .22s ease; }
+    .task-body.open { grid-template-rows:1fr; }
+    .task-list { overflow:hidden; min-height:0; border-top:1px solid var(--border); }
+    .task-row { display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:12px; padding:11px 15px; border-bottom:1px solid rgba(255,255,255,.055); background:transparent; transition:background-color .16s ease; }
+    .task-row:last-child { border-bottom:0; }
+    .task-row:hover { background:rgba(255,255,255,.024); }
+    .task-row.completed { background:linear-gradient(90deg, rgba(74,222,128,.045), transparent 70%); }
+    .task-row.blocked { background:linear-gradient(90deg, rgba(248,113,113,.055), transparent 70%); }
+    .task-check { position:relative; width:20px; height:20px; margin-top:2px; }
+    .task-check input { position:absolute; opacity:0; width:100%; height:100%; margin:0; cursor:pointer; }
+    .check-box { position:absolute; inset:0; border:2px solid var(--border-strong); border-radius:6px; background:#0f151b; transition:border-color .16s ease, background-color .16s ease; pointer-events:none; }
+    .check-box svg { position:absolute; inset:2px; width:12px; height:12px; opacity:0; transform:scale(.8); transition:opacity .14s ease, transform .16s ease; }
+    .task-check input:checked + .check-box { border-color:var(--green); background:var(--green-soft); }
+    .task-check input:checked + .check-box svg { opacity:1; transform:scale(1); animation:check-pop .18s ease; }
+    .task-check input:focus-visible + .check-box { outline:2px solid var(--focus); outline-offset:2px; }
+    .task-main { min-width:0; }
+    .task-title-line { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:3px; }
+    .task-title { font-weight:730; font-size:14px; }
+    .task-row.completed .task-title { color:#c9d3dc; }
+    .task-id { font-family:var(--mono); color:var(--text-subtle); font-size:11px; }
+    .task-desc { color:var(--text-muted); font-size:12.5px; margin:0; }
+    .task-controls { display:grid; grid-template-columns:135px; gap:6px; align-content:start; }
+    .task-note-btn { font-size:11px; padding:4px 7px; justify-content:center; }
+    .task-note-region { grid-column:1/-1; display:none; }
+    .task-note-region.open { display:block; }
+    .note-wrap { background:#10161c; border:1px solid var(--border); border-radius:9px; padding:9px; }
+    .note-wrap textarea { min-height:54px; }
+    .note-status { font-size:11px; color:var(--text-muted); margin-top:5px; }
+    .task-empty { padding:22px; text-align:center; color:var(--text-muted); }
+
+    .completion-visual { display:grid; grid-template-columns:auto minmax(0,1fr); gap:18px; align-items:center; }
+    #completion-donut { width:148px; height:148px; }
+    .completion-legend { display:grid; gap:8px; }
+    .completion-value { font-size:25px; font-weight:820; }
+    .legend-dot { display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:7px; }
+    .legend-dot.complete { background:var(--green); }
+    .legend-dot.incomplete { background:#3d4a55; }
+    .small { font-size:12px; }
+    .milestone-progress-list { display:grid; gap:12px; }
+    .progress-card { display:grid; grid-template-columns:215px minmax(0,1fr) auto; gap:13px; align-items:center; background:#10161c; border:1px solid var(--border); border-radius:10px; padding:11px 12px; }
+    .progress-card .name { min-width:0; }
+    .progress-card .name strong { display:block; font-size:13.5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .progress-card .name span { color:var(--text-subtle); font-size:11px; font-family:var(--mono); }
+    .progress-card .nums { font-variant-numeric:tabular-nums; color:var(--text-muted); font-size:12px; white-space:nowrap; }
+    @media (max-width:680px) { .progress-card { grid-template-columns:1fr; align-items:start; } .completion-visual { grid-template-columns:1fr; justify-items:center; } }
+
+    .risk-list { display:grid; gap:12px; }
+    .risk-card { padding:14px; border-left:3px solid var(--border-strong); }
+    .risk-card.critical { border-left-color:var(--red); }
+    .risk-card.high { border-left-color:var(--amber); }
+    .risk-card.medium { border-left-color:var(--accent); }
+    .risk-card.low { border-left-color:#9aa7b4; }
+    .risk-top { display:flex; gap:9px; align-items:center; flex-wrap:wrap; margin-bottom:7px; }
+    .risk-id { font-family:var(--mono); font-weight:850; color:var(--text); font-size:12.5px; }
+    .risk-title { font-size:15.5px; font-weight:770; margin:0 0 6px; }
+    .risk-desc { color:var(--text-muted); font-size:13px; margin:0 0 11px; }
+    .risk-meta { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; }
+    .risk-meta > div { background:#10161c; border:1px solid var(--border); border-radius:8px; padding:8px 9px; }
+    .risk-meta span { display:block; color:var(--text-subtle); font-size:9.5px; font-weight:830; letter-spacing:.08em; text-transform:uppercase; margin-bottom:2px; }
+    .risk-meta strong { font-size:12px; font-weight:730; }
+    .risk-empty, .empty-state { padding:20px; border:1px dashed var(--border-strong); border-radius:11px; color:var(--text-muted); text-align:center; }
+    @media (max-width:760px) { .risk-meta { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+
+    .trend-wrap { border:1px solid var(--border); border-radius:11px; padding:10px; background:#0f151b; }
+    #trend-chart { width:100%; height:190px; }
+    .trend-footnote { color:var(--text-muted); font-size:11.5px; margin-top:7px; }
+
+    .architecture-wrap { overflow:auto; }
+    #architecture-svg { width:100%; min-width:660px; height:auto; }
+    .arch-node { cursor:pointer; }
+    .arch-node rect { transition:stroke .16s ease, filter .16s ease; }
+    .arch-node:hover rect { stroke:#6b7b89; filter:brightness(1.12); }
+    .arch-node:focus { outline:none; }
+    .arch-node:focus rect { stroke:var(--focus); stroke-width:2.5; }
+    .arch-node.selected rect { stroke:var(--accent); stroke-width:2.5; }
+    .arch-title { font:820 12px/1.2 var(--sans); fill:#e8edf2; }
+    .arch-sub { font:600 9px/1.25 var(--sans); fill:#9aa7b4; }
+    .arch-evidence { font:700 8.5px/1.2 var(--mono); fill:#74828f; }
+    .arch-line { stroke:#3b4752; stroke-width:2; fill:none; }
+    .arch-line.dashed { stroke-dasharray:7 6; stroke:#fbbf24; }
+    .arch-label { font:760 8px var(--sans); fill:#9aa7b4; }
+    .arch-detail-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; }
+    .arch-detail-grid > div { background:#10161c; border:1px solid var(--border); border-radius:9px; padding:9px 10px; }
+    .arch-detail-grid span { display:block; color:var(--text-subtle); font-size:9.5px; text-transform:uppercase; font-weight:820; letter-spacing:.08em; margin-bottom:3px; }
+    .arch-detail-grid strong { font-size:12.5px; }
+    @media (max-width:720px) { .arch-detail-grid { grid-template-columns:1fr; } }
+
+    .evidence-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:13px; }
+    .evidence-card { padding:14px; display:grid; gap:8px; align-content:start; }
+    .evidence-head { display:flex; justify-content:space-between; gap:8px; align-items:start; }
+    .evidence-title { font-size:15px; font-weight:770; margin:0; }
+    .evidence-ms { color:var(--text-subtle); font-family:var(--mono); font-size:11px; }
+    .evidence-list { margin:0; padding-left:18px; color:var(--text-muted); font-size:12.5px; }
+    .evidence-list li + li { margin-top:5px; }
+    @media (max-width:980px) { .evidence-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+    @media (max-width:620px) { .evidence-grid { grid-template-columns:1fr; } }
+
+    .settings-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:9px; margin-bottom:13px; }
+    .settings-grid > div { background:#10161c; border:1px solid var(--border); border-radius:9px; padding:9px 10px; }
+    .setting-label { display:block; color:var(--text-subtle); font-size:9.5px; font-weight:830; letter-spacing:.09em; text-transform:uppercase; margin-bottom:3px; }
+    .settings-grid strong { font-size:12.5px; word-break:break-word; }
+    .notice { border:1px solid rgba(100,181,246,.24); background:rgba(100,181,246,.075); color:#dbeaf5; border-radius:10px; padding:10px 11px; font-size:12.5px; }
+    .notice.warning { border-color:rgba(251,191,36,.32); background:rgba(251,191,36,.08); color:#fdeecb; }
+    .safety-list { margin:0; padding-left:19px; color:var(--text-muted); font-size:13px; }
+    .safety-list li + li { margin-top:6px; }
+    .export-summary { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:9px; }
+    .export-summary > div { background:#10161c; border:1px solid var(--border); border-radius:9px; padding:9px 10px; }
+    @media (max-width:760px) { .settings-grid, .export-summary { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+    @media (max-width:470px) { .settings-grid, .export-summary { grid-template-columns:1fr; } }
+
+    dialog {
+      width:min(500px,calc(100vw - 26px)); border:1px solid var(--border-strong); border-radius:14px;
+      background:#131920; color:var(--text); padding:18px; box-shadow:var(--shadow);
+    }
+    dialog::backdrop { background:rgba(3,5,8,.72); backdrop-filter:blur(2px); }
+    .dialog-form h3 { margin:0 0 7px; }
+    .dialog-form p { color:var(--text-muted); font-size:13.5px; }
+    .dialog-actions { display:flex; justify-content:flex-end; gap:8px; margin-top:16px; }
+
+    .toast-region { position:fixed; right:14px; bottom:14px; z-index:980; display:grid; gap:8px; max-width:min(430px,calc(100vw - 24px)); }
+    .toast { background:#1b232b; border:1px solid var(--border-strong); border-left:3px solid var(--accent); border-radius:10px; padding:10px 12px; color:var(--text); box-shadow:var(--shadow); font-size:13px; animation:view-enter .18s ease both; }
+    .toast.success { border-left-color:var(--green); }
+    .toast.error { border-left-color:var(--red); }
+    @media (max-width:850px) {
+      .filter-grid { grid-template-columns:1fr; }
+      .filter-buttons { justify-content:start; }
+      .task-row { grid-template-columns:auto minmax(0,1fr); }
+      .task-controls { grid-column:1/-1; grid-template-columns:135px; }
+    }
+    @media print {
+      .milestone-detail, .task-body { display:block !important; grid-template-rows:none !important; }
+      .task-note-region { display:block !important; }
+    }
+
+    @media print {
+      nav.view-tabs, .storage-banner, .view-actions, .filter-bar, button { display: none !important; }
+      body { background: #fff; color: #000; }
+      section.view { display: block !important; break-inside: auto; }
+      .card { break-inside: avoid; box-shadow: none; }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <div id="storage-banner" class="storage-banner" role="status" aria-live="polite"></div>
+  <header class="masthead">
+    <div>
+      <p class="eyebrow">M0–M12 · Rust / Axum / PostgreSQL / Redis · offline-ready control dashboard</p>
+      <h1>PIZZORA Rust Backend Port Roadmap</h1>
+      <p class="subtitle">Evidence-based roadmap and task control for the Android → Rust/UniFFI → Axum → PostgreSQL/Redis migration. Progress is derived from task state, not hardcoded percentages. Your checklist data stays in this browser.</p>
+      <p class="audit-chip"><span class="dot" aria-hidden="true"></span><span>Branch <strong class="mono">ui-ux-changes</strong></span><span aria-hidden="true">·</span><span>Audited HEAD <strong class="mono">9e440ec02dc206a03d21154c471b345547cc6f3a</strong></span><span aria-hidden="true">·</span><span>M0 <strong>Ready for owner review</strong></span><span aria-hidden="true">·</span><span>M1 <strong>Accepted</strong></span><span aria-hidden="true">·</span><span>M2 <strong>Verified on authorized disposable PostgreSQL 18.6</strong></span><span aria-hidden="true">·</span><span>M3 <strong>Implemented — ready for owner review</strong></span></p>
+    </div>
+    <div class="view-actions">
+      <button id="jump-tasks" class="btn primary" type="button">Open checklist</button>
+      <button id="jump-risks" class="btn" type="button">View blockers</button>
+    </div>
+  </header>
+
+  <nav class="view-tabs" aria-label="Roadmap views">
+    <div class="tabs-inner" id="tabs" role="tablist" aria-label="Dashboard sections">
+      <button class="tab" id="tab-overview" type="button" role="tab" aria-selected="true" aria-controls="view-overview">Overview</button>
+      <button class="tab" id="tab-roadmap" type="button" role="tab" aria-selected="false" aria-controls="view-roadmap" tabindex="-1">Roadmap</button>
+      <button class="tab" id="tab-tasks" type="button" role="tab" aria-selected="false" aria-controls="view-tasks" tabindex="-1">Checklist</button>
+      <button class="tab" id="tab-analytics" type="button" role="tab" aria-selected="false" aria-controls="view-analytics" tabindex="-1">Analytics</button>
+      <button class="tab" id="tab-risks" type="button" role="tab" aria-selected="false" aria-controls="view-risks" tabindex="-1">Risks &amp; blockers</button>
+      <button class="tab" id="tab-architecture" type="button" role="tab" aria-selected="false" aria-controls="view-architecture" tabindex="-1">Architecture</button>
+      <button class="tab" id="tab-evidence" type="button" role="tab" aria-selected="false" aria-controls="view-evidence" tabindex="-1">Evidence</button>
+      <button class="tab" id="tab-settings" type="button" role="tab" aria-selected="false" aria-controls="view-settings" tabindex="-1">Settings</button>
+    </div>
+  </nav>
+
+  <main id="main-content">
+    <section id="view-overview" class="view active" role="tabpanel" aria-labelledby="tab-overview" tabindex="0">
+      <div class="view-head">
+        <div>
+          <h2>Overview dashboard</h2>
+          <p>Current migration stage, derived progress and the next recommended action. Completion percentages come directly from the checklist state.</p>
+        </div>
+        <div class="view-actions"><button class="btn ghost" type="button" data-open-milestone="M0">Open M0 detail</button></div>
+      </div>
+
+      <div class="metrics-grid">
+        <div class="metric accent">
+          <div class="metric-label"><span>Overall progress</span><span id="overall-task-count" class="nowrap"></span></div>
+          <div class="metric-value" id="overall-progress-value">0%</div>
+          <div class="progress-row" style="margin-top:10px"><div class="progress-track"><div id="overall-progress-bar" class="progress-fill"></div></div><div class="progress-value" id="overall-progress-frac">0 / 0</div></div>
+          <div class="metric-sub" id="overall-stage">Calculating stage…</div>
+        </div>
+        <div class="metric green">
+          <div class="metric-label"><span>Completed tasks</span><span class="nowrap">verified state</span></div>
+          <div class="metric-value" id="completed-tasks">0</div>
+          <div class="metric-sub" id="completed-sub">No task completion yet.</div>
+        </div>
+        <div class="metric amber">
+          <div class="metric-label"><span>Remaining tasks</span><span class="nowrap">not complete</span></div>
+          <div class="metric-value" id="remaining-tasks">0</div>
+          <div class="metric-sub" id="remaining-sub">Includes not-started, in-progress, review and blocked tasks.</div>
+        </div>
+        <div class="metric red">
+          <div class="metric-label"><span>Blocked tasks</span><span class="nowrap">owner gates</span></div>
+          <div class="metric-value" id="blocked-tasks">0</div>
+          <div class="metric-sub" id="blocked-sub">Calculated from blocked task status.</div>
+        </div>
+      </div>
+
+      <div class="split">
+        <div class="card section-card">
+          <h3>Current stage and next action</h3>
+          <p class="muted">The current stage is the first milestone that is not complete, unless an explicit later override is present.</p>
+          <div id="current-stage-box" class="stage-box">
+            <div class="stage-id mono">M0</div>
+            <div class="stage-main">
+              <h4>Repository and baseline verification</h4>
+              <p>The M0 audit is complete and the two deliverables exist. Owner review is required before marking M0 complete or starting implementation work.</p>
+            </div>
+            <span class="status-pill ready_for_review">Ready for review</span>
+          </div>
+          <div class="next-action">
+            <div class="label">Next recommended action</div>
+            <div id="next-action">Owner review of <strong>docs/RUST_PORT_BASELINE.md</strong>, followed by M1 contract/owner-decision closure.</div>
+          </div>
+          <div class="mini-stats">
+            <div><span class="mini-label">Milestones</span><span id="milestone-count">0 / 13</span></div>
+            <div><span class="mini-label">Roadmap tasks</span><span id="roadmap-task-count">0</span></div>
+            <div><span class="mini-label">Current blockers</span><span id="current-blocker-count">0</span></div>
+          </div>
+        </div>
+
+        <div class="card section-card">
+          <h3>Current blockers</h3>
+          <p class="muted">Highest-impact owner decisions and evidence gates from the M0 baseline.</p>
+          <div id="top-blockers" class="blocker-preview-list"></div>
+          <button class="btn" type="button" data-open-view="risks">Open risk and blocker register</button>
+        </div>
+      </div>
+
+      <div class="card section-card">
+        <h3>Status distribution and milestone snapshot</h3>
+        <p class="muted">These bars are recalculated from every task and milestone. No historical completion curve is fabricated.</p>
+        <div id="overview-status-distribution" class="status-distribution"></div>
+        <div id="overview-milestone-strip" class="milestone-strip"></div>
+      </div>
+    </section>
+    <section id="view-roadmap" class="view" role="tabpanel" aria-labelledby="tab-roadmap" tabindex="0" hidden>
+      <div class="view-head">
+        <div>
+          <h2>Animated roadmap timeline</h2>
+          <p>Expand a milestone for full tasks, dependencies, deliverables, acceptance criteria, exit conditions and blockers. M0 is ready for review; later milestones require real evidence before completion.</p>
+        </div>
+        <div class="view-actions">
+          <button id="expand-all-milestones" class="btn ghost" type="button">Expand all</button>
+          <button id="collapse-all-milestones" class="btn ghost" type="button">Collapse all</button>
+        </div>
+      </div>
+
+      <div class="roadmap-filter card section-card">
+        <label for="roadmap-status-filter">Filter milestones by status</label>
+        <select id="roadmap-status-filter">
+          <option value="ALL">All statuses</option>
+          <option value="NOT_STARTED">Not started</option>
+          <option value="IN_PROGRESS">In progress</option>
+          <option value="BLOCKED">Blocked</option>
+          <option value="READY_FOR_REVIEW">Ready for review</option>
+          <option value="COMPLETE">Complete</option>
+        </select>
+      </div>
+
+      <ol id="milestone-timeline" class="milestone-timeline" aria-label="Milestone timeline from M0 to M12"></ol>
+    </section>
+
+    <section id="view-tasks" class="view" role="tabpanel" aria-labelledby="tab-tasks" tabindex="0" hidden>
+      <div class="view-head">
+        <div>
+          <h2>Interactive task checklist</h2>
+          <p>Change completion, status and notes. Progress and analytics update immediately. Use stable task IDs for exports and reviews.</p>
+        </div>
+        <div class="view-actions">
+          <button id="expand-task-groups" class="btn ghost" type="button">Expand groups</button>
+          <button id="collapse-task-groups" class="btn ghost" type="button">Collapse groups</button>
+        </div>
+      </div>
+
+      <form id="task-filter-form" class="filter-bar card section-card" aria-label="Task filters">
+        <div class="filter-grid">
+          <div>
+            <label for="task-search">Search tasks</label>
+            <input id="task-search" type="search" autocomplete="off" placeholder="Search ID, title, description or milestone">
+          </div>
+          <div>
+            <label for="task-milestone-filter">Milestone</label>
+            <select id="task-milestone-filter"><option value="ALL">All milestones</option></select>
+          </div>
+          <div>
+            <label for="task-status-filter">Status</label>
+            <select id="task-status-filter">
+              <option value="ALL">All statuses</option>
+              <option value="NOT_STARTED">Not started</option>
+              <option value="IN_PROGRESS">In progress</option>
+              <option value="BLOCKED">Blocked</option>
+              <option value="READY_FOR_REVIEW">Ready for review</option>
+              <option value="COMPLETE">Complete</option>
+            </select>
+          </div>
+          <div>
+            <label for="task-completion-filter">Completion</label>
+            <select id="task-completion-filter">
+              <option value="ALL">All tasks</option>
+              <option value="INCOMPLETE">Show incomplete</option>
+              <option value="COMPLETE">Show completed</option>
+            </select>
+          </div>
+          <div class="filter-buttons">
+            <button type="button" id="reset-task-filters" class="btn">Reset filters</button>
+          </div>
+        </div>
+        <p id="task-filter-summary" class="filter-summary" role="status" aria-live="polite"></p>
+      </form>
+
+      <div id="task-groups" class="task-groups"></div>
+    </section>
+    <section id="view-analytics" class="view" role="tabpanel" aria-labelledby="tab-analytics" tabindex="0" hidden>
+      <div class="view-head">
+        <div>
+          <h2>Progress analytics</h2>
+          <p>Current-state analytics derived from task status and completion. The trend chart appears only after you make at least two local state changes; no historical completion data is invented.</p>
+        </div>
+        <div class="view-actions"><button class="btn" type="button" data-open-view="tasks">Open checklist</button></div>
+      </div>
+
+      <div class="split">
+        <div class="card section-card">
+          <h3>Overall completion</h3>
+          <p class="muted">Completed versus remaining tasks across all 13 milestones.</p>
+          <div class="completion-visual">
+            <svg id="completion-donut" viewBox="0 0 120 120" role="img" aria-labelledby="completion-donut-label"></svg>
+            <div class="completion-legend">
+              <div id="completion-donut-label" class="completion-value">0%</div>
+              <div><span class="legend-dot complete"></span><span id="legend-completed">Completed: 0</span></div>
+              <div><span class="legend-dot incomplete"></span><span id="legend-remaining">Remaining: 0</span></div>
+              <div class="muted small">No fake historical baseline is added to this value.</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card section-card">
+          <h3>Status distribution</h3>
+          <p class="muted">Task status is separate from checkbox completion; a review-ready task may still be incomplete until accepted.</p>
+          <div id="analytics-status-distribution" class="status-distribution"></div>
+        </div>
+      </div>
+
+      <div class="card section-card">
+        <h3>Per-milestone progress</h3>
+        <p class="muted">Each bar uses completed tasks divided by that milestone's roadmap task count.</p>
+        <div id="milestone-progress-list" class="milestone-progress-list"></div>
+      </div>
+
+      <div class="card section-card">
+        <h3>Task completion trend</h3>
+        <p class="muted">This application records local snapshots when completion changes. A chart is displayed only when real historical points exist.</p>
+        <div id="trend-empty" class="empty-state">No historical completion trend is available yet. Future checklist changes will create real local snapshots.</div>
+        <div id="trend-chart-wrap" class="trend-wrap" hidden>
+          <svg id="trend-chart" viewBox="0 0 620 180" preserveAspectRatio="none" role="img" aria-labelledby="trend-title trend-desc"></svg>
+          <div id="trend-title" class="sr-only">Task completion trend</div>
+          <div id="trend-desc" class="sr-only">Line chart of locally recorded completed task counts.</div>
+          <div id="trend-footnote" class="trend-footnote"></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="view-risks" class="view" role="tabpanel" aria-labelledby="tab-risks" tabindex="0" hidden>
+      <div class="view-head">
+        <div>
+          <h2>Risk and blocker register</h2>
+          <p>Verified M0 findings, including owner decision gates, migration reconciliation, route parity, worker transfer, UniFFI provenance, Android integration and Railway rollback evidence.</p>
+        </div>
+        <div class="view-actions"><button class="btn" type="button" data-open-view="evidence">Open evidence view</button></div>
+      </div>
+
+      <form id="risk-filter-form" class="filter-bar card section-card" aria-label="Risk filters">
+        <div class="filter-grid risk-grid">
+          <div>
+            <label for="risk-search">Search blockers</label>
+            <input id="risk-search" type="search" autocomplete="off" placeholder="Search ID, title, description or milestone">
+          </div>
+          <div>
+            <label for="risk-severity-filter">Severity</label>
+            <select id="risk-severity-filter">
+              <option value="ALL">All severities</option>
+              <option value="CRITICAL">Critical</option>
+              <option value="HIGH">High</option>
+              <option value="MEDIUM">Medium</option>
+              <option value="LOW">Low</option>
+            </select>
+          </div>
+          <div>
+            <label for="risk-milestone-filter">Resolution milestone</label>
+            <select id="risk-milestone-filter"><option value="ALL">All milestones</option></select>
+          </div>
+          <div>
+            <label for="risk-decision-filter">Owner decision</label>
+            <select id="risk-decision-filter">
+              <option value="ALL">All blockers</option>
+              <option value="REQUIRED">Owner decision required</option>
+              <option value="NOT_REQUIRED">No owner decision required</option>
+            </select>
+          </div>
+          <div class="filter-buttons"><button type="button" id="reset-risk-filters" class="btn">Reset filters</button></div>
+        </div>
+        <p id="risk-filter-summary" class="filter-summary" role="status" aria-live="polite"></p>
+      </form>
+
+      <div id="risk-list" class="risk-list"></div>
+    </section>
+    <section id="view-architecture" class="view" role="tabpanel" aria-labelledby="tab-architecture" tabindex="0" hidden>
+      <div class="view-head">
+        <div>
+          <h2>Architecture view</h2>
+          <p>Target migration boundary. Select a component with mouse, Enter or Space for its M0 evidence and migration implication. The dashed Ktor boundary remains operational until separate retirement approval.</p>
+        </div>
+        <div class="view-actions"><button class="btn" type="button" data-open-view="roadmap">Open roadmap</button></div>
+      </div>
+
+      <div class="architecture-wrap card section-card">
+        <svg id="architecture-svg" viewBox="0 0 920 390" preserveAspectRatio="xMidYMid meet" role="group" aria-label="Interactive architecture diagram"></svg>
+      </div>
+
+      <div id="architecture-detail" class="card section-card" aria-live="polite"></div>
+    </section>
+
+    <section id="view-evidence" class="view" role="tabpanel" aria-labelledby="tab-evidence" tabindex="0" hidden>
+      <div class="view-head">
+        <div>
+          <h2>Evidence and deliverables</h2>
+          <p>Only artifacts actually present and inspected in M0 are marked available or verified. Future evidence remains not created or blocked until it exists.</p>
+        </div>
+        <div class="view-actions"><button class="btn" type="button" data-open-view="roadmap">Open roadmap</button></div>
+      </div>
+      <div id="evidence-grid" class="evidence-grid"></div>
+    </section>
+
+    <section id="view-settings" class="view" role="tabpanel" aria-labelledby="tab-settings" tabindex="0" hidden>
+      <div class="view-head">
+        <div>
+          <h2>Settings and data controls</h2>
+          <p>Progress is stored locally in this browser. Export creates a portable JSON snapshot; import validates before replacing progress. Reset restores embedded roadmap definitions and baseline state, never the definitions themselves.</p>
+        </div>
+        <div class="view-actions">
+          <button id="export-json" class="btn primary" type="button">Export progress JSON</button>
+          <button id="import-json-btn" class="btn" type="button">Import JSON</button>
+          <button id="reset-btn" class="btn danger" type="button">Reset checklist</button>
+        </div>
+      </div>
+
+      <div class="split">
+        <div class="card section-card">
+          <h3>Local storage</h3>
+          <p class="muted">User-controlled state is kept under a versioned browser key. No checklist data is sent anywhere.</p>
+          <div class="settings-grid">
+            <div><span class="setting-label">Storage mode</span><strong id="storage-mode">Checking…</strong></div>
+            <div><span class="setting-label">Storage key</span><strong class="mono" id="storage-key"></strong></div>
+            <div><span class="setting-label">Schema version</span><strong>1</strong></div>
+            <div><span class="setting-label">Last saved</span><strong id="last-saved">Not saved in this session</strong></div>
+            <div><span class="setting-label">Roadmap version</span><strong id="roadmap-version"></strong></div>
+            <div><span class="setting-label">Audited branch</span><strong class="mono">ui-ux-changes</strong></div>
+            <div><span class="setting-label">Audited HEAD</span><strong class="mono">9e440ec02dc206a03d21154c471b345547cc6f3a</strong></div>
+          </div>
+          <div class="notice">
+            <strong>Synchronization boundary.</strong> localStorage is per browser and per origin/device. Opening this file in another browser or on another device does not synchronize progress. Use export/import to move a snapshot manually.
+          </div>
+          <div id="storage-unavailable-notice" class="notice warning" hidden>
+            <strong>Browser storage is unavailable.</strong> The checklist will continue in in-memory mode for this session. Closing or refreshing the page will discard user-controlled changes.
+          </div>
+        </div>
+
+        <div class="card section-card">
+          <h3>Import and reset safety</h3>
+          <p class="muted">Imported JSON must be schema version 1 and may contain only known task IDs and allowed statuses. Invalid files are rejected without changing current state.</p>
+          <ul class="safety-list">
+            <li>Export includes schema version, roadmap version, audited HEAD, task states, milestone overrides, filters and real trend snapshots.</li>
+            <li>Import accepts <code>.json</code> up to 2 MiB and validates shape, IDs, status enums, booleans and note size.</li>
+            <li>Old or malformed versions are rejected; the app does not guess missing state.</li>
+            <li>Reset clears user-controlled progress and notes, then restores the M0 baseline.</li>
+            <li>Embedded milestone definitions, dependency relationships, acceptance criteria and deliverables are never reset or replaced.</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="card section-card">
+        <h3>Export/import instructions</h3>
+        <p class="muted">The app opens directly with <code>file://</code>. Export uses a browser download where available; if unavailable, the JSON opens in a new tab for manual copying.</p>
+        <div class="export-summary" id="export-summary">
+          <div><span class="setting-label">Tasks in current state</span><strong id="export-task-count">—</strong></div>
+          <div><span class="setting-label">Completed</span><strong id="export-completed-count">—</strong></div>
+          <div><span class="setting-label">Milestone overrides</span><strong id="export-override-count">—</strong></div>
+          <div><span class="setting-label">Trend snapshots</span><strong id="export-trend-count">—</strong></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="reset-dialog" aria-labelledby="reset-title" aria-describedby="reset-desc">
+    <form method="dialog" class="dialog-form">
+      <h3 id="reset-title">Reset user progress?</h3>
+      <p id="reset-desc">This clears local checklist completion, statuses, notes, milestone overrides, filters and trend snapshots, then restores the M0 baseline. Roadmap milestone definitions are not changed.</p>
+      <div class="dialog-actions">
+        <button value="cancel" class="btn" type="submit">Cancel</button>
+        <button value="confirm" class="btn danger" type="submit">Reset local progress</button>
+      </div>
+    </form>
+  </dialog>
+
+  <input id="import-file" class="sr-only" type="file" accept="application/json,.json">
+  <div id="toast-region" class="toast-region" role="status" aria-live="polite"></div>
+  <script>
+  'use strict';
+
+  const ROADMAP = {
+    schemaVersion: 1,
+    roadmapVersion: '2026-12-02-m3-core-implemented',
+    auditedHead: '9e440ec02dc206a03d21154c471b345547cc6f3a',
+    auditedBranch: 'ui-ux-changes',
+    milestones: [
+      {
+        id: 'M0', title: 'Repository and baseline verification', status: 'READY_FOR_REVIEW',
+        dependencies: [],
+        description: 'Read-only audit of repository, Rust workspace, routes, workers, migrations, Android, auth, payments, Railway and evidence. Implementation is not authorized by M0.',
+        deliverables: ['docs/RUST_PORT_BASELINE.md', 'docs/RUST_BACKEND_PORT_ROADMAP.html', 'Exact-HEAD evidence index and non-action record'],
+        acceptanceCriteria: ['Exact branch/HEAD/tree recorded', 'All eight crates inspected', 'Route and worker responsibility matrices complete', 'V1-V3 byte identity and SQLx 0001-0011 verified', 'No source, migration, deployment or database mutation'],
+        exitCriteria: ['Owner accepts baseline', 'All unverified claims remain labelled', 'M1 starts only as architecture/decision work'],
+        blockers: ['No live PostgreSQL run', 'Owner review pending', 'Runtime browser QA unavailable'],
+        tasks: [
+          { id: 'M0-T01', title: 'Verify repository, branch, remotes and exact HEAD SHA', description: 'Record branch, upstream, worktrees and working-tree state without fetching or mutating.', status: 'READY_FOR_REVIEW', milestoneId: 'M0' },
+          { id: 'M0-T02', title: 'Inspect Rust workspace and all eight crates', description: 'Inspect toolchain, lockfile, binaries, modules, public interfaces, tests and gaps.', status: 'READY_FOR_REVIEW', milestoneId: 'M0' },
+          { id: 'M0-T03', title: 'Inventory Ktor routes and map Rust equivalents', description: 'Build the full method/path matrix with DTOs, side effects, evidence and mismatches.', status: 'READY_FOR_REVIEW', milestoneId: 'M0' },
+          { id: 'M0-T04', title: 'Inventory Ktor workers and map Rust equivalents', description: 'Audit all worker transfer criteria and the mixed email-row hazard.', status: 'READY_FOR_REVIEW', milestoneId: 'M0' },
+          { id: 'M0-T05', title: 'Audit SQLx migrations and Flyway history', description: 'Verify immutable V1-V3, UI-lineage 0004-0011, runner behavior, invariants and unapproved V12-V19 / 0020-0027 designs.', status: 'READY_FOR_REVIEW', milestoneId: 'M0' },
+          { id: 'M0-T06', title: 'Inspect Android API clients, DTOs and UniFFI bindings', description: 'Map contracts, Room, native bridge, generated bindings and missing owner-admin clients.', status: 'READY_FOR_REVIEW', milestoneId: 'M0' },
+          { id: 'M0-T07', title: 'Audit Better Auth, Razorpay and Railway', description: 'Establish Better Auth absence, payment gaps and deployment/rollback evidence status.', status: 'READY_FOR_REVIEW', milestoneId: 'M0' },
+          { id: 'M0-T08', title: 'Review tests and previous phase evidence', description: 'Execute hermetic Rust tests; label historical evidence rather than treating it as current proof.', status: 'READY_FOR_REVIEW', milestoneId: 'M0' },
+          { id: 'M0-T09', title: 'Produce RUST_PORT_BASELINE.md', description: 'Create the evidence-based 22-section baseline report.', status: 'READY_FOR_REVIEW', milestoneId: 'M0' },
+          { id: 'M0-T10', title: 'Produce the interactive HTML roadmap', description: 'Create this standalone roadmap application with derived progress and evidence controls.', status: 'READY_FOR_REVIEW', milestoneId: 'M0' }
+        ]
+      },
+      {
+        id: 'M1', title: 'Architecture and contract closure', status: 'READY_FOR_REVIEW',
+        dependencies: ['M0'],
+        description: 'Reconcile the Rust port with implemented behavior and accepted Phase 8/9 contracts; resolve conflicts; leave owner-gated decisions explicitly open. Output: docs/RUST_PORT_ARCHITECTURE.md, baseline §23 conflict register, docs/RUST_PORT_M1_REPORT.md.',
+        deliverables: ['Signed route/contract matrix', 'Error/status contract', 'Better Auth decision record', 'Android integration requirements', 'Worker ownership rules'],
+        acceptanceCriteria: ['Every Ktor/Rust row dispositioned', '7 confirmed mismatches dispositioned with accepted behavior preserved', 'Conflict register complete with resolutions', 'No silent custom-auth substitution', 'Unresolved owner decisions remain visible and unmarked complete'],
+        exitCriteria: ['Owner accepts M1 deliverables', 'UD-05 lineage confirmation + UD-06 attestation received', 'UD-09 and remaining owner decisions dispositioned explicitly'],
+        blockers: ['UD-09 Better Auth decision required (custom authority preserved meanwhile)', 'UD-05 lineage confirmation + UD-06 attestation required', 'OpenAPI expansion (M1-T03) outstanding'],
+        tasks: [
+          { id: 'M1-T01', title: 'Complete route responsibility matrix', description: 'Disposition all 103 shared handlers, the WS upgrade and flag-gated reorder. Recorded in baseline §7 and RUST_PORT_ARCHITECTURE.md §5.', status: 'READY_FOR_REVIEW', milestoneId: 'M1' },
+          { id: 'M1-T02', title: 'Define Rust API contracts and DTOs', description: 'Compatibility-first policy and the 7 divergence dispositions recorded in RUST_PORT_ARCHITECTURE.md §5; field-level freeze continues in M5.', status: 'READY_FOR_REVIEW', milestoneId: 'M1' },
+          { id: 'M1-T03', title: 'Define error response and HTTP status contracts', description: 'Envelope contract recorded (architecture §5.3); OpenAPI expansion still outstanding — honestly NOT started.', status: 'NOT_STARTED', milestoneId: 'M1' },
+          { id: 'M1-T04', title: 'Define authentication and authorization boundaries', description: 'Custom HS256/Argon2id authority preserved; Better Auth strictly owner-gated (UD-09). See architecture §7.', status: 'READY_FOR_REVIEW', milestoneId: 'M1' },
+          { id: 'M1-T05', title: 'Document Android integration requirements', description: 'Room v3 schema of record; UniFFI consumption preconditions and durable intent keys documented in architecture §10.', status: 'READY_FOR_REVIEW', milestoneId: 'M1' },
+          { id: 'M1-T06', title: 'Resolve Better Auth architecture', description: 'Select external Better Auth or an explicit approved replacement/migration path.', status: 'BLOCKED', milestoneId: 'M1' },
+          { id: 'M1-T07', title: 'Resolve database ownership and migration decisions', description: 'Owner confirms accepted SQLx 0001-0011 lineage (UD-05) and supplies UD-06 applied-history attestation; fresh Rust-owned staging authorization.', status: 'BLOCKED', milestoneId: 'M1' },
+          { id: 'M1-T09', title: 'Produce RUST_PORT_ARCHITECTURE.md', description: 'Single authoritative target architecture integrating with existing accepted decisions and contracts.', status: 'READY_FOR_REVIEW', milestoneId: 'M1' },
+          { id: 'M1-T10', title: 'Reconcile Rust-port conflicts against accepted contracts', description: 'Conflict register with 13 evidence-backed resolutions preserved in baseline §23 and the M1 report.', status: 'READY_FOR_REVIEW', milestoneId: 'M1' },
+          { id: 'M1-T11', title: 'Produce RUST_PORT_M1_REPORT.md', description: 'Initial state, conflicts, changes, resolved and outstanding decisions, M2 readiness conditions.', status: 'READY_FOR_REVIEW', milestoneId: 'M1' },
+          { id: 'M1-T08', title: 'Obtain owner decisions for unresolved blockers', description: 'Close UD gates and record approvals, rejections and amendments with evidence.', status: 'BLOCKED', milestoneId: 'M1' }
+        ]
+      },
+      {
+        id: 'M2', title: 'Database and migration foundation', status: 'COMPLETE',
+        dependencies: ['M1'],
+        description: 'Verify immutable history, reconcile proposed migrations, define the fresh staging profile and prove locking/recovery without touching production. Owner confirmed lineage 0001-0011 (UD-05); static integrity audit passed; Profiles A-D blocked on UD-06 attestation + isolated PostgreSQL.',
+        deliverables: ['Approved migration sequence plan', 'Fresh staging database profile', 'Schema invariant report', 'Migration locking/recovery evidence'],
+        acceptanceCriteria: ['V1-V3 immutable', 'One approved post-0003 lineage', 'Table/index invariant inventory defined for the selected lineage', 'Advisory lock and fresh recovery proven in isolated PG', 'No production contact'],
+        exitCriteria: ['Owner UD-05 confirmation (received)', 'Verification profiles executed on authorized disposable PostgreSQL 18.6 (executed, all PASS)', 'UD-06 shared-environment attestation deferred by owner to the pre-production round (B-04)'],
+        blockers: [],
+        tasks: [
+          { id: 'M2-T01', title: 'Verify immutable Flyway V1-V3', description: 'Checksum + byte-identity verified statically (cmp exit 0 x3) and live on the disposable PostgreSQL 18.6 instance (adoption + fresh bootstrap paths).', status: 'COMPLETE', milestoneId: 'M2' },
+          { id: 'M2-T02', title: 'Re-verify the accepted SQLx 0001-0011 lineage', description: 'Executed on authorized disposable Docker PostgreSQL 18.6: fresh bootstrap, Flyway adoption (synthetic fixture), rollback/reapply — all PASS; 11/11 SQLx SHA-384 checksums verified live.', status: 'COMPLETE', milestoneId: 'M2' },
+          { id: 'M2-T03', title: 'Reconcile competing lineage proposals against the accepted contract', description: 'Owner confirmed lineage 0001-0011; nightly 0004 and the V12-V19 / 0020-0027 proposals remain NOT adopted and require a written owner amendment to ever adopt.', status: 'COMPLETE', milestoneId: 'M2' },
+          { id: 'M2-T04', title: 'Resolve UD-02 through UD-06 dependencies', description: 'UD-05 confirmed by owner. UD-06 resolved for M2 as a test-only scope restriction (shared-environment attestation deferred to the pre-production round, B-04). UD-02/03/04 pricing decisions move to M3.', status: 'COMPLETE', milestoneId: 'M2' },
+          { id: 'M2-T05', title: 'Define fresh Rust-owned staging database', description: 'Disposable verification profile defined and exercised (docs/M2_OWNER_PREREQUISITES_GUIDE.md §5): isolated, empty, minimal-privilege, loopback-only, destroyed after verification. Cloud/managed staging provisioning remains a pre-production item.', status: 'COMPLETE', milestoneId: 'M2' },
+          { id: 'M2-T06', title: 'Verify table, foreign-key, index and constraint invariants', description: 'Exact 19-constraint Phase 8 inventory (5 PK / 4 UNIQUE / 6 FK / 4 CHECK) implemented in migrator.rs from the accepted schema and verified live on all handoff paths, including a tamper negative test.', status: 'COMPLETE', milestoneId: 'M2' },
+          { id: 'M2-T07', title: 'Test migration locking and concurrency prevention', description: 'Executed: concurrent migrators serialized (both exit 0); advisory lock 884210001 blocks second writers (try-lock false while held; migrator waited out a 12s hold and completed).', status: 'COMPLETE', milestoneId: 'M2' },
+          { id: 'M2-T08', title: 'Test fresh database migration and recovery paths', description: 'Executed: fresh bootstrap PASS; SIGKILL mid-run x2 -> zero partial state, clean recovery; connection failure and DB-down/back -> clean exit 1 then exit 0 recovery.', status: 'COMPLETE', milestoneId: 'M2' },
+          { id: 'M2-T09', title: 'Audit migration integrity statically at exact HEAD', description: 'Versions, additive strategy, 51-table/index set equality, FK resolution, checksums, Flyway byte-identity: all PASS (M2 report §3).', status: 'READY_FOR_REVIEW', milestoneId: 'M2' },
+          { id: 'M2-T10', title: 'Produce RUST_PORT_M2_REPORT.md', description: 'Preflight gates, attestation evidence, audit findings, test results, blockers and M3 conditions.', status: 'READY_FOR_REVIEW', milestoneId: 'M2' },
+          { id: 'M2-T11', title: 'Prepare owner/DBA prerequisite collection guide', description: 'docs/M2_OWNER_PREREQUISITES_GUIDE.md: per-environment read-only evidence checklists, alternative declaration, disposable PostgreSQL 18.6 provisioning spec. Preparation only — M2 stays blocked until UD-06 + isolated PG arrive.', status: 'READY_FOR_REVIEW', milestoneId: 'M2' }
+        ]
+      },
+      {
+        id: 'M3', title: 'Rust core and business rules', status: 'READY_FOR_REVIEW',
+        dependencies: ['M1'],
+        description: 'Implemented on the accepted UI lineage: canonical modifier pricing, cart validation and configuration identity, cheese/sauce/topping rules, half-and-half arithmetic, coupons, checkout quote arithmetic and order/payment state machines, verified by a combined Kotlin/Rust golden corpus. Owner-gated UD-01/02/04 remain unresolved; no competing lineage was imported.',
+        deliverables: ['docs/RUST_PORT_M3_REPORT.md', 'Combined Kotlin/Rust M3 parity corpus (tools/golden-vectors/pizzora_m3_core_parity.json)', 'UniFFI fixes: ID-keyed half-and-half validation + wire-name issue codes', 'Order/payment/KDS forbidden-path tests'],
+        acceptanceCriteria: ['Server ignores client prices', 'Canonical builder math preserved', 'All modifier rules covered', 'Kotlin/Rust golden tests pass at exact SHA', 'No unauthorized schema change'],
+        exitCriteria: ['All pricing rules approved and tested', 'Parity evidence linked to HEAD', 'M5 may consume verified core contracts'],
+        blockers: ['UD-02 and UD-04 remain owner-gated (accepted UI behavior preserved meanwhile)', 'Two recorded Rust-API cart divergences deferred to M5 (B-20)'],
+        tasks: [
+          { id: 'M3-T01', title: 'Audit canonical builder/modifier behavior of the selected lineage', description: 'AUDITED: accepted UI lineage rules pinned from backend Phase8Modifiers.kt/CartService.kt + U8-01..U8-06 (averaged halves, fixed surcharge, zero-credit removal, product_toppings authority). Nightly engine not imported; UD-01/02/04 untouched.', status: 'READY_FOR_REVIEW', milestoneId: 'M3' },
+          { id: 'M3-T02', title: 'Implement or verify pricing calculations', description: 'VERIFIED + EXTENDED: integer-paise checked arithmetic, HALF_UP bps rounding, proportional taxable-discount allocation, CGST/SGST split, overflow/boundary tests added.', status: 'READY_FOR_REVIEW', milestoneId: 'M3' },
+          { id: 'M3-T03', title: 'Implement cart validation and configuration identity', description: 'IMPLEMENTED: parse normalization (dedupe+sort of all modifier ID arrays, Kotlin parity), order-insensitive merge with 25-quantity cap, cart-sync planner session rules, half-topping config requirement restored (Kotlin parity).', status: 'READY_FOR_REVIEW', milestoneId: 'M3' },
+          { id: 'M3-T04', title: 'Verify cheese, sauce and topping rules', description: 'VERIFIED + FIXED: availability-gated extras (unavailable contribute 0), soft-path *_UNAVAILABLE codes for missing/foreign/inactive, hard FK codes preserved; U8-01/U8-03/U8-06 vectors added.', status: 'READY_FOR_REVIEW', milestoneId: 'M3' },
+          { id: 'M3-T05', title: 'Verify half-and-half calculations', description: 'VERIFIED + FIXED: averaged halves with ROUND_HALF_UP, fixed surcharge (U8-04), per-half 10 / distinct 15 limits, overlap as identity-keyed checks; unavailable configs price linearly (Kotlin parity). Nightly sauce-split/placement rules remain out of lineage.', status: 'READY_FOR_REVIEW', milestoneId: 'M3' },
+          { id: 'M3-T06', title: 'Verify coupon and discount calculations', description: 'VERIFIED + EXTENDED: eligibility codes (inactive/not-started/expired/min-order/global+user limits), listing counters and reasons, caps and HALF_UP percent math tests added.', status: 'READY_FOR_REVIEW', milestoneId: 'M3' },
+          { id: 'M3-T07', title: 'Verify delivery and checkout calculations', description: 'VERIFIED (pure core rules): quote with delivery fee, tax on net-of-discount taxable amount, gst_bps 0..2800 boundaries, non-negative fees. DB-coupled zone/slot/lock logic remains M5 evidence.', status: 'READY_FOR_REVIEW', milestoneId: 'M3' },
+          { id: 'M3-T08', title: 'Verify order state transitions', description: 'VERIFIED + EXTENDED: customer/owner/KDS transitions, KDS next-status forbidden paths, payment-status and attempt terminal rules, causal tracker.', status: 'READY_FOR_REVIEW', milestoneId: 'M3' },
+          { id: 'M3-T09', title: 'Run Kotlin/Rust golden parity tests', description: 'EXECUTED: new combined corpus pizzora_m3_core_parity.json (16 wire codes, 6 rounding, 11 cart vectors) passes on BOTH stacks via production engines; canonical 33-vector fixture unchanged and re-verified; raw evidence in qa-artifacts/phase8/parity/m3_kotlin_rust_parity_evidence.txt.', status: 'READY_FOR_REVIEW', milestoneId: 'M3' }
+        ]
+      },
+      {
+        id: 'M4', title: 'Authentication and authorization', status: 'BLOCKED',
+        dependencies: ['M1'],
+        description: 'Integrate the owner-approved identity authority, remove competing authority behavior and prove sessions and permissions.',
+        deliverables: ['Approved identity architecture', 'Token/session verification design', 'Permission matrix', 'Auth integration evidence'],
+        acceptanceCriteria: ['Better Auth resolved or explicitly amended', 'Single identity authority', 'All required auth flows tested', 'No sensitive token/PII logging', 'No competing writer'],
+        exitCriteria: ['Auth architecture signed', 'Login/register/verify/refresh/logout/reset proven', 'RBAC and rate limiting verified'],
+        blockers: ['UD-09 Path A/B unresolved', 'No external identity contract', 'Existing session/data disposition undecided'],
+        tasks: [
+          { id: 'M4-T01', title: 'Integrate Better Auth as identity authority (decision-gated)', description: 'Only after explicit UD-09 approval. The custom HS256/Argon2id authority remains the preserved authority until then; no silent substitution or parallel authority.', status: 'BLOCKED', milestoneId: 'M4' },
+          { id: 'M4-T02', title: 'Remove competing custom identity control-plane behavior', description: 'Ensure only the approved authority creates identity sessions/tokens.', status: 'NOT_STARTED', milestoneId: 'M4' },
+          { id: 'M4-T03', title: 'Implement session and token verification', description: 'Verify signature, issuer, audience, expiry, session state and token type.', status: 'NOT_STARTED', milestoneId: 'M4' },
+          { id: 'M4-T04', title: 'Implement customer, staff, kitchen and owner permissions', description: 'Map roles to approved permissions and enforce server-side.', status: 'NOT_STARTED', milestoneId: 'M4' },
+          { id: 'M4-T05', title: 'Verify login, registration and email verification', description: 'Run approved email delivery and verification lifecycle tests.', status: 'NOT_STARTED', milestoneId: 'M4' },
+          { id: 'M4-T06', title: 'Verify refresh, logout and password recovery', description: 'Test rotation, reuse revocation, single-use reset and session revocation.', status: 'NOT_STARTED', milestoneId: 'M4' },
+          { id: 'M4-T07', title: 'Audit rate limiting, token storage and sensitive logging', description: 'Review trusted proxies, rate groups, Keystore storage and redaction.', status: 'NOT_STARTED', milestoneId: 'M4' }
+        ]
+      },
+      {
+        id: 'M5', title: 'Catalog, cart and commerce APIs', status: 'NOT_STARTED',
+        dependencies: ['M1','M3'],
+        description: 'Verify catalog, cart, pricing, coupons, delivery and checkout against the approved contracts and live isolated database.',
+        deliverables: ['Commerce API test matrix', 'Contract/integration evidence', 'Cart and quote contract fixtures'],
+        acceptanceCriteria: ['All commerce paths tested', 'Server repricing enforced', 'No stale quote without approved policy', 'Cart contracts agreed', 'No historical data copied'],
+        exitCriteria: ['Catalog/cart/pricing/coupon/delivery/checkout parity closed', 'Live test evidence attached to exact HEAD'],
+        blockers: ['UD-10 quote identity unresolved', 'UD-11 cart versioning unresolved', 'Live PG authorization required'],
+        tasks: [
+          { id: 'M5-T01', title: 'Verify catalog and product APIs', description: 'Test public/owner reads and writes, including canonical builder fields.', status: 'NOT_STARTED', milestoneId: 'M5' },
+          { id: 'M5-T02', title: 'Verify cart create, update, read and delete operations', description: 'Test ownership, replace semantics and mutation responses.', status: 'NOT_STARTED', milestoneId: 'M5' },
+          { id: 'M5-T03', title: 'Verify cart validation and persistence', description: 'Test offline validation, unavailable items and persistence of approved fields.', status: 'NOT_STARTED', milestoneId: 'M5' },
+          { id: 'M5-T04', title: 'Verify pricing quote APIs', description: 'Close quote identity/stale policy and test canonical pricing.', status: 'NOT_STARTED', milestoneId: 'M5' },
+          { id: 'M5-T05', title: 'Verify coupons and discounts', description: 'Test eligibility, usage limits, expiry and owner CRUD.', status: 'NOT_STARTED', milestoneId: 'M5' },
+          { id: 'M5-T06', title: 'Verify delivery zone and slot APIs', description: 'Test serviceability, cutoff, capacity and reservation behavior.', status: 'NOT_STARTED', milestoneId: 'M5' },
+          { id: 'M5-T07', title: 'Verify checkout and order creation', description: 'Test idempotency, inventory/coupon/slot reservation and order placement.', status: 'NOT_STARTED', milestoneId: 'M5' },
+          { id: 'M5-T08', title: 'Add API contract and integration tests', description: 'Cover approved DTOs, statuses, errors and permissions at exact SHA.', status: 'NOT_STARTED', milestoneId: 'M5' }
+        ]
+      },
+      {
+        id: 'M6', title: 'Orders and Razorpay payments', status: 'NOT_STARTED',
+        dependencies: ['M5'],
+        description: 'Verify order lifecycle and Razorpay payment/refund/reconciliation behavior without live credentials or production transactions.',
+        deliverables: ['Payment lifecycle test evidence', 'Refund/reconciliation evidence', 'Failure recovery plan', 'Duplicate/replay test corpus'],
+        acceptanceCriteria: ['Signature verification proven', 'Webhooks idempotent', 'Retries/conflicts safe', 'Refunds/reconciliation verified in sandbox', 'No live money movement'],
+        exitCriteria: ['All payment tests pass in isolated environment', 'Crash recovery policy approved', 'Payment audit parity closed'],
+        blockers: ['Sandbox credentials isolated and approved', 'Gateway-order crash recovery policy undecided', 'Android durable intent keys undecided'],
+        tasks: [
+          { id: 'M6-T01', title: 'Verify order history and order detail APIs', description: 'Test ownership, snapshots, payment and refund data.', status: 'NOT_STARTED', milestoneId: 'M6' },
+          { id: 'M6-T02', title: 'Verify order cancellation and reorder', description: 'Test release/refund effects; decide current reorder scope separately.', status: 'NOT_STARTED', milestoneId: 'M6' },
+          { id: 'M6-T03', title: 'Verify Razorpay payment creation and verification', description: 'Test gateway orders, signatures and server capture in sandbox.', status: 'NOT_STARTED', milestoneId: 'M6' },
+          { id: 'M6-T04', title: 'Verify webhook signature validation', description: 'Test raw-byte HMAC, malformed payloads and replay handling.', status: 'NOT_STARTED', milestoneId: 'M6' },
+          { id: 'M6-T05', title: 'Verify payment retries and idempotency', description: 'Test receipts, fingerprints, conflicts and concurrent requests.', status: 'NOT_STARTED', milestoneId: 'M6' },
+          { id: 'M6-T06', title: 'Verify refunds and reconciliation', description: 'Test owner/cancellation refunds, failed refund recovery and gateway matching.', status: 'NOT_STARTED', milestoneId: 'M6' },
+          { id: 'M6-T07', title: 'Verify payment audit and failure recovery', description: 'Close amount-mismatch audit divergence and crash-window policy.', status: 'NOT_STARTED', milestoneId: 'M6' },
+          { id: 'M6-T08', title: 'Test duplicate, replay and conflicting payment requests', description: 'Prove no duplicate capture/refund and explicit conflict behavior.', status: 'NOT_STARTED', milestoneId: 'M6' }
+        ]
+      },
+      {
+        id: 'M7', title: 'Worker consolidation', status: 'NOT_STARTED',
+        dependencies: ['M1','M6'],
+        description: 'Transfer and prove all event/outbox/email/payment/notification/cleanup responsibilities with one approved worker topology.',
+        deliverables: ['Worker ownership matrix', 'Supervision/shutdown policy', 'Worker test evidence', 'Dead-letter runbook'],
+        acceptanceCriteria: ['All fourteen criteria verified', 'No duplicate consumers', 'Graceful shutdown proven', 'DLQ disposition approved', 'Health semantics agreed'],
+        exitCriteria: ['Worker topology approved', 'Crash/restart tests pass', 'Mixed-runtime email hazard eliminated'],
+        blockers: ['No per-loop panic restart supervisor', 'Drain and live-PG tests not run', 'Email retention/DLQ policy undecided'],
+        tasks: [
+          { id: 'M7-T01', title: 'Transfer event sequencing', description: 'Prove monotonic gap-free sequencing under concurrency.', status: 'NOT_STARTED', milestoneId: 'M7' },
+          { id: 'M7-T02', title: 'Transfer outbox dispatch', description: 'Prove lane claims, leases, retries and command filtering.', status: 'NOT_STARTED', milestoneId: 'M7' },
+          { id: 'M7-T03', title: 'Transfer email dispatch', description: 'Prove sealed email send, retry, scrub and retention policy.', status: 'NOT_STARTED', milestoneId: 'M7' },
+          { id: 'M7-T04', title: 'Transfer payment and refund dispatch', description: 'Prove gateway call boundaries, persistence and recovery.', status: 'NOT_STARTED', milestoneId: 'M7' },
+          { id: 'M7-T05', title: 'Transfer notification delivery', description: 'Prove inbox idempotency and Redis broadcast behavior.', status: 'NOT_STARTED', milestoneId: 'M7' },
+          { id: 'M7-T06', title: 'Transfer expiry and cleanup sweeps', description: 'Prove order expiry, reservation release and approved cleanup.', status: 'NOT_STARTED', milestoneId: 'M7' },
+          { id: 'M7-T07', title: 'Transfer Razorpay reconciliation', description: 'Prove failed refund/open attempt recovery without duplicate money effects.', status: 'NOT_STARTED', milestoneId: 'M7' },
+          { id: 'M7-T08', title: 'Transfer Redis event broadcasting', description: 'Prove publish, room mapping, fallback replay and no client-consumption assumption.', status: 'NOT_STARTED', milestoneId: 'M7' },
+          { id: 'M7-T09', title: 'Verify supervision, restarts and graceful shutdown', description: 'Add/test per-loop panic policy, drain and resource closure.', status: 'NOT_STARTED', milestoneId: 'M7' },
+          { id: 'M7-T10', title: 'Verify duplicate execution protection', description: 'Prove exactly one active worker family and safe lease recovery.', status: 'NOT_STARTED', milestoneId: 'M7' }
+        ]
+      },
+      {
+        id: 'M8', title: 'Remaining API responsibilities', status: 'NOT_STARTED',
+        dependencies: ['M1','M5','M6','M7'],
+        description: 'Close every remaining route ownership gap without expanding product scope.',
+        deliverables: ['Route ownership closure matrix', 'KDS/reporting/audit evidence', 'Inventory/recipe boundary decision'],
+        acceptanceCriteria: ['No route ownership gap', 'All required permissions tested', 'WS/replay behavior proven', 'Inventory/recipe scope documented'],
+        exitCriteria: ['Every route dispositioned or intentionally removed', 'Staging prerequisites ready'],
+        blockers: ['Owner-admin route scope undecided', 'Realtime live evidence missing', 'Inventory/recipe redesign is deferred by owner direction'],
+        tasks: [
+          { id: 'M8-T01', title: 'Verify customer profiles and addresses', description: 'Test profile update, addresses and ownership.', status: 'NOT_STARTED', milestoneId: 'M8' },
+          { id: 'M8-T02', title: 'Verify owner and staff operations', description: 'Test staff, settings, dashboard and owner orders.', status: 'NOT_STARTED', milestoneId: 'M8' },
+          { id: 'M8-T03', title: 'Verify Kitchen Display System APIs', description: 'Test ticket filters and all KDS transitions/effects.', status: 'NOT_STARTED', milestoneId: 'M8' },
+          { id: 'M8-T04', title: 'Verify notifications and preferences', description: 'Test inbox sync, preferences and read operations.', status: 'NOT_STARTED', milestoneId: 'M8' },
+          { id: 'M8-T05', title: 'Verify WebSocket and event replay', description: 'Test rooms, sequence, resume, heartbeat and frame limits.', status: 'NOT_STARTED', milestoneId: 'M8' },
+          { id: 'M8-T06', title: 'Verify audit and reporting APIs', description: 'Test audit cursor/filters and report ranges.', status: 'NOT_STARTED', milestoneId: 'M8' },
+          { id: 'M8-T07', title: 'Map inventory and recipe responsibilities without expanding feature scope', description: 'Document current behavior and deferred redesign only.', status: 'NOT_STARTED', milestoneId: 'M8' },
+          { id: 'M8-T08', title: 'Close every route ownership gap', description: 'Reconcile Rust-only routes and intentional removals.', status: 'NOT_STARTED', milestoneId: 'M8' }
+        ]
+      },
+      {
+        id: 'M9', title: 'Android integration', status: 'NOT_STARTED',
+        dependencies: ['M1','M5','M6','M8'],
+        description: 'Integrate Android with agreed Rust contracts and prove UniFFI, Room, auth, commerce and staging runtime behavior without changing M0 source.',
+        deliverables: ['Android contract map', 'UniFFI provenance/activation evidence', 'Room migration evidence', 'Staging Android runtime report'],
+        acceptanceCriteria: ['Every consumed endpoint mapped', 'Native activation enforced or fallback documented', 'Room migrations pass', 'All major flows verified', 'Staging APK tied to exact contract'],
+        exitCriteria: ['Unit/Robolectric/instrumentation/staging evidence complete', 'No hand-edited generated bindings'],
+        blockers: ['Generated bindings local-only', 'Native activation can silently fall back', 'Rust-only owner routes unbound', 'Room v4 schema untracked'],
+        tasks: [
+          { id: 'M9-T01', title: 'Integrate Android with agreed Rust API contracts', description: 'Map each call site and breaking change.', status: 'NOT_STARTED', milestoneId: 'M9' },
+          { id: 'M9-T02', title: 'Update DTOs and serialization', description: 'Align shared contracts, field names and defaults.', status: 'NOT_STARTED', milestoneId: 'M9' },
+          { id: 'M9-T03', title: 'Repair and verify UniFFI bindings', description: 'Regenerate from source, commit/bind provenance and verify activation.', status: 'NOT_STARTED', milestoneId: 'M9' },
+          { id: 'M9-T04', title: 'Verify Android session and authentication flows', description: 'Test login, refresh, logout, session isolation and approved identity flow.', status: 'NOT_STARTED', milestoneId: 'M9' },
+          { id: 'M9-T05', title: 'Verify Room persistence and compatibility', description: 'Run v2/v3/v4 migrations and test preservation/reset policy.', status: 'NOT_STARTED', milestoneId: 'M9' },
+          { id: 'M9-T06', title: 'Verify cart and pizza builder', description: 'Test signatures, modifier fields, sync, editing and fallback behavior.', status: 'NOT_STARTED', milestoneId: 'M9' },
+          { id: 'M9-T07', title: 'Verify checkout and Razorpay', description: 'Test pending launch, verify, failure/retry and durable intent policy.', status: 'NOT_STARTED', milestoneId: 'M9' },
+          { id: 'M9-T08', title: 'Verify order history, reorder and notifications', description: 'Test order views and approved reorder scope if selected.', status: 'NOT_STARTED', milestoneId: 'M9' },
+          { id: 'M9-T09', title: 'Run unit, Robolectric and instrumentation tests', description: 'Record exact command, SHA, device/emulator and exit codes.', status: 'NOT_STARTED', milestoneId: 'M9' },
+          { id: 'M9-T10', title: 'Run staging Android runtime verification', description: 'Exercise customer/owner/KDS/payment flows against isolated staging.', status: 'NOT_STARTED', milestoneId: 'M9' }
+        ]
+      },
+      {
+        id: 'M10', title: 'Railway and CI/CD', status: 'NOT_STARTED',
+        dependencies: ['M8','M9'],
+        description: 'Prepare reproducible deployment, separate migration, health, observability, rollback and gates without applying production configuration.',
+        deliverables: ['Reproducible image/digest plan', 'Start-mode and migration strategy', 'Health/observability configuration', 'Validated CI/deployment gates'],
+        acceptanceCriteria: ['Image builds reproducibly', 'API/worker modes documented', 'Migration separated', 'Health checks defined', 'Metrics protected', 'Rollback assets complete', 'CI gates enforce evidence'],
+        exitCriteria: ['Deployment plan dry-run passes in staging', 'Pinned digest and rollback procedure recorded'],
+        blockers: ['No digest evidence', 'Ktor Railway rollback lacks worker', 'Public /metrics protection unresolved'],
+        tasks: [
+          { id: 'M10-T01', title: 'Audit Docker and Railway configuration', description: 'Reconcile active, template, staging and rollback assets.', status: 'NOT_STARTED', milestoneId: 'M10' },
+          { id: 'M10-T02', title: 'Build reproducible Rust container image', description: 'Use locked dependencies and record build/digest provenance.', status: 'NOT_STARTED', milestoneId: 'M10' },
+          { id: 'M10-T03', title: 'Configure API and worker start modes', description: 'Document ports, pools, healthchecks and single-writer topology.', status: 'NOT_STARTED', milestoneId: 'M10' },
+          { id: 'M10-T04', title: 'Separate migration execution from API and worker startup', description: 'Ensure exactly one pre-deploy migration invocation.', status: 'NOT_STARTED', milestoneId: 'M10' },
+          { id: 'M10-T05', title: 'Configure Railway health checks', description: 'Validate readiness and worker health, including $PORT behavior.', status: 'NOT_STARTED', milestoneId: 'M10' },
+          { id: 'M10-T06', title: 'Configure secure environment variables and private networking', description: 'Document names only, isolate secrets and protect internal services.', status: 'NOT_STARTED', milestoneId: 'M10' },
+          { id: 'M10-T07', title: 'Configure structured logging and observability', description: 'Protect metrics, add alerts/dashboards and avoid sensitive logs.', status: 'NOT_STARTED', milestoneId: 'M10' },
+          { id: 'M10-T08', title: 'Verify image digests and rollback configuration', description: 'Pin Rust and Ktor rollback, include worker and rehearse procedure.', status: 'BLOCKED', milestoneId: 'M10' },
+          { id: 'M10-T09', title: 'Validate CI workflows and deployment gates', description: 'Require full-tier exact-HEAD evidence and separate deployment approvals.', status: 'NOT_STARTED', milestoneId: 'M10' }
+        ]
+      },
+      {
+        id: 'M11', title: 'Staging verification', status: 'BLOCKED',
+        dependencies: ['M2','M3','M4','M5','M6','M7','M8','M9','M10'],
+        description: 'Run authorized isolated staging verification, migration handoff, regression/security/performance reviews and publish acceptance evidence.',
+        deliverables: ['Isolated staging infrastructure evidence', 'Approved migration handoff report', 'API/auth/payment/worker evidence', 'Regression/security/performance reports', 'Staging acceptance package'],
+        acceptanceCriteria: ['Isolated resources and sandbox keys', 'Approved migrations only', 'All suites pass at exact SHA', 'Android verified against staging', 'Zero unresolved P0/P1', 'No production contact'],
+        exitCriteria: ['Staging acceptance published', 'Independent technical reviews complete'],
+        blockers: ['Fresh staging authorization required', 'Full predecessor milestones incomplete'],
+        tasks: [
+          { id: 'M11-T01', title: 'Provision or verify isolated staging infrastructure', description: 'Use separate PostgreSQL/Redis/secrets and no production resources.', status: 'BLOCKED', milestoneId: 'M11' },
+          { id: 'M11-T02', title: 'Run approved database migration handoff', description: 'Execute only the owner-approved sequence and preserve evidence.', status: 'NOT_STARTED', milestoneId: 'M11' },
+          { id: 'M11-T03', title: 'Deploy Rust to staging', description: 'Deploy exact candidate digest, not mutable main.', status: 'NOT_STARTED', milestoneId: 'M11' },
+          { id: 'M11-T04', title: 'Verify API, authentication and permissions', description: 'Run signed contract matrix and RBAC tests.', status: 'NOT_STARTED', milestoneId: 'M11' },
+          { id: 'M11-T05', title: 'Verify Razorpay sandbox lifecycle', description: 'Exercise payment, webhook, refund and reconciliation with sandbox keys.', status: 'NOT_STARTED', milestoneId: 'M11' },
+          { id: 'M11-T06', title: 'Verify worker and event processing', description: 'Prove sequencing, dispatch, DLQ, restart and shutdown.', status: 'NOT_STARTED', milestoneId: 'M11' },
+          { id: 'M11-T07', title: 'Verify Android against staging', description: 'Run approved APK/contract against isolated staging URL.', status: 'NOT_STARTED', milestoneId: 'M11' },
+          { id: 'M11-T08', title: 'Run regression and security suites', description: 'Include auth, IDOR, webhook, rate limit and transport checks.', status: 'NOT_STARTED', milestoneId: 'M11' },
+          { id: 'M11-T09', title: 'Run performance and failure-recovery tests', description: 'Test load, Redis outage, restart, rollback and recovery.', status: 'NOT_STARTED', milestoneId: 'M11' },
+          { id: 'M11-T10', title: 'Publish staging acceptance evidence', description: 'Record SHA, command, environment, timestamp, exit code and reviewer.', status: 'NOT_STARTED', milestoneId: 'M11' }
+        ]
+      },
+      {
+        id: 'M12', title: 'Production cutover and Ktor retirement', status: 'BLOCKED',
+        dependencies: ['M11'],
+        description: 'Execute only with explicit production approval, then obtain a separate Ktor retirement approval after the agreed stability window.',
+        deliverables: ['Production cutover approval', 'Backup/restore readiness evidence', 'Deployment/rollback plan', 'Stability-window evidence', 'Separate retirement approval and archive record'],
+        acceptanceCriteria: ['Written cutover approval naming scope/window', 'Backup and restore proven', 'Authorized deployment only', 'Data integrity verified', 'Stability window clean', 'Separate retirement approval'],
+        exitCriteria: ['Ktor retired only after separate approval', 'Required evidence archived'],
+        blockers: ['No production approval', 'No staging acceptance', 'Protected-data disposition undecided', 'Rollback drill incomplete'],
+        tasks: [
+          { id: 'M12-T01', title: 'Obtain explicit production cutover approval', description: 'Name project, services, window, owner, rollback and stability terms.', status: 'BLOCKED', milestoneId: 'M12' },
+          { id: 'M12-T02', title: 'Verify production backup and restore readiness', description: 'Prove current-schema backup, checksum, off-host copy and isolated restore.', status: 'NOT_STARTED', milestoneId: 'M12' },
+          { id: 'M12-T03', title: 'Approve exact deployment and rollback plan', description: 'Freeze digest, worker order, email-row policy and data disposition.', status: 'NOT_STARTED', milestoneId: 'M12' },
+          { id: 'M12-T04', title: 'Perform authorized Rust production cutover', description: 'Execute only the approved plan; stop on defined conditions.', status: 'NOT_STARTED', milestoneId: 'M12' },
+          { id: 'M12-T05', title: 'Verify API, payments, workers and data integrity', description: 'Run production smoke, payment, worker and integrity checks.', status: 'NOT_STARTED', milestoneId: 'M12' },
+          { id: 'M12-T06', title: 'Complete agreed stability window', description: 'Monitor SLOs, errors, dead letters and rollback readiness.', status: 'NOT_STARTED', milestoneId: 'M12' },
+          { id: 'M12-T07', title: 'Obtain separate Ktor retirement approval', description: 'Do not bundle retirement with cutover.', status: 'BLOCKED', milestoneId: 'M12' },
+          { id: 'M12-T08', title: 'Retire Ktor and archive required evidence', description: 'Archive runtime/assets/evidence according to the approved retention policy.', status: 'NOT_STARTED', milestoneId: 'M12' }
+        ]
+      }
+    ]
+  };
+  const RISKS = [
+    { id:'B-01', title:'Better Auth authority is absent while mandatory', severity:'CRITICAL', description:'Both backends issue custom HS256 sessions; no Better Auth SDK, provider schema, Android flow or external identity contract exists. Custom auth cannot be silently relabelled.', milestone:'M1', ownerDecisionRequired:true, status:'OPEN — OWNER DECISION REQUIRED' },
+    { id:'B-02', title:'Post-V4 migration sequence conflict and no approval', severity:'CRITICAL', description:'The accepted Phase 8 record pins lineage 0001-0011 (51 tables); the nightly 0004_custom_pizza_builder and the V12-V19/0020-0027 renumbering proposals are NOT adopted and require a written owner amendment. Merging the branches is not clean.', milestone:'M2', ownerDecisionRequired:true, status:'OPEN — UD-05 DECISION REQUIRED' },
+    { id:'B-03', title:'Migration runtime behavior is unproven without live PostgreSQL', severity:'HIGH', description:'The migrator verifies 51 tables and 13+12 indexes in source, but fresh/adoption/tamper/recovery tests are ignored and no database was contacted.', milestone:'M2', ownerDecisionRequired:false, status:'OPEN — INVARIANT DESIGN REQUIRED' },
+    { id:'B-04', title:'No applied shared-environment migration history', severity:'CRITICAL', description:'No database was contacted. Owner/DBA evidence is required for every non-local environment before irreversible migration decisions.', milestone:'M2', ownerDecisionRequired:true, status:'BLOCKED — UD-06 EVIDENCE REQUIRED' },
+    { id:'B-05', title:'Ktor worker mishandles Rust email commands', severity:'CRITICAL', description:'Ktor internal filters omit EMAIL_DELIVERY_REQUESTED, so mixed workers can claim a Rust email row, broadcast metadata and mark it dispatched without SMTP.', milestone:'M7', ownerDecisionRequired:false, status:'OPEN — MIXED WORKERS PROHIBITED' },
+    { id:'B-06', title:'Route parity has 7 confirmed mismatches and sparse OpenAPI', severity:'HIGH', description:'Email transport x3, inventory adjust reason, reorder fallback, and Razorpay capture audit x2 diverge from accepted contracts; dispositions recorded in RUST_PORT_ARCHITECTURE.md §5.4 and the other 96 rows remain only inspection-verified.', milestone:'M1', ownerDecisionRequired:true, status:'OPEN — CONTRACT MATRIX REQUIRED' },
+    { id:'B-07', title:'UniFFI Phase 8 exports are unconsumed and defective in source', severity:'HIGH', description:'Half-and-half validation keys toppings by price not ID and issue codes are debug names; the Android bridge does not call the six Phase 8 exports, so it silently falls back to Kotlin.', milestone:'M8', ownerDecisionRequired:true, status:'OPEN — OWNER SCOPE REQUIRED' },
+    { id:'B-08', title:'Worker supervision, drain and duplicate-consumer proof missing', severity:'HIGH', description:'Four loops exist, but there is no per-loop panic restart supervisor, no live drain proof and no generic DLQ requeue.', milestone:'M7', ownerDecisionRequired:true, status:'OPEN — M7 DESIGN REQUIRED' },
+    { id:'B-09', title:'Razorpay crash recovery and Android durable intent keys unresolved', severity:'HIGH', description:'Gateway order creation has an outside-DB crash window, and Android retry/refund generate fresh UUID keys that cannot replay ambiguous intents.', milestone:'M6', ownerDecisionRequired:true, status:'OPEN — PAYMENT POLICY REQUIRED' },
+    { id:'B-10', title:'No exact-HEAD live PostgreSQL/integration evidence', severity:'HIGH', description:'67 hermetic Rust tests passed, but 21 database-backed tests were ignored and no route, worker or migration run was executed.', milestone:'M11', ownerDecisionRequired:false, status:'OPEN — AUTHORIZED TEST RUN REQUIRED' },
+    { id:'B-11', title:'UniFFI generated bindings and native activation unproven', severity:'MEDIUM', description:'Generated Kotlin exists locally under an ignored build directory and can silently fall back; no runtime activation evidence was produced.', milestone:'M9', ownerDecisionRequired:false, status:'OPEN — BINDING PROVENANCE REQUIRED' },
+    { id:'B-12', title:'Android Room schema conflict and migration gaps', severity:'HIGH', description:'Committed source declares Room v3 while the only v4 schema export is untracked; no MIGRATION_3_4 exists and migration tests were not executed.', milestone:'M9', ownerDecisionRequired:true, status:'OPEN — ANDROID CONTRACT REQUIRED' },
+    { id:'B-13', title:'Railway deployment, digest and metrics evidence missing', severity:'HIGH', description:'IaC and Docker assets exist, but no deploy/apply output, pinned digest or /metrics edge protection evidence exists.', milestone:'M10', ownerDecisionRequired:true, status:'OPEN — DEPLOYMENT EVIDENCE REQUIRED' },
+    { id:'B-14', title:'Ktor Railway rollback lacks worker and email-row policy', severity:'CRITICAL', description:'Railway rollback restores only ApplicationKt. Compose has a worker, but no drill handles Rust-created email commands or dual-worker risk.', milestone:'M10', ownerDecisionRequired:true, status:'OPEN — ROLLBACK TOPOLOGY REQUIRED' },
+    { id:'B-15', title:'Production smoke script is defective', severity:'HIGH', description:'It expects camelCase tokens and top-level error fields, allows auth/worker checks to be skipped, and tests only invalid webhook rejection.', milestone:'M10', ownerDecisionRequired:false, status:'OPEN — CORRECT BEFORE EVIDENCE' },
+    { id:'B-16', title:'Rust reorder fallback violates the accepted contract', severity:'MEDIUM', description:'The accepted Phase 8 contract (§6.3) requires name-matching fallback with warnings; Ktor implements it, Rust maps malformed IDs to nil-UUID unavailable items and must be corrected. UniFFI reorder export remains unconsumed.', milestone:'M8', ownerDecisionRequired:true, status:'OPEN — SCOPE DECISION REQUIRED' },
+    { id:'B-17', title:'Production cutover and retirement approvals missing', severity:'CRITICAL', description:'Staging success cannot authorize production. Cutover and Ktor retirement require separate explicit written approvals.', milestone:'M12', ownerDecisionRequired:true, status:'BLOCKED — SEPARATE APPROVALS REQUIRED' },
+    { id:'B-18', title:'Browser runtime QA unavailable for roadmap', severity:'LOW', description:'Static HTML QA passed, but localStorage, interaction, keyboard and console checks require a modern browser run.', milestone:'M0', ownerDecisionRequired:false, status:'OPEN — OWNER BROWSER QA REQUESTED' },
+    { id:'B-20', title:'Rust API cart layer diverges from accepted Kotlin cart behavior in two recorded ways', severity:'MEDIUM', description:'M3 audit found: (1) pizzora-api ensure_half_and_half_config_matches rejects submitted half arrays that differ from the config arrays with HALF_AND_HALF_TOPPING_MISMATCH — Kotlin CartService has no such rule; (2) load_extended_catalog_ref_lookup filters is_active = TRUE rows, so hard-write rejections surface CHEESE_NOT_IN_PRODUCT/SAUCE_NOT_IN_PRODUCT where Kotlin CartService reports *_UNAVAILABLE. Both are pizzora-api (M5) surface changes, deliberately NOT altered in M3; documented in docs/RUST_PORT_M3_REPORT.md section 7.', milestone:'M5', ownerDecisionRequired:false, status:'OPEN — RECONCILE IN M5' },
+    { id:'B-19', title:'No authorized isolated PostgreSQL for M2 verification', severity:'CRITICAL', description:'CLOSED: the owner authorized local Docker PostgreSQL 18.6 as disposable test data. Container pizzabi-m2-verify executed Profiles A-D; all passed. Volume preserved until the owner accepts the M2 report, then deletable. UD-06 shared-environment history remains scoped out by owner instruction (B-04).', milestone:'M2', ownerDecisionRequired:false, status:'CLOSED — VERIFIED 2026-12-02' }
+  ];
+  const EVIDENCE = [
+    { milestone:'M0', status:'VERIFIED', items:['docs/RUST_PORT_BASELINE.md (created)', 'Exact HEAD/tree and Git/worktree state', 'Hermetic Rust result: 67 passed, 0 failed, 21 ignored', 'Static HTML roadmap QA'] },
+    { milestone:'M1', status:'READY_FOR_REVIEW', items:['docs/RUST_PORT_ARCHITECTURE.md (created — authoritative target architecture)', 'Conflict register with 13 resolutions (baseline §23)', 'docs/RUST_PORT_M1_REPORT.md (created)', 'Accepted contracts preserved; owner decisions outstanding'] },
+    { milestone:'M2', status:'VERIFIED', items:['docs/RUST_PORT_M2_REPORT.md (created + §12 execution evidence)', 'Profiles A-D executed on authorized disposable Docker PostgreSQL 18.6: all PASS', 'Exact Phase 8 constraint invariants implemented and live-verified (tamper test included)', '11/11 SQLx SHA-384 checksums verified live; Flyway V1-V3 byte-identity intact', 'Tests: fmt/check clean; hermetic 67/0/21; integration 21/0 (CI-style serial)', 'UD-06 shared-environment history deliberately uncollected by owner instruction (B-04)'] },
+    { milestone:'M3', status:'READY_FOR_REVIEW', items:['docs/RUST_PORT_M3_REPORT.md (created)', 'Combined Kotlin/Rust corpus tools/golden-vectors/pizzora_m3_core_parity.json executed by both stacks', 'Rust hermetic 84/0/21; Kotlin shared contracts 41/0; backend M3+33-vector parity 4/0 (embedded PostgreSQL)', 'UniFFI fixes verified: ID-keyed half-and-half validation + SCREAMING_SNAKE_CASE wire codes + bindings regenerated', 'Recorded Rust-API cart divergences deferred to M5 (B-20); owner-gated UD-01/02/04 untouched'] },
+    { milestone:'M4', status:'BLOCKED', items:['Better Auth / approved identity contract', 'Cross-runtime session evidence', 'Auth lifecycle and RBAC test package'] },
+    { milestone:'M5', status:'NOT_CREATED', items:['Catalog/cart/pricing/coupon test package', 'Live checkout contract evidence', 'Quote identity/stale policy approval'] },
+    { milestone:'M6', status:'NOT_CREATED', items:['Razorpay sandbox lifecycle evidence', 'Refund/reconciliation evidence', 'Gateway crash recovery policy'] },
+    { milestone:'M7', status:'NOT_CREATED', items:['Worker ownership topology', 'Live sequencing/dispatch/DLQ/shutdown evidence', 'Email retention decision'] },
+    { milestone:'M8', status:'NOT_CREATED', items:['Remaining route ownership closure', 'WS/replay and reporting evidence', 'Inventory/recipe boundary decision'] },
+    { milestone:'M9', status:'NOT_CREATED', items:['Android contract map', 'Committed/proven UniFFI bindings', 'Room migration and staging runtime evidence'] },
+    { milestone:'M10', status:'NOT_CREATED', items:['Pinned image digest evidence', 'Complete rollback topology/drill', 'Metrics protection and CI gate validation'] },
+    { milestone:'M11', status:'BLOCKED', items:['Isolated staging acceptance package', 'Approved migration handoff evidence', 'Regression/security/performance reports'] },
+    { milestone:'M12', status:'BLOCKED', items:['Production cutover approval', 'Backup/restore and rollback evidence', 'Separate Ktor retirement approval'] }
+  ];
+
+  const ARCH_NODES = [
+    { id:'android', x:24, y:157, w:148, h:76, title:'Android', subtitle:'Kotlin / Compose / Room', evidence:'M9 · Contracts & runtime', detail:'Owns UI and local state. It consumes the agreed API contract and may use UniFFI for approved core calculations. Android navigation is not an authorization authority.' },
+    { id:'uniffi', x:214, y:80, w:166, h:70, title:'Rust shared core / UniFFI', subtitle:'pizzora-core · bindings', evidence:'M3 · M9 · parity', detail:'Canonical integer money, extended-modifier pricing, signatures, state machines and cart-sync logic. Generated bindings require provenance, runtime activation proof and Phase 8 export consumption.' },
+    { id:'axum', x:214, y:225, w:166, h:82, title:'Axum API', subtitle:'pizzora-api · Tower', evidence:'103 handlers · M1/M5/M8', detail:'HTTP/WebSocket boundary, extraction, rate limits, security headers, error envelope and OpenAPI. It deliberately does not run the four worker loops.' },
+    { id:'postgres', x:454, y:66, w:154, h:68, title:'PostgreSQL', subtitle:'SQLx · migrations', evidence:'V1-V3 + 0001-0011 · M2', detail:'Canonical relational store. Flyway V1-V3 and SQLx 0001-0011 are the accepted lineage (Phase 8 contract §4.2); live fresh/adoption/recovery behavior is unproven and owner confirmation (UD-05) plus UD-06 history are outstanding.' },
+    { id:'redis', x:454, y:173, w:154, h:62, title:'Redis', subtitle:'cache · rate · Pub/Sub', evidence:'optional · M7/M8', detail:'Ephemeral cache, rate limiting and realtime fan-out. PostgreSQL remains the durable outbox/replay authority.' },
+    { id:'workers', x:454, y:272, w:154, h:72, title:'Workers', subtitle:'pizzora-workers', evidence:'4 loops · M7', detail:'Sequencer, payment/email/broadcast dispatcher, expiry and reconciler. No per-loop restart supervisor or generic DLQ requeue exists yet.' },
+    { id:'betterauth', x:672, y:54, w:150, h:66, title:'Better Auth boundary', subtitle:'mandatory · unresolved', evidence:'M1/M4 · Path A/B', detail:'No Better Auth integration exists at M0. It must become the approved identity/session authority or require an explicit owner amendment.' },
+    { id:'razorpay', x:672, y:160, w:150, h:64, title:'Razorpay', subtitle:'payments · webhooks', evidence:'M6 · sandbox only', detail:'Gateway orders, signatures, webhooks, retries, refunds and reconciliation. No live credential or transaction was accessed in M0.' },
+    { id:'railway', x:672, y:258, w:150, h:82, title:'Railway', subtitle:'API + worker · rollback', evidence:'M10-M12 · digest required', detail:'Desired topology exists, but deploy evidence, pinned digests, metrics protection, complete Ktor worker rollback and approvals are missing.' },
+    { id:'ktor', x:672, y:348, w:150, h:24, title:'Ktor legacy boundary', subtitle:'frozen until retirement', evidence:'M12 · separate approval', detail:'Remains an operational rollback boundary. It must never consume Rust-created email outbox rows.' }
+  ];
+
+  const ARCH_EDGES = [
+    { from:'android', to:'uniffi', label:'native bridge' },
+    { from:'android', to:'axum', label:'REST / WS' },
+    { from:'uniffi', to:'axum', label:'shared domain' },
+    { from:'axum', to:'postgres', label:'SQLx' },
+    { from:'axum', to:'redis', label:'cache / pubsub' },
+    { from:'workers', to:'postgres', label:'leases / outbox' },
+    { from:'workers', to:'redis', label:'broadcast' },
+    { from:'axum', to:'betterauth', label:'identity TBD', dashed:true },
+    { from:'axum', to:'razorpay', label:'payments' },
+    { from:'railway', to:'axum', label:'deploy target' },
+    { from:'railway', to:'workers', label:'worker service' },
+    { from:'ktor', to:'axum', label:'rollback boundary', dashed:true }
+  ];
+  const STATUS_LABELS = {
+    NOT_STARTED: 'Not started',
+    IN_PROGRESS: 'In progress',
+    BLOCKED: 'Blocked',
+    READY_FOR_REVIEW: 'Ready for review',
+    COMPLETE: 'Complete'
+  };
+  const ALL_STATUSES = Object.keys(STATUS_LABELS);
+  const STORAGE_KEY = 'pizzora.rustBackendRoadmap.v1';
+
+  const $ = (id) => document.getElementById(id);
+  const el = (tag, className, text) => {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text != null) node.textContent = text;
+    return node;
+  };
+  const safeText = (value, max = 4000) => {
+    if (typeof value !== 'string') return '';
+    return value.slice(0, max);
+  };
+  const cloneBaseline = () => {
+    const tasks = Object.create(null);
+    const overrides = Object.create(null);
+    ROADMAP.milestones.forEach((m) => {
+      overrides[m.id] = { status: m.status };
+      m.tasks.forEach((t) => {
+        tasks[t.id] = { completed: t.status === 'COMPLETE', status: t.status, note: '' };
+      });
+    });
+    return {
+      schemaVersion: 1,
+      tasks,
+      milestoneOverrides: overrides,
+      filters: {
+        view: 'overview',
+        taskSearch: '', taskMilestone: 'ALL', taskStatus: 'ALL', taskCompletion: 'ALL',
+        riskSearch: '', riskSeverity: 'ALL', riskMilestone: 'ALL', riskDecision: 'ALL',
+        roadmapStatus: 'ALL', openMilestones: ['M0']
+      },
+      trend: [],
+      savedAt: null,
+      roadmapVersion: ROADMAP.roadmapVersion,
+      auditedHead: ROADMAP.auditedHead
+    };
+  };
+
+  let storageProbe = (() => {
+    try {
+      const probeKey = STORAGE_KEY + '.probe';
+      window.localStorage.setItem(probeKey, '1');
+      window.localStorage.removeItem(probeKey);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  })();
+
+  let state = cloneBaseline();
+  let storageMode = storageProbe ? 'localStorage' : 'memory';
+
+  function normalizeStatus(value, fallback) {
+    return ALL_STATUSES.includes(value) ? value : fallback;
+  }
+
+  function validateImportedState(parsed) {
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      throw new Error('Imported JSON must contain a state object.');
+    }
+    if (parsed.schemaVersion !== 1) {
+      throw new Error(`Unsupported schemaVersion ${String(parsed.schemaVersion)}. This app imports version 1 only.`);
+    }
+    if (parsed.roadmapVersion && parsed.roadmapVersion !== ROADMAP.roadmapVersion) {
+      throw new Error(`Roadmap version mismatch: expected ${ROADMAP.roadmapVersion}.`);
+    }
+    if (parsed.auditedHead && parsed.auditedHead !== ROADMAP.auditedHead) {
+      throw new Error(`Audited HEAD mismatch: expected ${ROADMAP.auditedHead}.`);
+    }
+    if (!parsed.tasks || typeof parsed.tasks !== 'object' || Array.isArray(parsed.tasks)) {
+      throw new Error('Imported state is missing a valid task map.');
+    }
+    if (parsed.milestoneOverrides && (typeof parsed.milestoneOverrides !== 'object' || Array.isArray(parsed.milestoneOverrides))) {
+      throw new Error('milestoneOverrides must be an object.');
+    }
+    if (parsed.trend && !Array.isArray(parsed.trend)) {
+      throw new Error('trend must be an array.');
+    }
+    if (JSON.stringify(parsed).length > 2 * 1024 * 1024) {
+      throw new Error('Imported JSON exceeds the 2 MiB limit.');
+    }
+
+    const next = cloneBaseline();
+    let importedCount = 0;
+    ROADMAP.milestones.forEach((milestone) => {
+      milestone.tasks.forEach((task) => {
+        const incoming = parsed.tasks[task.id];
+        if (!incoming) return;
+        if (typeof incoming !== 'object') throw new Error(`Task ${task.id} must be an object.`);
+        if (typeof incoming.completed !== 'boolean') throw new Error(`Task ${task.id} completed must be boolean.`);
+        if (typeof incoming.note !== 'string' || incoming.note.length > 4000) {
+          throw new Error(`Task ${task.id} note must be a string of at most 4000 characters.`);
+        }
+        if (!ALL_STATUSES.includes(incoming.status)) {
+          throw new Error(`Task ${task.id} has an invalid status.`);
+        }
+        if (incoming.status === 'COMPLETE' !== incoming.completed) {
+          throw new Error(`Task ${task.id} completed flag and status disagree.`);
+        }
+        next.tasks[task.id] = { completed: incoming.completed, status: incoming.status, note: incoming.note };
+        importedCount += 1;
+      });
+    });
+    if (!importedCount) throw new Error('No known task IDs were found in the imported state.');
+
+    if (parsed.milestoneOverrides) {
+      ROADMAP.milestones.forEach((milestone) => {
+        const incoming = parsed.milestoneOverrides[milestone.id];
+        if (!incoming || typeof incoming !== 'object') return;
+        next.milestoneOverrides[milestone.id].status = normalizeStatus(incoming.status, milestone.status);
+      });
+    }
+
+    if (Array.isArray(parsed.trend)) {
+      next.trend = parsed.trend.slice(-500).map((point, index) => {
+        if (!point || typeof point !== 'object') throw new Error(`Trend point ${index + 1} is invalid.`);
+        const at = typeof point.at === 'string' ? point.at.slice(0, 64) : '';
+        const completed = Number(point.completed);
+        if (!at || !Number.isFinite(completed) || completed < 0 || completed > totalTaskCount()) {
+          throw new Error(`Trend point ${index + 1} has invalid fields.`);
+        }
+        return { at, completed: Math.floor(completed) };
+      });
+    }
+
+    if (parsed.filters && typeof parsed.filters === 'object' && !Array.isArray(parsed.filters)) {
+      const f = parsed.filters;
+      next.filters.taskSearch = safeText(f.taskSearch, 120);
+      next.filters.taskMilestone = ROADMAP.milestones.some((m) => m.id === f.taskMilestone) ? f.taskMilestone : 'ALL';
+      next.filters.taskStatus = f.taskStatus === 'ALL' || ALL_STATUSES.includes(f.taskStatus) ? f.taskStatus : 'ALL';
+      next.filters.taskCompletion = ['ALL','INCOMPLETE','COMPLETE'].includes(f.taskCompletion) ? f.taskCompletion : 'ALL';
+      next.filters.riskSearch = safeText(f.riskSearch, 120);
+      next.filters.riskSeverity = ['ALL','CRITICAL','HIGH','MEDIUM','LOW'].includes(f.riskSeverity) ? f.riskSeverity : 'ALL';
+      next.filters.riskMilestone = ROADMAP.milestones.some((m) => m.id === f.riskMilestone) ? f.riskMilestone : 'ALL';
+      next.filters.riskDecision = ['ALL','REQUIRED','NOT_REQUIRED'].includes(f.riskDecision) ? f.riskDecision : 'ALL';
+      next.filters.roadmapStatus = f.roadmapStatus === 'ALL' || ALL_STATUSES.includes(f.roadmapStatus) ? f.roadmapStatus : 'ALL';
+      next.filters.openMilestones = Array.isArray(f.openMilestones)
+        ? f.openMilestones.filter((id) => ROADMAP.milestones.some((m) => m.id === id)).slice(0, 13)
+        : ['M0'];
+      if (typeof f.view === 'string' && document.getElementById('view-' + f.view)) next.filters.view = f.view;
+    }
+
+    next.savedAt = typeof parsed.savedAt === 'string' ? parsed.savedAt.slice(0, 64) : null;
+    return next;
+  }
+
+  function readStoredState() {
+    if (!storageProbe) return cloneBaseline();
+    try {
+      const raw = window.localStorage.getItem(STORAGE_KEY);
+      if (!raw) return cloneBaseline();
+      return validateImportedState(JSON.parse(raw));
+    } catch (error) {
+      try { window.localStorage.removeItem(STORAGE_KEY); } catch (_) {}
+      console.warn('Ignoring invalid stored roadmap state.', error);
+      showToast('Stored progress was invalid and was reset.', 'error');
+      return cloneBaseline();
+    }
+  }
+
+  function persistState() {
+    state.savedAt = new Date().toISOString();
+    if (!storageProbe) {
+      renderStorage();
+      return;
+    }
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch (error) {
+      storageMode = 'memory';
+      storageProbe = false;
+      showToast('Browser storage write failed; using in-memory state.', 'error');
+    }
+    renderStorage();
+  }
+
+  function showBanner(message) {
+    const banner = $('storage-banner');
+    banner.textContent = message;
+    banner.classList.add('visible');
+    const close = document.createElement('button');
+    close.type = 'button';
+    close.className = 'btn ghost';
+    close.textContent = 'Dismiss';
+    close.addEventListener('click', () => banner.classList.remove('visible'));
+    banner.appendChild(close);
+  }
+
+  function showToast(message, type = 'info') {
+    const region = $('toast-region');
+    const toast = el('div', 'toast' + (type === 'success' ? ' success' : type === 'error' ? ' error' : ''), message);
+    region.appendChild(toast);
+    window.setTimeout(() => toast.remove(), 5200);
+  }
+
+  function recordTrendSnapshot() {
+    const completed = completedTaskCount();
+    const last = state.trend[state.trend.length - 1];
+    if (!last || last.completed !== completed) {
+      state.trend.push({ at: new Date().toISOString(), completed });
+      if (state.trend.length > 500) state.trend.shift();
+    }
+  }
+
+  const allTasks = () => ROADMAP.milestones.flatMap((m) => m.tasks);
+  const totalTaskCount = () => allTasks().length;
+  const completedTaskCount = () => allTasks().filter((t) => state.tasks[t.id] && state.tasks[t.id].completed).length;
+  const taskById = (id) => allTasks().find((t) => t.id === id);
+  const milestoneById = (id) => ROADMAP.milestones.find((m) => m.id === id);
+  function milestoneTaskCounts(milestone) {
+    let complete = 0, blocked = 0, review = 0, inProgress = 0, notStarted = 0;
+    milestone.tasks.forEach((task) => {
+      const user = state.tasks[task.id] || { completed: false, status: task.status };
+      if (user.completed) complete += 1;
+      else if (user.status === 'BLOCKED') blocked += 1;
+      else if (user.status === 'READY_FOR_REVIEW') review += 1;
+      else if (user.status === 'IN_PROGRESS') inProgress += 1;
+      else notStarted += 1;
+    });
+    return { complete, blocked, review, inProgress, notStarted, total: milestone.tasks.length };
+  }
+
+  function milestoneStatus(milestone) {
+    const override = state.milestoneOverrides[milestone.id];
+    if (override && override.status !== milestone.status) return override.status;
+    const c = milestoneTaskCounts(milestone);
+    if (c.complete === c.total) return milestone.status === 'READY_FOR_REVIEW' ? 'READY_FOR_REVIEW' : 'READY_FOR_REVIEW';
+    if (c.blocked > 0 && c.complete === 0 && c.inProgress === 0 && c.review === 0) return 'BLOCKED';
+    if (c.complete > 0 || c.inProgress > 0 || c.review > 0) return 'IN_PROGRESS';
+    return milestone.status;
+  }
+
+  function deriveTaskStatusCounts() {
+    const counts = { NOT_STARTED:0, IN_PROGRESS:0, BLOCKED:0, READY_FOR_REVIEW:0, COMPLETE:0 };
+    allTasks().forEach((task) => {
+      const user = state.tasks[task.id] || { completed:false, status:task.status };
+      counts[user.completed ? 'COMPLETE' : user.status] += 1;
+    });
+    return counts;
+  }
+
+  function progressClass(percent, blockedCount) {
+    if (percent === 100) return 'green';
+    if (blockedCount > 0) return 'red';
+    if (percent > 0) return 'amber';
+    return '';
+  }
+
+  function renderOverall() {
+    const total = totalTaskCount();
+    const complete = completedTaskCount();
+    const percent = total ? Math.round((complete / total) * 100) : 0;
+    const counts = deriveTaskStatusCounts();
+    $('overall-task-count').textContent = `${complete} of ${total} tasks`;
+    $('overall-progress-value').textContent = `${percent}%`;
+    $('overall-progress-frac').textContent = `${complete} / ${total}`;
+    const bar = $('overall-progress-bar');
+    bar.style.width = percent + '%';
+    bar.className = 'progress-fill ' + progressClass(percent, counts.BLOCKED);
+    $('completed-tasks').textContent = complete.toLocaleString();
+    $('completed-sub').textContent = complete ? `${Math.round((complete / total) * 100)}% of the embedded roadmap` : 'No task completion yet.';
+    $('remaining-tasks').textContent = (total - complete).toLocaleString();
+    $('blocked-tasks').textContent = counts.BLOCKED.toLocaleString();
+    $('blocked-sub').textContent = counts.BLOCKED ? 'Owner decisions or evidence gates are active.' : 'No task is marked blocked.';
+
+    const current = ROADMAP.milestones.find((m) => milestoneStatus(m) !== 'COMPLETE') || ROADMAP.milestones[ROADMAP.milestones.length - 1];
+    const ms = milestoneStatus(current);
+    const c = milestoneTaskCounts(current);
+    const box = $('current-stage-box');
+    box.querySelector('.stage-id').textContent = current.id;
+    box.querySelector('h4').textContent = current.title;
+    box.querySelector('p').textContent = c.complete === c.total
+      ? 'All embedded tasks are complete. Owner review or override determines whether the milestone is accepted.'
+      : `${c.complete} of ${c.total} embedded tasks are marked complete. Status is derived from task state and overrides.`;
+    const pill = box.querySelector('.status-pill');
+    pill.className = 'status-pill ' + ms.toLowerCase();
+    pill.textContent = STATUS_LABELS[ms];
+
+    const nextIncomplete = allTasks().find((t) => !state.tasks[t.id].completed);
+    $('next-action').innerHTML = nextIncomplete
+      ? `<strong>${nextIncomplete.id}</strong> — ${nextIncomplete.title}. Review linked blockers before implementation.`
+      : 'All checklist tasks are locally complete. Complete milestones still require owner review and evidence before closure.';
+
+    $('milestone-count').textContent = `${ROADMAP.milestones.filter((m) => milestoneStatus(m) === 'COMPLETE').length} / 13`;
+    $('roadmap-task-count').textContent = total.toLocaleString();
+    $('current-blocker-count').textContent = RISKS.filter((r) => r.status.startsWith('OPEN') || r.status.startsWith('BLOCKED')).length.toLocaleString();
+
+    const topRisks = RISKS.filter((r) => ['CRITICAL','HIGH'].includes(r.severity) && (r.status.startsWith('OPEN') || r.status.startsWith('BLOCKED'))).slice(0, 5);
+    const list = $('top-blockers');
+    list.replaceChildren();
+    topRisks.forEach((risk) => {
+      const row = el('div', 'blocker-preview');
+      const id = el('div', 'id', risk.id);
+      const right = el('div');
+      right.appendChild(el('div', 'title', risk.title));
+      right.appendChild(el('div', 'meta', `${risk.severity} · ${risk.milestone} · ${risk.ownerDecisionRequired ? 'Owner decision required' : 'Evidence required'}`));
+      row.append(id, right);
+      list.appendChild(row);
+    });
+  }
+
+  function renderStatusDistribution(targetId, counts) {
+    const target = $(targetId);
+    target.replaceChildren();
+    ALL_STATUSES.forEach((status) => {
+      const row = el('div', 'status-dist-row');
+      const label = el('div', 'status-dist-label', STATUS_LABELS[status]);
+      const track = el('div', 'progress-track');
+      const fill = el('div', 'progress-fill ' + ({ COMPLETE:'green', BLOCKED:'red', IN_PROGRESS:'amber', READY_FOR_REVIEW:'', NOT_STARTED:'' }[status] || ''));
+      fill.style.width = `${(counts[status] / Math.max(1, totalTaskCount())) * 100}%`;
+      track.appendChild(fill);
+      row.append(label, track, el('div', 'status-dist-count', String(counts[status])));
+      target.appendChild(row);
+    });
+  }
+
+  function renderOverviewDistribution() {
+    renderStatusDistribution('overview-status-distribution', deriveTaskStatusCounts());
+    const strip = $('overview-milestone-strip');
+    strip.replaceChildren();
+    ROADMAP.milestones.forEach((m) => {
+      const c = milestoneTaskCounts(m);
+      const pct = Math.round((c.complete / c.total) * 100);
+      const item = el('div', 'strip-item');
+      item.append(el('strong', '', m.id));
+      const bar = el('div', 'strip-bar');
+      const fill = el('div', 'strip-fill');
+      fill.style.width = pct + '%';
+      bar.appendChild(fill);
+      item.appendChild(bar);
+      item.title = `${m.id} — ${c.complete}/${c.total} complete`;
+      strip.appendChild(item);
+    });
+  }
+  function renderRoadmap() {
+    const timeline = $('milestone-timeline');
+    timeline.replaceChildren();
+    const filter = state.filters.roadmapStatus;
+    ROADMAP.milestones.forEach((milestone) => {
+      const ms = milestoneStatus(milestone);
+      if (filter !== 'ALL' && ms !== filter) return;
+      const c = milestoneTaskCounts(milestone);
+      const pct = Math.round((c.complete / c.total) * 100);
+      const item = el('li', 'milestone-item');
+      item.id = 'milestone-item-' + milestone.id;
+      const node = el('div', 'milestone-node ' + ms.toLowerCase(), milestone.id.replace('M',''));
+      node.setAttribute('aria-hidden','true');
+
+      const card = el('article', 'milestone-card card');
+      const button = el('button', 'milestone-summary');
+      button.type = 'button';
+      button.id = 'milestone-button-' + milestone.id;
+      button.setAttribute('aria-expanded', state.filters.openMilestones.includes(milestone.id) ? 'true' : 'false');
+      button.setAttribute('aria-controls', 'milestone-detail-' + milestone.id);
+
+      const left = el('div');
+      const top = el('div', 'milestone-top');
+      top.append(el('span', 'milestone-id', milestone.id), el('span', 'milestone-title', milestone.title), el('span', 'status-pill ' + ms.toLowerCase(), STATUS_LABELS[ms]));
+      left.appendChild(top);
+      left.appendChild(el('p', 'milestone-desc', milestone.description));
+      button.appendChild(left);
+
+      const right = el('div', 'milestone-right');
+      right.append(
+        el('span', 'badge', `${milestone.tasks.length} tasks`),
+        el('span', 'badge', `${c.complete} complete`),
+        el('span', 'badge', `${c.blocked} blocked`),
+        el('span', 'chevron')
+      );
+      button.appendChild(right);
+
+      const detail = el('div', 'milestone-detail');
+      detail.id = 'milestone-detail-' + milestone.id;
+      const clip = el('div', 'detail-clip');
+      const inner = el('div', 'detail-inner');
+
+      const grid = el('div', 'detail-grid');
+      const depBlock = el('div', 'detail-block');
+      depBlock.appendChild(el('h4', '', 'Dependencies'));
+      const depList = el('ul');
+      if (milestone.dependencies.length) milestone.dependencies.forEach((d) => depList.appendChild(el('li', '', d)));
+      else depList.appendChild(el('li', '', 'None — M0 is the audit baseline.'));
+      depBlock.appendChild(depList);
+
+      const deliverBlock = el('div', 'detail-block');
+      deliverBlock.appendChild(el('h4', '', 'Required deliverables'));
+      const deliverList = el('ul');
+      milestone.deliverables.forEach((d) => deliverList.appendChild(el('li', '', d)));
+      deliverBlock.appendChild(deliverList);
+      grid.append(depBlock, deliverBlock);
+
+      const acceptBlock = el('div', 'detail-block');
+      acceptBlock.appendChild(el('h4', '', 'Acceptance criteria'));
+      const acceptList = el('ul');
+      milestone.acceptanceCriteria.forEach((d) => acceptList.appendChild(el('li', '', d)));
+      acceptBlock.appendChild(acceptList);
+
+      const exitBlock = el('div', 'detail-block');
+      exitBlock.appendChild(el('h4', '', 'Exit conditions'));
+      const exitList = el('ul');
+      milestone.exitCriteria.forEach((d) => exitList.appendChild(el('li', '', d)));
+      exitBlock.appendChild(exitList);
+      grid.append(acceptBlock, exitBlock);
+      inner.appendChild(grid);
+
+      const taskBlock = el('div', 'detail-block');
+      taskBlock.appendChild(el('h4', '', `Task checklist — ${milestone.id}`));
+      const taskList = el('div', 'milestone-task-list');
+      milestone.tasks.forEach((task) => {
+        const user = state.tasks[task.id];
+        const row = el('div', 'task-row' + (user.completed ? ' completed' : user.status === 'BLOCKED' ? ' blocked' : ''));
+        const main = el('div', 'task-main');
+        const titleLine = el('div', 'task-title-line');
+        titleLine.append(el('span', 'task-id', task.id), el('span', 'task-title', task.title), el('span', 'status-pill ' + (user.completed ? 'complete' : user.status.toLowerCase()), STATUS_LABELS[user.completed ? 'COMPLETE' : user.status]));
+        main.append(titleLine, el('p', 'task-desc', task.description));
+        row.appendChild(main);
+        const jump = el('button', 'btn ghost task-note-btn', 'Open');
+        jump.type = 'button';
+        jump.addEventListener('click', () => {
+          switchView('tasks');
+          setTaskFilters({ taskSearch: task.id, taskMilestone:'ALL', taskStatus:'ALL', taskCompletion:'ALL' });
+          window.setTimeout(() => { const target = document.getElementById('task-' + task.id); if (target) target.scrollIntoView({ block:'center' }); }, 80);
+        });
+        row.appendChild(jump);
+        taskList.appendChild(row);
+      });
+      taskBlock.appendChild(taskList);
+      inner.appendChild(taskBlock);
+
+      if (milestone.blockers.length) {
+        const blockBlock = el('div', 'detail-block');
+        blockBlock.appendChild(el('h4', '', 'Known blockers'));
+        const blockList = el('ul');
+        milestone.blockers.forEach((b) => blockList.appendChild(el('li', '', b)));
+        blockBlock.appendChild(blockList);
+        inner.appendChild(blockBlock);
+      }
+
+      const footer = el('div', 'milestone-footer');
+      const progress = el('div', 'mst-progress');
+      const track = el('div', 'progress-track');
+      const fill = el('div', 'progress-fill ' + progressClass(pct, c.blocked));
+      fill.style.width = pct + '%';
+      track.appendChild(fill);
+      progress.appendChild(track);
+      footer.appendChild(progress);
+      footer.appendChild(el('div', 'progress-value', `${c.complete}/${c.total} · ${pct}%`));
+      const overrideLabel = el('label', 'sr-only', `Override status for ${milestone.id}`);
+      const override = el('select');
+      override.id = 'override-' + milestone.id;
+      overrideLabel.setAttribute('for', override.id);
+      ['AUTO', ...ALL_STATUSES].forEach((value) => {
+        const opt = el('option', '', value === 'AUTO' ? 'Derived status' : STATUS_LABELS[value]);
+        opt.value = value;
+        override.appendChild(opt);
+      });
+      const auto = state.milestoneOverrides[milestone.id].status === milestone.status;
+      override.value = auto ? 'AUTO' : state.milestoneOverrides[milestone.id].status;
+      override.addEventListener('change', () => {
+        state.milestoneOverrides[milestone.id].status = override.value === 'AUTO' ? milestone.status : override.value;
+        persistState();
+        renderAll();
+        showToast(`${milestone.id} status override saved.`, 'success');
+      });
+      const overrideWrap = el('div');
+      overrideWrap.append(overrideLabel, override);
+      footer.appendChild(overrideWrap);
+      inner.appendChild(footer);
+
+      clip.appendChild(inner);
+      detail.appendChild(clip);
+      card.append(button, detail);
+      item.append(node, card);
+      timeline.appendChild(item);
+
+      if (state.filters.openMilestones.includes(milestone.id)) detail.classList.add('open');
+      button.addEventListener('click', () => {
+        const open = detail.classList.toggle('open');
+        button.setAttribute('aria-expanded', String(open));
+        state.filters.openMilestones = open
+          ? Array.from(new Set([...state.filters.openMilestones, milestone.id]))
+          : state.filters.openMilestones.filter((id) => id !== milestone.id);
+        persistState();
+      });
+    });
+
+    if (!timeline.children.length) {
+      timeline.appendChild(el('li', 'task-empty', 'No milestone matches the selected status.'));
+    }
+    $('roadmap-status-filter').value = filter;
+  }
+  function taskMatchesFilters(task, milestone) {
+    const user = state.tasks[task.id];
+    const q = state.filters.taskSearch.trim().toLowerCase();
+    if (q && ![task.id, task.title, task.description, milestone.id, milestone.title].join(' ').toLowerCase().includes(q)) return false;
+    if (state.filters.taskMilestone !== 'ALL' && milestone.id !== state.filters.taskMilestone) return false;
+    if (state.filters.taskStatus !== 'ALL') {
+      if (user.completed && state.filters.taskStatus !== 'COMPLETE') return false;
+      if (!user.completed && user.status !== state.filters.taskStatus) return false;
+    }
+    if (state.filters.taskCompletion === 'COMPLETE' && !user.completed) return false;
+    if (state.filters.taskCompletion === 'INCOMPLETE' && user.completed) return false;
+    return true;
+  }
+
+  function renderTasks() {
+    const groups = $('task-groups');
+    groups.replaceChildren();
+    let visible = 0;
+    ROADMAP.milestones.forEach((milestone) => {
+      const matches = milestone.tasks.filter((t) => taskMatchesFilters(t, milestone));
+      if (!matches.length) return;
+      visible += matches.length;
+      const complete = matches.filter((t) => state.tasks[t.id].completed).length;
+      const group = el('section', 'task-group card');
+      group.id = 'task-group-' + milestone.id;
+      const head = el('button', 'task-group-head');
+      head.type = 'button';
+      head.id = 'task-group-button-' + milestone.id;
+      head.setAttribute('aria-expanded', state.filters.openMilestones.includes(milestone.id) ? 'true':'false');
+      head.setAttribute('aria-controls','task-body-' + milestone.id);
+      const titleWrap = el('div', 'task-group-title');
+      titleWrap.append(el('span','milestone-id',milestone.id), el('span','milestone-title',milestone.title));
+      head.appendChild(titleWrap);
+      head.appendChild(el('span','task-group-count',`${complete}/${matches.length} complete`));
+      const body = el('div','task-body');
+      body.id = 'task-body-' + milestone.id;
+      const list = el('div','task-list');
+      matches.forEach((task) => list.appendChild(renderTaskRow(task, milestone)));
+      body.appendChild(list);
+      group.append(head,body);
+      groups.appendChild(group);
+      if (state.filters.openMilestones.includes(milestone.id)) body.classList.add('open');
+      head.addEventListener('click', () => {
+        const open = body.classList.toggle('open');
+        head.setAttribute('aria-expanded',String(open));
+        state.filters.openMilestones = open ? Array.from(new Set([...state.filters.openMilestones,milestone.id])) : state.filters.openMilestones.filter((id)=>id!==milestone.id);
+        persistState();
+      });
+    });
+    if (!groups.children.length) groups.appendChild(el('div','task-empty card','No task matches the current filters.'));
+    const total = totalTaskCount();
+    $('task-filter-summary').textContent = `Showing ${visible} of ${total} tasks. ${completedTaskCount()} complete, ${deriveTaskStatusCounts().BLOCKED} blocked.`;
+  }
+
+  function renderTaskRow(task, milestone) {
+    const user = state.tasks[task.id];
+    const row = el('div','task-row' + (user.completed ? ' completed' : user.status === 'BLOCKED' ? ' blocked':''));
+    row.id = 'task-' + task.id;
+
+    const checkWrap = el('div','task-check');
+    const input = document.createElement('input');
+    input.type='checkbox';
+    input.checked = user.completed;
+    input.id = 'check-' + task.id;
+    input.setAttribute('aria-describedby','task-desc-' + task.id);
+    const box = el('span','check-box');
+    const svg = document.createElementNS('http://www.w3.org/2000/svg','svg');
+    svg.setAttribute('viewBox','0 0 24 24'); svg.setAttribute('aria-hidden','true');
+    const path = document.createElementNS('http://www.w3.org/2000/svg','path');
+    path.setAttribute('d','M20 6L9 17l-5-5'); path.setAttribute('fill','none'); path.setAttribute('stroke','var(--green)'); path.setAttribute('stroke-width','3'); path.setAttribute('stroke-linecap','round'); path.setAttribute('stroke-linejoin','round');
+    svg.appendChild(path); box.appendChild(svg);
+    const label = el('label','sr-only',`Mark ${task.id} complete`);
+    label.setAttribute('for',input.id);
+    checkWrap.append(input, box, label);
+    input.addEventListener('change', () => {
+      user.completed = input.checked;
+      user.status = input.checked ? 'COMPLETE' : (user.status === 'COMPLETE' ? 'IN_PROGRESS' : user.status);
+      recordTrendSnapshot();
+      persistState();
+      renderAll();
+      showToast(`${task.id} marked ${user.completed ? 'complete' : 'incomplete'}.`, user.completed ? 'success':'info');
+    });
+
+    const main = el('div','task-main');
+    const line = el('div','task-title-line');
+    line.append(el('span','task-id',task.id), el('span','task-title',task.title), el('span','status-pill ' + (user.completed?'complete':user.status.toLowerCase()), STATUS_LABELS[user.completed?'COMPLETE':user.status]));
+    const desc = el('p','task-desc',task.description);
+    desc.id = 'task-desc-' + task.id;
+    main.append(line,desc);
+
+    const controls = el('div','task-controls');
+    const statusLabel = el('label','sr-only',`Status for ${task.id}`);
+    const status = el('select');
+    status.id='status-'+task.id;
+    statusLabel.setAttribute('for',status.id);
+    ALL_STATUSES.forEach((s)=>{const o=el('option','',STATUS_LABELS[s]);o.value=s;status.appendChild(o);});
+    status.value = user.completed?'COMPLETE':user.status;
+    status.addEventListener('change',()=>{
+      user.status=status.value;
+      user.completed = status.value==='COMPLETE';
+      if(user.completed) recordTrendSnapshot();
+      persistState(); renderAll();
+      showToast(`${task.id} status saved: ${STATUS_LABELS[user.status]}.`,'success');
+    });
+    const noteBtn = el('button','btn ghost task-note-btn', user.note ? 'Note saved' : 'Add note');
+    noteBtn.type='button';
+    noteBtn.setAttribute('aria-expanded','false');
+    noteBtn.setAttribute('aria-controls','notes-'+task.id);
+    const noteRegion=el('div','task-note-region'+(user.note?' open':''));
+    noteRegion.id='notes-'+task.id;
+    const noteWrap=el('div','note-wrap');
+    const noteLabel=el('label','sr-only',`Note for ${task.id}`);
+    const note=document.createElement('textarea');
+    note.id='note-'+task.id;
+    note.maxLength=4000;
+    note.value=user.note;
+    noteLabel.setAttribute('for',note.id);
+    const noteStatus=el('div','note-status',user.note?`${user.note.length}/4000 characters saved`:'Maximum 4000 characters. Saved locally.');
+    let noteTimer=null;
+    note.addEventListener('input',()=>{
+      noteStatus.textContent=`${note.value.length}/4000 characters — saving…`;
+      window.clearTimeout(noteTimer);
+      noteTimer=window.setTimeout(()=>{
+        user.note=note.value;
+        noteBtn.textContent=user.note?'Note saved':'Add note';
+        noteStatus.textContent=`${user.note.length}/4000 characters saved`;
+        persistState();
+      },350);
+    });
+    noteBtn.addEventListener('click',()=>{
+      const open=noteRegion.classList.toggle('open');
+      noteBtn.setAttribute('aria-expanded',String(open));
+      if(open) note.focus();
+    });
+    noteWrap.append(noteLabel,note,noteStatus);
+    noteRegion.appendChild(noteWrap);
+    controls.append(statusLabel,status,noteBtn);
+    row.append(checkWrap,main,controls,noteRegion);
+    return row;
+  }
+
+  function setTaskFilters(patch) {
+    Object.assign(state.filters, patch);
+    persistState();
+    renderTaskFilters();
+    renderTasks();
+  }
+
+  function renderTaskFilters() {
+    $('task-search').value=state.filters.taskSearch;
+    $('task-milestone-filter').value=state.filters.taskMilestone;
+    $('task-status-filter').value=state.filters.taskStatus;
+    $('task-completion-filter').value=state.filters.taskCompletion;
+  }
+  function renderAnalytics() {
+    const total=totalTaskCount(), complete=completedTaskCount();
+    const percent=total?Math.round((complete/total)*100):0;
+    const donut=$('completion-donut');
+    donut.replaceChildren();
+    const circle=document.createElementNS('http://www.w3.org/2000/svg','circle');
+    circle.setAttribute('cx','60');circle.setAttribute('cy','60');circle.setAttribute('r','49');
+    circle.setAttribute('fill','none');circle.setAttribute('stroke','#253040');circle.setAttribute('stroke-width','15');
+    donut.appendChild(circle);
+    if(percent>0){
+      const circumference=2*Math.PI*49;
+      const arc=document.createElementNS('http://www.w3.org/2000/svg','circle');
+      arc.setAttribute('cx','60');arc.setAttribute('cy','60');arc.setAttribute('r','49');
+      arc.setAttribute('fill','none');arc.setAttribute('stroke','var(--green)');arc.setAttribute('stroke-width','15');
+      arc.setAttribute('stroke-linecap','round');
+      arc.setAttribute('stroke-dasharray',`${(circumference*percent)/100} ${circumference}`);
+      arc.setAttribute('transform','rotate(-90 60 60)');
+      donut.appendChild(arc);
+    }
+    $('completion-donut-label').textContent=`${percent}%`;
+    $('legend-completed').textContent=`Completed: ${complete}`;
+    $('legend-remaining').textContent=`Remaining: ${total-complete}`;
+    renderStatusDistribution('analytics-status-distribution',deriveTaskStatusCounts());
+
+    const list=$('milestone-progress-list'); list.replaceChildren();
+    ROADMAP.milestones.forEach((m)=>{
+      const c=milestoneTaskCounts(m), pct=Math.round((c.complete/c.total)*100);
+      const card=el('div','progress-card');
+      const name=el('div','name');
+      name.append(el('strong','',m.title),el('span','',`${m.id} · ${m.tasks.length} tasks`));
+      const track=el('div','progress-track'); const fill=el('div','progress-fill '+progressClass(pct,c.blocked));
+      fill.style.width=pct+'%'; track.appendChild(fill);
+      card.append(name,track,el('div','nums',`${c.complete}/${c.total} · ${pct}%`));
+      list.appendChild(card);
+    });
+
+    renderTrend();
+  }
+
+  function renderTrend() {
+    const wrap=$('trend-chart-wrap'), empty=$('trend-empty'), svg=$('trend-chart'), footnote=$('trend-footnote');
+    if(state.trend.length<2){ wrap.hidden=true; empty.hidden=false; svg.replaceChildren(); footnote.textContent=''; return; }
+    empty.hidden=true; wrap.hidden=false;
+    const points=state.trend.slice(-30);
+    const max=totalTaskCount();
+    const w=620,h=180,pad=20;
+    const x=(i)=>pad+(i*(w-pad*2)/Math.max(1,points.length-1));
+    const y=(v)=>h-pad-((v/max)*(h-pad*2));
+    svg.replaceChildren();
+    const grid=document.createElementNS('http://www.w3.org/2000/svg','line');
+    grid.setAttribute('x1',pad);grid.setAttribute('y1',y(0));grid.setAttribute('x2',w-pad);grid.setAttribute('y2',y(0));
+    grid.setAttribute('stroke','#2b353f');grid.setAttribute('stroke-width','1');
+    svg.appendChild(grid);
+    const path=document.createElementNS('http://www.w3.org/2000/svg','path');
+    path.setAttribute('d',points.map((p,i)=>`${i?'L':'M'}${x(i)},${y(p.completed)}`).join(' '));
+    path.setAttribute('fill','none');path.setAttribute('stroke','var(--accent)');path.setAttribute('stroke-width','2.5');path.setAttribute('stroke-linecap','round');
+    svg.appendChild(path);
+    points.forEach((p,i)=>{
+      const dot=document.createElementNS('http://www.w3.org/2000/svg','circle');
+      dot.setAttribute('cx',x(i));dot.setAttribute('cy',y(p.completed));dot.setAttribute('r','3.2');
+      dot.setAttribute('fill','#0b0d10');dot.setAttribute('stroke','var(--accent)');dot.setAttribute('stroke-width','2');
+      const title=document.createElementNS('http://www.w3.org/2000/svg','title');
+      title.textContent=`${new Date(p.at).toLocaleString()} — ${p.completed} completed`;
+      dot.appendChild(title); svg.appendChild(dot);
+    });
+    const first=points[0].completed, last=points[points.length-1].completed;
+    footnote.textContent=`Local snapshots: ${state.trend.length}. Latest change: ${last>=first?'+':''}${last-first} completed task${Math.abs(last-first)===1?'':'s'} since the first shown point.`;
+  }
+
+  function riskMatches(risk) {
+    const q=state.filters.riskSearch.trim().toLowerCase();
+    if(q && ![risk.id,risk.title,risk.description,risk.milestone,risk.status].join(' ').toLowerCase().includes(q)) return false;
+    if(state.filters.riskSeverity!=='ALL'&&risk.severity!==state.filters.riskSeverity)return false;
+    if(state.filters.riskMilestone!=='ALL'&&risk.milestone!==state.filters.riskMilestone)return false;
+    if(state.filters.riskDecision==='REQUIRED'&&!risk.ownerDecisionRequired)return false;
+    if(state.filters.riskDecision==='NOT_REQUIRED'&&risk.ownerDecisionRequired)return false;
+    return true;
+  }
+
+  function renderRisks() {
+    const list=$('risk-list'); list.replaceChildren();
+    const matches=RISKS.filter(riskMatches);
+    matches.forEach((risk)=>{
+      const card=el('article','risk-card card '+risk.severity.toLowerCase());
+      card.id='risk-'+risk.id;
+      const top=el('div','risk-top');
+      top.append(el('span','risk-id',risk.id),el('span','badge '+risk.severity.toLowerCase(),risk.severity),el('span','badge owner',risk.ownerDecisionRequired?'Owner decision required':'Evidence / design required'),el('span','badge',risk.milestone));
+      card.appendChild(top);
+      card.appendChild(el('h3','risk-title',risk.title));
+      card.appendChild(el('p','risk-desc',risk.description));
+      const meta=el('div','risk-meta');
+      [['Resolution milestone',risk.milestone],['Current status',risk.status],['Severity',risk.severity],['Decision',risk.ownerDecisionRequired?'Required':'Not required']].forEach(([label,value])=>{
+        const item=el('div'); item.append(el('span','',label),el('strong','',value)); meta.appendChild(item);
+      });
+      card.appendChild(meta);
+      list.appendChild(card);
+    });
+    if(!list.children.length) list.appendChild(el('div','risk-empty card','No blocker matches the current filters.'));
+    $('risk-filter-summary').textContent=`Showing ${matches.length} of ${RISKS.length} blockers. ${matches.filter((r)=>r.ownerDecisionRequired).length} require an owner decision.`;
+  }
+
+  function renderRiskFilters() {
+    $('risk-search').value=state.filters.riskSearch;
+    $('risk-severity-filter').value=state.filters.riskSeverity;
+    $('risk-milestone-filter').value=state.filters.riskMilestone;
+    $('risk-decision-filter').value=state.filters.riskDecision;
+  }
+  function renderArchitecture() {
+    const svg=$('architecture-svg'); svg.replaceChildren();
+    ARCH_EDGES.forEach((edge)=>{
+      const a=ARCH_NODES.find((n)=>n.id===edge.from), b=ARCH_NODES.find((n)=>n.id===edge.to);
+      const line=document.createElementNS('http://www.w3.org/2000/svg','path');
+      const x1=a.x+a.w, y1=a.y+a.h/2, x2=b.x, y2=b.y+b.h/2;
+      line.setAttribute('d',`M${x1},${y1} C${(x1+x2)/2},${y1} ${(x1+x2)/2},${y2} ${x2},${y2}`);
+      line.setAttribute('class','arch-line'+(edge.dashed?' dashed':''));
+      svg.appendChild(line);
+      const text=document.createElementNS('http://www.w3.org/2000/svg','text');
+      text.setAttribute('x',(x1+x2)/2);text.setAttribute('y',Math.min(y1,y2)-5);text.setAttribute('text-anchor','middle');
+      text.setAttribute('class','arch-label');text.textContent=edge.label;
+      svg.appendChild(text);
+    });
+    ARCH_NODES.forEach((node)=>{
+      const g=document.createElementNS('http://www.w3.org/2000/svg','g');
+      g.setAttribute('class','arch-node');g.setAttribute('tabindex','0');g.setAttribute('role','button');
+      g.setAttribute('aria-label',`${node.title}: ${node.subtitle}. ${node.evidence}. Activate for evidence.`);
+      g.dataset.node=node.id;
+      const rect=document.createElementNS('http://www.w3.org/2000/svg','rect');
+      rect.setAttribute('x',node.x);rect.setAttribute('y',node.y);rect.setAttribute('width',node.w);rect.setAttribute('height',node.h);
+      rect.setAttribute('rx','11');
+      const dashed=node.id==='ktor'||node.id==='betterauth';
+      rect.setAttribute('fill',dashed?'rgba(251,191,36,.07)':'#121920');
+      rect.setAttribute('stroke',dashed?'rgba(251,191,36,.45)':'#33404c');rect.setAttribute('stroke-width','1.7');
+      if(node.id==='axum'){rect.setAttribute('stroke','rgba(100,181,246,.55)');}
+      if(node.id==='postgres'||node.id==='redis'||node.id==='workers'){rect.setAttribute('stroke','rgba(74,222,128,.34)');}
+      g.appendChild(rect);
+      const title=document.createElementNS('http://www.w3.org/2000/svg','text');
+      title.setAttribute('x',node.x+9);title.setAttribute('y',node.y+21);title.setAttribute('class','arch-title');title.textContent=node.title;
+      const sub=document.createElementNS('http://www.w3.org/2000/svg','text');
+      sub.setAttribute('x',node.x+9);sub.setAttribute('y',node.y+36);sub.setAttribute('class','arch-sub');sub.textContent=node.subtitle;
+      const ev=document.createElementNS('http://www.w3.org/2000/svg','text');
+      ev.setAttribute('x',node.x+9);ev.setAttribute('y',node.y+node.h-8);ev.setAttribute('class','arch-evidence');ev.textContent=node.evidence;
+      g.append(title,sub,ev);
+      const activate=()=>showArchitectureDetail(node.id);
+      g.addEventListener('click',activate);
+      g.addEventListener('keydown',(e)=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();activate();}});
+      svg.appendChild(g);
+    });
+    showArchitectureDetail('axum');
+  }
+
+  function showArchitectureDetail(id) {
+    const node=ARCH_NODES.find((n)=>n.id===id)||ARCH_NODES[4];
+    document.querySelectorAll('#architecture-svg .arch-node').forEach((g)=>g.classList.toggle('selected',g.dataset.node===node.id));
+    const box=$('architecture-detail'); box.replaceChildren();
+    box.appendChild(el('h3','',`${node.title} — ${node.subtitle}`));
+    box.appendChild(el('p','muted',node.detail));
+    const grid=el('div','arch-detail-grid');
+    [['Roadmap relevance',node.evidence],['M0 state','Inspected from source/configuration'],['Owner gate',node.id==='betterauth'||node.id==='railway'?'Required':'Conditional'],['Next phase',node.id==='ktor'?'M12 separate approval':'Contract/evidence closure']].forEach(([label,value])=>{
+      const item=el('div'); item.append(el('span','',label),el('strong','',value)); grid.appendChild(item);
+    });
+    box.appendChild(grid);
+  }
+
+  function renderEvidence() {
+    const grid=$('evidence-grid'); grid.replaceChildren();
+    EVIDENCE.forEach((item)=>{
+      const card=el('article','card evidence-card');
+      const head=el('div','evidence-head');
+      const titleWrap=el('div');
+      titleWrap.append(el('h3','evidence-title',milestoneById(item.milestone).title),el('span','evidence-ms',item.milestone));
+      head.appendChild(titleWrap);
+      const cls={VERIFIED:'verified',AVAILABLE:'available',IN_PROGRESS:'in_progress',BLOCKED:'blocked',NOT_CREATED:'not_created'}[item.status]||'not_created';
+      head.appendChild(el('span','badge '+cls,item.status.replace('_',' ')));
+      card.appendChild(head);
+      const list=el('ul','evidence-list');
+      item.items.forEach((text)=>list.appendChild(el('li','',text)));
+      card.appendChild(list);
+      grid.appendChild(card);
+    });
+  }
+
+  function renderStorage() {
+    $('storage-mode').textContent=storageProbe?'Browser localStorage':'In-memory only';
+    $('storage-key').textContent=STORAGE_KEY;
+    $('last-saved').textContent=state.savedAt?new Date(state.savedAt).toLocaleString():'Not saved in this session';
+    $('roadmap-version').textContent=ROADMAP.roadmapVersion;
+    $('storage-unavailable-notice').hidden=storageProbe;
+    if(!storageProbe && !$('storage-banner').classList.contains('visible')) {
+      showBanner('Browser storage is unavailable. Roadmap progress is in-memory for this session and will not survive a refresh.');
+    }
+    $('export-task-count').textContent=totalTaskCount().toLocaleString();
+    $('export-completed-count').textContent=completedTaskCount().toLocaleString();
+    $('export-override-count').textContent=ROADMAP.milestones.filter((m)=>state.milestoneOverrides[m.id].status!==m.status).length.toLocaleString();
+    $('export-trend-count').textContent=state.trend.length.toLocaleString();
+  }
+  function switchView(name) {
+    const allowed=['overview','roadmap','tasks','analytics','risks','architecture','evidence','settings'];
+    if(!allowed.includes(name)) name='overview';
+    state.filters.view=name;
+    allowed.forEach((view)=>{
+      const section=$('view-'+view), tab=$('tab-'+view);
+      const active=view===name;
+      section.classList.toggle('active',active);
+      section.hidden=!active;
+      tab.setAttribute('aria-selected',String(active));
+      tab.tabIndex=active?0:-1;
+    });
+    persistState();
+    $('main-content').focus({preventScroll:true});
+  }
+
+  function renderAll() {
+    renderOverall(); renderOverviewDistribution(); renderRoadmap(); renderTasks();
+    renderAnalytics(); renderRisks(); renderEvidence(); renderStorage();
+  }
+
+  function buildExportObject() {
+    return {
+      exportKind:'pizzora-rust-backend-roadmap-progress',
+      schemaVersion:1,
+      roadmapVersion:ROADMAP.roadmapVersion,
+      auditedHead:ROADMAP.auditedHead,
+      exportedAt:new Date().toISOString(),
+      taskCount:totalTaskCount(),
+      completedCount:completedTaskCount(),
+      tasks:state.tasks,
+      milestoneOverrides:state.milestoneOverrides,
+      filters:state.filters,
+      trend:state.trend,
+      savedAt:state.savedAt
+    };
+  }
+
+  function downloadExport() {
+    const json=JSON.stringify(buildExportObject(),null,2);
+    const name=`pizzora-rust-roadmap-progress-${new Date().toISOString().replace(/[:.]/g,'-')}.json`;
+    try {
+      const blob=new Blob([json],{type:'application/json'});
+      const url=URL.createObjectURL(blob);
+      const link=document.createElement('a');
+      link.href=url; link.download=name; link.rel='noopener';
+      document.body.appendChild(link); link.click(); link.remove();
+      window.setTimeout(()=>URL.revokeObjectURL(url),1500);
+      showToast('Progress JSON export started.','success');
+    } catch(_) {
+      const win=window.open('','_blank');
+      if(win){win.document.write('<pre>'+json.replace(/[&<>]/g,(c)=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))+'</pre>');}
+      else showToast('Export download was blocked. Allow pop-ups or use a modern browser.','error');
+    }
+  }
+
+  function handleImportFile(file) {
+    if(!file){showToast('No JSON file selected.','error');return;}
+    if(file.size>2*1024*1024){showToast('Import rejected: file exceeds 2 MiB.','error');return;}
+    const reader=new FileReader();
+    reader.onload=()=>{
+      try {
+        const parsed=JSON.parse(String(reader.result));
+        const next=validateImportedState(parsed);
+        state=next;
+        persistState(); renderTaskFilters(); renderRiskFilters(); renderAll();
+        showToast(`Import accepted: ${completedTaskCount()} completed tasks restored.`,'success');
+      } catch(error) {
+        console.warn('Roadmap import rejected.',error);
+        showToast('Import rejected: '+(error && error.message ? error.message : 'invalid JSON.'),'error');
+      }
+    };
+    reader.onerror=()=>showToast('Import rejected: the file could not be read.','error');
+    reader.readAsText(file);
+  }
+
+  function resetProgress() {
+    state=cloneBaseline();
+    recordTrendSnapshot();
+    persistState(); renderTaskFilters(); renderRiskFilters(); renderAll();
+    showToast('Local checklist progress reset to the M0 baseline.','success');
+  }
+
+  function renderSelectOptions() {
+    const taskSelect=$('task-milestone-filter'), riskSelect=$('risk-milestone-filter');
+    ROADMAP.milestones.forEach((m)=>{
+      const opt1=el('option','',`${m.id} — ${m.title}`);opt1.value=m.id;taskSelect.appendChild(opt1);
+      const opt2=el('option','',`${m.id} — ${m.title}`);opt2.value=m.id;riskSelect.appendChild(opt2);
+    });
+  }
+
+  function bindEvents() {
+    $('tab-overview').addEventListener('click',()=>switchView('overview'));
+    $('tab-roadmap').addEventListener('click',()=>switchView('roadmap'));
+    $('tab-tasks').addEventListener('click',()=>switchView('tasks'));
+    $('tab-analytics').addEventListener('click',()=>switchView('analytics'));
+    $('tab-risks').addEventListener('click',()=>switchView('risks'));
+    $('tab-architecture').addEventListener('click',()=>switchView('architecture'));
+    $('tab-evidence').addEventListener('click',()=>switchView('evidence'));
+    $('tab-settings').addEventListener('click',()=>switchView('settings'));
+
+    $('tabs').addEventListener('keydown',(event)=>{
+      const tabs=Array.from(document.querySelectorAll('.tab'));
+      const current=tabs.indexOf(document.activeElement);
+      if(current<0)return;
+      let next=null;
+      if(event.key==='ArrowRight')next=(current+1)%tabs.length;
+      if(event.key==='ArrowLeft')next=(current-1+tabs.length)%tabs.length;
+      if(event.key==='Home')next=0;
+      if(event.key==='End')next=tabs.length-1;
+      if(next!=null){event.preventDefault();tabs[next].focus();tabs[next].click();}
+    });
+
+    document.querySelectorAll('[data-open-view]').forEach((button)=>button.addEventListener('click',()=>switchView(button.dataset.openView)));
+    document.querySelectorAll('[data-open-milestone]').forEach((button)=>button.addEventListener('click',()=>{switchView('roadmap');state.filters.openMilestones=Array.from(new Set([...state.filters.openMilestones,button.dataset.openMilestone]));persistState();renderRoadmap();}));
+
+    $('jump-tasks').addEventListener('click',()=>switchView('tasks'));
+    $('jump-risks').addEventListener('click',()=>switchView('risks'));
+    $('expand-all-milestones').addEventListener('click',()=>{state.filters.openMilestones=ROADMAP.milestones.map((m)=>m.id);persistState();renderRoadmap();});
+    $('collapse-all-milestones').addEventListener('click',()=>{state.filters.openMilestones=[];persistState();renderRoadmap();});
+    $('roadmap-status-filter').addEventListener('change',(e)=>{state.filters.roadmapStatus=e.target.value;persistState();renderRoadmap();});
+
+    $('expand-task-groups').addEventListener('click',()=>{state.filters.openMilestones=ROADMAP.milestones.map((m)=>m.id);persistState();renderTasks();});
+    $('collapse-task-groups').addEventListener('click',()=>{state.filters.openMilestones=[];persistState();renderTasks();});
+    $('task-search').addEventListener('input',(e)=>{state.filters.taskSearch=e.target.value;persistState();renderTasks();});
+    $('task-milestone-filter').addEventListener('change',(e)=>{state.filters.taskMilestone=e.target.value;persistState();renderTasks();});
+    $('task-status-filter').addEventListener('change',(e)=>{state.filters.taskStatus=e.target.value;persistState();renderTasks();});
+    $('task-completion-filter').addEventListener('change',(e)=>{state.filters.taskCompletion=e.target.value;persistState();renderTasks();});
+    $('reset-task-filters').addEventListener('click',()=>setTaskFilters({taskSearch:'',taskMilestone:'ALL',taskStatus:'ALL',taskCompletion:'ALL'}));
+
+    $('risk-search').addEventListener('input',(e)=>{state.filters.riskSearch=e.target.value;persistState();renderRisks();});
+    $('risk-severity-filter').addEventListener('change',(e)=>{state.filters.riskSeverity=e.target.value;persistState();renderRisks();});
+    $('risk-milestone-filter').addEventListener('change',(e)=>{state.filters.riskMilestone=e.target.value;persistState();renderRisks();});
+    $('risk-decision-filter').addEventListener('change',(e)=>{state.filters.riskDecision=e.target.value;persistState();renderRisks();});
+    $('reset-risk-filters').addEventListener('click',()=>{Object.assign(state.filters,{riskSearch:'',riskSeverity:'ALL',riskMilestone:'ALL',riskDecision:'ALL'});persistState();renderRiskFilters();renderRisks();});
+
+    $('export-json').addEventListener('click',downloadExport);
+    $('import-json-btn').addEventListener('click',()=>$('import-file').click());
+    $('import-file').addEventListener('change',(event)=>{
+      const file=event.target.files && event.target.files[0];
+      handleImportFile(file);
+      event.target.value='';
+    });
+    $('reset-btn').addEventListener('click',()=>{
+      const dialog=$('reset-dialog');
+      if(typeof dialog.showModal==='function') dialog.showModal(); else if(window.confirm('Reset local checklist progress to the M0 baseline?')) resetProgress();
+    });
+    $('reset-dialog').addEventListener('close',()=>{if($('reset-dialog').returnValue==='confirm')resetProgress();});
+  }
+
+  function init() {
+    renderSelectOptions();
+    state=readStoredState();
+    if(!state.trend.length) recordTrendSnapshot();
+    renderTaskFilters(); renderRiskFilters(); bindEvents();
+    switchView(state.filters.view);
+    renderArchitecture();
+    renderAll();
+  }
+
+  if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',init,{once:true});
+  else init();
+  </script>
+</body>
+</html>
+
+
