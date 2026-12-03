@@ -1270,3 +1270,280 @@ async fn pg18_cart_coupons_checkout_razorpay_webhooks_kds_and_reports() {
     let metrics_body = metrics.text().await.unwrap();
     assert!(metrics_body.contains("http_requests_total"));
 }
+
+#[tokio::test]
+#[ignore = "Requires live PostgreSQL 18.6 at DATABASE_URL"]
+async fn pg18_refresh_rotation_reuse_and_family_revocation_lifecycle() {
+    // M4.3: multi-generation rotation matrix, intermediate-token reuse,
+    // family-wide revocation, and post-revocation access rejection.
+    let pool = setup_pool().await;
+    let srv = TestServer::spawn_default(pool.clone()).await;
+    let uid = new_uuid_v4();
+    let tag = &uid.simple().to_string()[..8];
+    let (_, owner) = srv.bootstrap_and_login_owner(tag).await;
+    let (_, _, customer) = srv
+        .register_and_verify_customer(&format!("refresh-lifecycle-{tag}"))
+        .await;
+
+    let refresh = |token: String| {
+        let srv = &srv;
+        async move {
+            let resp = srv
+                .client
+                .post(srv.url("/api/v1/auth/refresh"))
+                .json(&RefreshTokenRequest {
+                    refresh_token: token.clone(),
+                })
+                .send()
+                .await
+                .expect("refresh request");
+            let status = resp.status();
+            let body: serde_json::Value = resp.json().await.unwrap_or_default();
+            (status, body)
+        }
+    };
+
+    // Rotate three generations; every old token must be rejected after its
+    // rotation and every new token accepted.
+    let mut current_refresh = customer.refresh_token.clone();
+    let mut access_tokens = vec![customer.access_token.clone()];
+    let mut refresh_chain = vec![customer.refresh_token.clone()];
+    for generation in 0..3 {
+        let (status, body) = refresh(current_refresh.clone()).await;
+        assert_eq!(status, StatusCode::OK, "rotation {generation} must succeed");
+        let next_refresh = body["refresh_token"]
+            .as_str()
+            .expect("refresh token in body")
+            .to_owned();
+        assert_ne!(next_refresh, current_refresh, "token must rotate");
+        current_refresh = next_refresh.clone();
+        access_tokens.push(
+            body["access_token"]
+                .as_str()
+                .expect("access token")
+                .to_owned(),
+        );
+        refresh_chain.push(current_refresh.clone());
+    }
+    // Three clean rotations: gen-0 retired, gen-3 active. No replays yet —
+    // a replay at ANY point revokes the whole family by design, so the
+    // replay test runs only after the clean chain is established.
+
+    // Reuse of the FIRST-generation token (three rotations back) must revoke
+    // the entire family, including the currently active gen-3 descendant.
+    let (reuse_status, reuse_body) = refresh(refresh_chain[0].clone()).await;
+    assert_eq!(reuse_status, StatusCode::UNAUTHORIZED);
+    let reuse_err = reuse_body["error"]["code"]
+        .as_str()
+        .expect("error code present")
+        .to_owned();
+    assert_eq!(reuse_err, "REFRESH_TOKEN_REUSED");
+
+    // Every family member is now dead: the active gen-3 refresh token and
+    // each earlier generation.
+    for (index, token) in refresh_chain.iter().enumerate() {
+        let (status, body) = refresh(token.clone()).await;
+        assert_eq!(
+            status,
+            StatusCode::UNAUTHORIZED,
+            "family token {index} must be revoked"
+        );
+        let err = body["error"]["code"].as_str().expect("error code present");
+        assert_eq!(err, "REFRESH_TOKEN_REUSED", "family token {index}");
+    }
+
+    // Access tokens from the revoked session are rejected through the
+    // server-side session-activity check (M4.1 verified extractor).
+    for token in &access_tokens {
+        let resp = srv
+            .client
+            .get(srv.url("/api/v1/notifications"))
+            .bearer_auth(token)
+            .send()
+            .await
+            .expect("authenticated request");
+        assert_eq!(
+            resp.status(),
+            StatusCode::UNAUTHORIZED,
+            "revoked session must reject access tokens"
+        );
+    }
+
+    let _ = owner;
+}
+
+#[tokio::test]
+#[ignore = "Requires live PostgreSQL 18.6 at DATABASE_URL"]
+async fn pg18_refresh_rejects_unknown_malformed_empty_and_expired_tokens() {
+    // M4.3: invalid-input matrix with exact error codes.
+    let pool = setup_pool().await;
+    let srv = TestServer::spawn_default(pool.clone()).await;
+    let uid = new_uuid_v4();
+    let tag = &uid.simple().to_string()[..8];
+    let (_, owner) = srv.bootstrap_and_login_owner(tag).await;
+    let (_, _, customer) = srv
+        .register_and_verify_customer(&format!("refresh-invalid-{tag}"))
+        .await;
+    let customer_email = customer.user.email.clone();
+
+    let attempt = |token: Option<String>| {
+        let srv = &srv;
+        async move {
+            let body = match token {
+                Some(t) => serde_json::json!({ "refresh_token": t }),
+                None => serde_json::json!({}),
+            };
+            let resp = srv
+                .client
+                .post(srv.url("/api/v1/auth/refresh"))
+                .json(&body)
+                .send()
+                .await
+                .expect("refresh request");
+            let status = resp.status();
+            let code = resp
+                .json::<ApiErrorEnvelope>()
+                .await
+                .ok()
+                .map(|e| e.error.code);
+            (status, code)
+        }
+    };
+
+    // Unknown token: not found, generic invalid code (no user-existence leak).
+    let (status, code) = attempt(Some(new_uuid_v4().to_string())).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert_eq!(code.as_deref(), Some("INVALID_REFRESH_TOKEN"));
+    // Malformed token.
+    let (status, _) = attempt(Some("garbage-token-value".to_owned())).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    // Empty token.
+    let (status, _) = attempt(Some(String::new())).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    // Expired token: force expiry via SQL (isolated per-test database).
+    let login = srv
+        .client
+        .post(srv.url("/api/v1/auth/login"))
+        .json(&LoginRequest {
+            email: customer_email.clone(),
+            password: "CustomerPass!2026".to_owned(),
+            device_name: "Pixel-8".to_owned(),
+        })
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(login.status(), StatusCode::OK);
+    let tokens: AuthTokensResponse = login.json().await.unwrap();
+    sqlx::query("UPDATE refresh_tokens SET expires_at = NOW() - INTERVAL '1 second'")
+        .execute(&pool)
+        .await
+        .expect("expire refresh tokens");
+    let (status, code) = attempt(Some(tokens.refresh_token.clone())).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert_eq!(code.as_deref(), Some("REFRESH_TOKEN_EXPIRED"));
+
+    let _ = owner;
+}
+
+#[tokio::test]
+#[ignore = "Requires live PostgreSQL 18.6 at DATABASE_URL"]
+async fn pg18_refresh_concurrent_same_token_single_winner_then_family_revocation() {
+    // M4.3 concurrency: N simultaneous presentations of the same active
+    // refresh token serialize on `FOR UPDATE OF rt, us`; exactly one wins,
+    // the losers detect reuse and revoke the whole family — after which the
+    // winner's descendant is also dead. No race may leave two valid
+    // descendants.
+    let pool = setup_pool().await;
+    let srv = TestServer::spawn_default(pool.clone()).await;
+    let uid = new_uuid_v4();
+    let tag = &uid.simple().to_string()[..8];
+    let (_, owner) = srv.bootstrap_and_login_owner(tag).await;
+    let (_, _, customer) = srv
+        .register_and_verify_customer(&format!("refresh-race-{tag}"))
+        .await;
+
+    const N: usize = 4;
+    let mut handles = Vec::with_capacity(N);
+    for _ in 0..N {
+        let srv_client = srv.client.clone();
+        let url = srv.url("/api/v1/auth/refresh");
+        let token = customer.refresh_token.clone();
+        handles.push(tokio::spawn(async move {
+            let resp = srv_client
+                .post(url)
+                .json(&RefreshTokenRequest {
+                    refresh_token: token,
+                })
+                .send()
+                .await
+                .expect("concurrent refresh request");
+            let status = resp.status();
+            let code = resp
+                .json::<ApiErrorEnvelope>()
+                .await
+                .ok()
+                .map(|e| e.error.code);
+            (status, code)
+        }));
+    }
+
+    let mut successes = 0usize;
+    let mut reused = 0usize;
+    for handle in handles {
+        let (status, code) = handle.await.expect("task joins");
+        match status {
+            StatusCode::OK => successes += 1,
+            StatusCode::UNAUTHORIZED if code.as_deref() == Some("REFRESH_TOKEN_REUSED") => {
+                reused += 1;
+            }
+            other => panic!(
+                "concurrent refresh must resolve to 200 or 401 REFRESH_TOKEN_REUSED, got {other} {code:?}"
+            ),
+        }
+    }
+    assert_eq!(successes, 1, "exactly one rotation wins the lock race");
+    assert_eq!(reused, N - 1, "losers must surface the reuse error");
+    assert_eq!(
+        successes + reused,
+        N,
+        "every concurrent request resolves deterministically"
+    );
+
+    // After the race: the family is fully revoked. Presenting any family
+    // token fails, and the session is dead.
+    let final_refresh = srv
+        .client
+        .post(srv.url("/api/v1/auth/refresh"))
+        .json(&RefreshTokenRequest {
+            refresh_token: customer.refresh_token.clone(),
+        })
+        .send()
+        .await
+        .expect("final refresh request");
+    assert_eq!(final_refresh.status(), StatusCode::UNAUTHORIZED);
+    let final_code = final_refresh
+        .json::<ApiErrorEnvelope>()
+        .await
+        .expect("error envelope")
+        .error
+        .code;
+    assert!(
+        final_code == "REFRESH_TOKEN_REUSED" || final_code == "INVALID_REFRESH_TOKEN",
+        "family must be revoked after the race, got {final_code}"
+    );
+    let session_check = srv
+        .client
+        .get(srv.url("/api/v1/notifications"))
+        .bearer_auth(&customer.access_token)
+        .send()
+        .await
+        .expect("access attempt with pre-race access token");
+    assert_eq!(
+        session_check.status(),
+        StatusCode::UNAUTHORIZED,
+        "revoked session must reject access tokens"
+    );
+
+    let _ = owner;
+}
