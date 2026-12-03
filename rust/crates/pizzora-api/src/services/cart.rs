@@ -359,8 +359,12 @@ pub async fn load_extended_catalog_ref_lookup(
         half_and_half_configs: {
             // Normalize config topping arrays (dedupe + sort by UUID) so the exact-config
             // check is order-insensitive against parse-normalized cart selections.
-            let mut normalized = HashMap::with_capacity(base.half_and_half_configs.len());
-            for (id, mut config) in base.half_and_half_configs {
+            // NOTE: iterate the freshly-loaded local map — `base.half_and_half_configs`
+            // is `Default::default()` (the base loader never loads configs), so
+            // normalizing `base` would silently drop every configuration and break
+            // all half-and-half cart writes.
+            let mut normalized = HashMap::with_capacity(half_and_half_configs.len());
+            for (id, mut config) in half_and_half_configs {
                 config.left_topping_ids.sort();
                 config.left_topping_ids.dedup();
                 config.right_topping_ids.sort();

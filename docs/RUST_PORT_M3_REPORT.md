@@ -3,6 +3,7 @@
 | Field | Value |
 |---|---|
 | Phase | **M3 — Rust core (`pizzora-core`) and business rules implementation + Kotlin/Rust golden parity** |
+| Post-acceptance fix | `fix(cart): restore loaded half-and-half configurations` — see §11 (half-and-half cart-write regression found by CI run 46909303105, fixed, regression-tested, verified) |
 | Date | 2026-12-02 |
 | Initial state | Branch `ui-ux-changes` @ `9e440ec02dc206a03d21154c471b345547cc6f3a`; M3 executed on branch `rust-m3-core` created from that exact commit |
 | Source-of-truth inputs | `RUST_PORT_BASELINE.md` (M0), `RUST_PORT_M1_REPORT.md`, `RUST_PORT_ARCHITECTURE.md` (§1 precedence, §4 crate map, §10 UniFFI), `RUST_PORT_M2_REPORT.md` (M2 COMPLETE), `PHASE8_REVIEWED_CONTRACT_RESOLUTIONS.md` (U8-01…U8-06, §7 UniFFI contract, §8 33-vector fixture), `PHASE8_BACKEND_CONTRACT.md` |
@@ -127,7 +128,7 @@ Raw evidence: `qa-artifacts/phase8/parity/m3_kotlin_rust_parity_evidence.txt` (c
 |---|---|
 | `cargo fmt --all -- --check` | **exit 0** |
 | `cargo clippy --workspace --all-targets` | **0 warnings, 0 errors** |
-| `cargo test --workspace` (hermetic) | **84 passed / 0 failed / 21 ignored** (M2 baseline 67/0/21; +17, none weakened) |
+| `cargo test --workspace` (hermetic) | **84 passed / 0 failed / 22 ignored** (M2 baseline 67/0/21; +17 M3 tests, +1 post-acceptance regression test, none weakened) |
 | `cargo test -p pizzora-core --test m3_core_parity_tests` | **3 / 0** |
 | `cargo test -p pizzora-core --test m3_business_rule_tests` | **12 / 0** |
 | `cargo test -p pizzora-core --test phase8_golden_parity_tests` | **11 / 0** (canonical fixture) |
@@ -136,13 +137,13 @@ Raw evidence: `qa-artifacts/phase8/parity/m3_kotlin_rust_parity_evidence.txt` (c
 | `./gradlew :backend:test --tests '…M3CartParityVectorTest' --tests '…Phase8GoldenVectorFullParityTest'` | **4 / 0** (embedded PostgreSQL) |
 | `uniffi-bindgen generate … --language kotlin` | code generation complete; ID-keyed fields present in generated records |
 
-The 21 ignored Rust tests are the live-PostgreSQL suites (`#[ignore = "Requires live PostgreSQL 18.6 at DATABASE_URL"]`) — **not executed and not reported as passed**; they were last executed green in M2 §12.9 and are untouched by M3.
+The 22 ignored Rust tests are the live-PostgreSQL suites (`#[ignore = "Requires live PostgreSQL 18.6 at DATABASE_URL"]`). **Post-acceptance round (owner-authorized disposable Docker PostgreSQL 18.6, container `pizzabi-m3-pg`, database `pizzabi_m2_verify`): all 22 executed and passed / 0 failed** — including the originally failing `pg18_checkout_accepts_and_persists_phase8_modifiers` and the new §11 regression test.
 
 ## 9. Limitations, honest boundaries
 
 - Kotlin-side parity evidence covers shared contracts + the modifier/pricing engine through the production evaluator with an embedded database. The Ktor **HTTP layer** (serialization of responses, routing) was not exercised in M3 — that is the M5 contract evidence.
 - Recipe/inventory demand (`computeRequiredIngredientsForItems`) is Ktor-service DB logic on the deferred UD-03 inventory workstream — audited as out of M3 scope, not modified.
-- No live PostgreSQL was provisioned for M3 (none needed: every M3 change is covered hermetically or via the Kotlin embedded-PG harness). The M2 volume/instance remains untouched.
+- Live PostgreSQL was provisioned only for the post-acceptance regression round (§11) under the owner's disposable-Docker authorization; the original M3 implementation itself needed no database (hermetic + Kotlin embedded-PG harness).
 - Browser/runtime QA (B-18) and the roadmap HTML's interactive checks remain environment-limited; the updated roadmap passed structural QA (tag balance, unique IDs, M3 status assertions) as recorded above.
 - The pre-existing uncommitted `rust/crates/pizzora-db/src/migrator.rs` modification and all pre-existing untracked documents remain exactly as found (preserved, not committed by M3).
 
@@ -152,3 +153,28 @@ The 21 ignored Rust tests are the live-PostgreSQL suites (`#[ignore = "Requires 
 2. Confirm the canonical-rule pins in §2/§3 (they preserve implemented behavior; they do not decide UD-01/02/04).
 3. Confirm the M3 corpus as an additional canonical fixture (the Phase 8 33-vector fixture is unchanged).
 4. On acceptance, M5 may consume the verified core contracts; the two B-20 items enter the M5 task list.
+
+
+---
+
+## 11. Post-acceptance regression — half-and-half cart writes (found, fixed, verified)
+
+**Symptom (CI run [46909303105](https://github.com/imanpr33trai/pizzabi/actions/runs/46909303105), Stage 4):** `pg18_checkout_accepts_and_persists_phase8_modifiers` failed — `PUT /api/v1/cart` returned 400 `HALF_AND_HALF_CONFIG_NOT_IN_PRODUCT` although post-mortem inspection of the test's isolated database proved the configuration existed with exactly the referenced product binding.
+
+**Root cause (traced at `9ccfa3f`):** `load_extended_catalog_ref_lookup` (`rust/crates/pizzora-api/src/services/cart.rs`) loads half-and-half configurations into a **local** map, but its return block normalized and returned **`base.half_and_half_configs`** — and the base loader (`load_catalog_ref_lookup`) ends with `..Default::default()`, i.e. an **empty** configs map. The freshly loaded configurations were silently dropped, so every half-and-half cart write found no config and failed. Reproduced deterministically on `9ccfa3f` before the fix (identical 400 on a fresh disposable instance).
+
+**Correction (minimal, contract-preserving):** the normalization block now iterates the freshly loaded local `half_and_half_configs` map instead of `base.half_and_half_configs`. No signature, pricing, availability-filtering, validation-behavior, UniFFI, or migration changes; a comment documents why the local map is required.
+
+**Regression coverage added:** `pg18_load_extended_lookup_returns_seeded_half_and_half_configs_and_cart_write_succeeds` (`pg18_phase8_reorder.rs`) — seeds a real product/toppings/config through the existing API-driven fixtures, calls `load_extended_catalog_ref_lookup` directly with `UnavailableObjectStorageClient` and asserts the seeded config (identity, product binding, normalized arrays) is present in the returned map, then exercises the cart-write path (valid half-and-half write succeeds; an unknown config is rejected with `HALF_AND_HALF_CONFIG_NOT_IN_PRODUCT`). It fails on the broken implementation (empty map → expect panics) and passes on the fixed one.
+
+**Verification (this round, exact counts):**
+
+| Command | Result |
+|---|---|
+| Reproduction on broken `9ccfa3f` (fresh disposable DB) | **FAILED as expected** — 400 `HALF_AND_HALF_CONFIG_NOT_IN_PRODUCT` |
+| `cargo fmt --all -- --check` | **exit 0** |
+| `cargo clippy --workspace --all-targets` | **0 warnings, 0 errors** |
+| `cargo test --workspace` (hermetic) | **84 passed / 0 failed / 22 ignored** — all golden-parity suites green (no parity regression) |
+| `cargo test --workspace -- --ignored --test-threads=1` (disposable PG 18.6) | **22 passed / 0 failed** — original Stage 4 failure resolved; new regression test green |
+
+**Resolution:** verified fixed. The one-line correction restores the intended data flow without touching any accepted M3 business rule, UniFFI contract, or migration.
