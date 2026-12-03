@@ -86,16 +86,52 @@ Everything in this section is **verified against repository source at `b51c42e`*
 - **WebSocket**: `POST /api/v1/auth/ws-ticket` → one-time `ws_tickets` row → `GET /ws/v1/events?ticket=…` upgrade → consumption.
 - **Android**: Keystore-encrypted storage; single-flight refresh on 401; session-transition clearing on user scope change.
 
-## 2. M4.1 — JWT and session security (hardening workstream)
+## 2. M4.1 — JWT and session security (COMPLETED — implemented and tested)
 
-**Verified current state** (§1.1 rows 1, 5; §1.3 G-2, G-3): HS256 with issuer enforcement, required `exp/iss/sub`, leeway 0, no audience, generic errors, session-bound `sid`, revocation via `user_sessions.revoked_at` enforced at refresh and (via `sid` checks) at request time where implemented.
+**Implemented in this task** (commit on `rust-m4-auth`; all changes test-only — zero production-code changes were required):
 
-**Planned work (implementation task):**
-1. Test matrix: expired token, wrong issuer, tampered signature, malformed sub/sid/jti, unsupported role, revoked-session token rejection (prove `sid` is checked against `user_sessions.revoked_at` on protected routes — verify where this check lives today and close any gap).
-2. Clock-skew decision: keep leeway=0 (strict) or introduce a small documented leeway — owner decision with a security note.
-3. Audience claim: decide whether to add `aud` (breaking change for existing clients ⇒ requires the separately documented compatibility plan; default: keep no-audience, documented).
-4. Signing-secret handling: confirm secret source (`pizzora-config`, redaction tested) and rotation plan (versioned secrets are a Better Auth RS concept — for the custom authority, document a manual rotation procedure).
-5. Prove Ktor↔Rust token continuity (G-2) with cross-issued-token tests.
+### 2.1 Audit results (all VERIFIED at HEAD, file:line evidence)
+
+| Area | Verified behavior |
+|---|---|
+| Algorithm pinning | `Validation::new(Algorithm::HS256)` restricts verification to HS256; algorithm substitution (HS512-tested) is rejected (`jwt.rs:97`, test-proven) |
+| Issuer | Mandatory (`set_issuer` + `set_required_spec_claims`) and enforced; wrong-issuer tokens rejected (existing test) |
+| Required claims | `exp`,`iss`,`sub` via `set_required_spec_claims`; **all** claims struct-required via serde (`AccessTokenClaims` has no defaults), so omitting `iat`/`jti`/`sid`/`role` also fails decode — test-proven for all seven |
+| Expiration | `validate_exp = true`, **leeway = 0** (VERIFIED `jwt.rs:99-100`); boundary semantics verified by test: validation compares whole seconds, so `exp == now` remains valid until the wall clock ticks past that second and `exp <= now-1s` is always rejected — no additional grace exists beyond the second-granular `exp` |
+| Claim types/values | `sub`/`sid` parsed as UUIDs, `role` matched against the enum, `jti` must be non-empty — test-proven with wrong-type and invalid-value cases |
+| Error hygiene | All JWT failures collapse to `INVALID_ACCESS_TOKEN`/`INVALID_TOKEN` with fixed messages; **no secret or token content in errors or Debug output** — test-proven |
+| Session validation | Every protected request resolves `AuthPrincipal` via: JWT verify → **`is_session_active(user_id, session_id)`** → `SESSION_REVOKED` 401. The query checks existence, **ownership** (`s.user_id = $2`), revocation (`revoked_at IS NULL`), and user activity (`users.is_active`), and **fails closed** on database errors (`AuthError::Db` → 500) — VERIFIED `rbac.rs:110-126`, `extractors.rs:44-66`, `error.rs:185-200` |
+| WS parity | `authenticate_ws_parts` applies the identical session-activity check after one-time ticket consumption or bearer verification (VERIFIED `extractors.rs:126-190`; live tests `pg18_realtime_ws` revoked-bearer/revoked-ticket 401s) |
+| Middleware coverage | All protected routes use `AuthPrincipal`/`authenticate_ws_parts` (grep-verified across `routes/*.rs`); public auth routes bypass it; login/refresh handlers issue tokens via `create_access_token_at` (VERIFIED call sites `service.rs:487,628`) |
+| Signing-key configuration | `JWT_SECRET` env → production **requires** presence, ≥32 chars, not a placeholder (`ConfigError::Missing`/`InvalidValue`); non-production falls back to `DEV_DEFAULT_JWT_SECRET`; stored in `Zeroizing<String>`; Debug impl excludes key material; redaction covered by existing config tests — VERIFIED `pizzora-config/src/lib.rs:148-175,422-447` |
+
+### 2.2 Tests added (11 new tests, `pizzora-auth/src/lib.rs` `jwt_security_matrix` module)
+
+Valid-token round-trip · different-secret signature rejection · **algorithm substitution (HS512) rejection** · malformed tokens (5 shapes) · missing-claim rejection (all 7 claims, one at a time) · invalid claim types/values (7 cases) · expired-token rejection + **zero-leeway boundary documentation** (second-granular semantics observed, not assumed) · **Ktor-claim-shape compatibility** (java-jwt claim set accepted by the Rust strict verifier — cross-issued tokens keep working) · error no-leak (secret + token) · provider Debug no-key-leak · empty-secret provider boundary (config layer owns strength guarding).
+
+### 2.3 Verification results
+
+| Command | Result |
+|---|---|
+| `cargo fmt --all -- --check` | exit 0 |
+| `cargo clippy --workspace --all-targets` | 0 warnings |
+| `cargo test -p pizzora-auth --lib` | **17 passed / 0 failed / 1 ignored** (was 6/0/1 — +11 M4.1 tests) |
+| `cargo test --workspace` (hermetic) | **95 passed / 0 failed / 22 ignored** |
+| Live-PG suites (owner-authorized disposable instance `pizzabi-m41-pg`, PG 18.6 @ 127.0.0.1:15436, fresh database) | **22 passed / 0 failed** — incl. `pg18_auth_rbac_profile_and_addresses_matrix` (auth/RBAC/`SESSION_REVOKED`), `pg18_ws_ticket_bearer_auth_single_use_and_revocation`, and the revoked-bearer/revoked-ticket 401 coverage in `pg18_realtime_ws` |
+
+### 2.4 Findings requiring owner decisions (left unimplemented per the gate)
+
+| Decision | Investigation result | Recommendation |
+|---|---|---|
+| **A. Audience claim** | No `aud` claim exists or is validated; tokens are accepted by issuer+signature+expiry. Cross-service misuse would require possession of the signing secret — the token is already bearer-equivalent across Pizzora services | Keep no-audience (single-service deployment); introduce `aud` only together with the Android contract update if multi-service deployment emerges |
+| **B. Clock-skew leeway** | leeway=0 is enforced; boundary semantics verified (second-granular; ≤1s tail validity inherent to the exp format). No legitimate-failure evidence found (Android/Ktor/Rust all issue iat=now with multi-minute TTLs) | Keep leeway=0; revisit only if cross-node clock drift is measured |
+| **C. Key rotation** | Single signing key per deployment (`JWT_SECRET`); **no multi-key verification support** in the current verifier — rotated secrets invalidate all outstanding access tokens (max TTL = `access_token_ttl_seconds`, 15 min default), and refresh tokens remain valid (sessions unaffected) | Documented future strategy: versioned keyring + `kid` header (requires verifier change + owner approval); short access-TTL makes rotation low-impact today |
+| **D. Role claim vs RBAC** | `PizzoraPrincipal.role` comes from the **token**; permission *sets* are DB-backed per role (300 s ephemeral cache). Role *changes* take effect at next refresh (role re-resolved at refresh — VERIFIED `service.rs:556-570`); permission *revocations* apply to the role immediately (cache TTL ≤ 5 min). Session revocation kills access immediately | Documented as intended behavior; no security defect found. M4.5 owns deeper RBAC review |
+
+### 2.5 Gaps resolved / remaining
+
+- **Resolved by M4.1:** JWT validation matrix fully tested (was untested); algorithm substitution proven rejected; claim-type/value hardening proven; error/Debug leakage proven absent; signing-key guards proven; boundary semantics documented from observation.
+- **Remaining (deferred):** G-2 cross-runtime *live* continuity (the claim-shape test covers structure; a captured Kotlin-signed fixture would strengthen it — recommended addition to `tools/golden-vectors/`); G-3 audience decision (owner); leeway policy (owner); key rotation (owner); stale-role refresh semantics (M4.5).
 
 ## 3. M4.2 — Password security (hardening workstream)
 

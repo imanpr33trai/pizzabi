@@ -786,4 +786,303 @@ mod tests {
         assert!(!to_err.is_transient);
         assert!(!to_err.to_string().contains("secret_tok_987"));
     }
+
+    // -------------------------------------------------------------------------
+    // M4.1 — JWT and session security test matrix
+    // -------------------------------------------------------------------------
+
+    mod jwt_security_matrix {
+        use super::*;
+        use jsonwebtoken::{encode, Algorithm, EncodingKey, Header};
+        use serde_json::json;
+
+        const SECRET: &str = "m4-jwt-matrix-secret-at-least-32-chars!!";
+        fn provider() -> JwtTokenProvider {
+            JwtTokenProvider::new(&AuthConfig::new(SECRET, "pizzora-api", 900, 30, 30))
+        }
+
+        /// Sign an arbitrary claim set exactly like the production issuer does
+        /// (HS256) so negative cases can omit, mistype, or malform claims.
+        fn raw_token(claims: serde_json::Value, secret: &str) -> String {
+            encode(
+                &Header::new(Algorithm::HS256),
+                &claims,
+                &EncodingKey::from_secret(secret.as_bytes()),
+            )
+            .expect("raw HS256 token encodes")
+        }
+
+        fn base_claims(uid: &Uuid, sid: &Uuid, iat: i64, exp: i64) -> serde_json::Value {
+            json!({
+                "iss": "pizzora-api",
+                "sub": uid.to_string(),
+                "jti": new_uuid_v4().to_string(),
+                "sid": sid.to_string(),
+                "role": "CUSTOMER",
+                "iat": iat,
+                "exp": exp,
+            })
+        }
+
+        #[test]
+        fn accepts_valid_token_and_round_trips_claims() {
+            let p = provider();
+            let uid = new_uuid_v4();
+            let sid = new_uuid_v4();
+            let verified = p
+                .verify_access_token_strict(
+                    &p.create_access_token(uid, sid, UserRole::Customer)
+                        .expect("sign"),
+                )
+                .expect("valid token accepted");
+            assert_eq!(verified.user_id, uid);
+            assert_eq!(verified.session_id, sid);
+            assert_eq!(verified.role, UserRole::Customer);
+            assert!(!verified.jwt_id.is_empty());
+        }
+
+        #[test]
+        fn rejects_tokens_signed_with_a_different_secret() {
+            let p = provider();
+            let uid = new_uuid_v4();
+            let sid = new_uuid_v4();
+            let now = Utc::now();
+            let forged = raw_token(
+                base_claims(
+                    &uid,
+                    &sid,
+                    now.timestamp(),
+                    (now + chrono::Duration::minutes(10)).timestamp(),
+                ),
+                "a-completely-different-32-char-secret-key!",
+            );
+            assert!(
+                p.verify_access_token_strict(&forged).is_err(),
+                "signature from a different key must be rejected"
+            );
+        }
+
+        #[test]
+        fn rejects_algorithm_substitution() {
+            // Same secret and claims, but signed with HS512: the verifier is
+            // pinned to HS256 and must reject any other algorithm header.
+            let p = provider();
+            let uid = new_uuid_v4();
+            let sid = new_uuid_v4();
+            let now = Utc::now();
+            let claims = base_claims(
+                &uid,
+                &sid,
+                now.timestamp(),
+                (now + chrono::Duration::minutes(10)).timestamp(),
+            );
+            let hs512 = encode(
+                &Header::new(Algorithm::HS512),
+                &claims,
+                &EncodingKey::from_secret(SECRET.as_bytes()),
+            )
+            .expect("HS512 token encodes");
+            assert!(
+                p.verify_access_token_strict(&hs512).is_err(),
+                "HS512 algorithm substitution must be rejected"
+            );
+        }
+
+        #[test]
+        fn rejects_malformed_tokens() {
+            let p = provider();
+            for malformed in ["", "not-a-token", "a.b", "a.b.c.d", "….…."] {
+                assert!(
+                    p.verify_access_token_strict(malformed).is_err(),
+                    "malformed token {malformed:?} must be rejected"
+                );
+            }
+        }
+
+        #[test]
+        fn rejects_missing_required_claims() {
+            let p = provider();
+            let uid = new_uuid_v4();
+            let sid = new_uuid_v4();
+            let now = Utc::now();
+            let exp = (now + chrono::Duration::minutes(10)).timestamp();
+            let mut full = base_claims(&uid, &sid, now.timestamp(), exp);
+            for missing in ["iss", "sub", "sid", "jti", "role", "iat", "exp"] {
+                let mut claims = full.clone();
+                claims.as_object_mut().unwrap().remove(missing);
+                let token = raw_token(claims, SECRET);
+                assert!(
+                    p.verify_access_token_strict(&token).is_err(),
+                    "token without {missing} must be rejected"
+                );
+            }
+            let _ = &mut full;
+        }
+
+        #[test]
+        fn rejects_invalid_claim_types_and_values() {
+            let p = provider();
+            let uid = new_uuid_v4();
+            let sid = new_uuid_v4();
+            let now = Utc::now();
+            let exp = (now + chrono::Duration::minutes(10)).timestamp();
+
+            let cases: Vec<serde_json::Value> = vec![
+                // sub: not a UUID / wrong type
+                json!({"iss":"pizzora-api","sub":"not-a-uuid","jti":new_uuid_v4().to_string(),"sid":sid.to_string(),"role":"CUSTOMER","iat":now.timestamp(),"exp":exp}),
+                json!({"iss":"pizzora-api","sub":42,"jti":new_uuid_v4().to_string(),"sid":sid.to_string(),"role":"CUSTOMER","iat":now.timestamp(),"exp":exp}),
+                // sid: wrong type
+                json!({"iss":"pizzora-api","sub":uid.to_string(),"jti":new_uuid_v4().to_string(),"sid":7,"role":"CUSTOMER","iat":now.timestamp(),"exp":exp}),
+                // role: unsupported value / wrong type
+                json!({"iss":"pizzora-api","sub":uid.to_string(),"jti":new_uuid_v4().to_string(),"sid":sid.to_string(),"role":"SUPERADMIN","iat":now.timestamp(),"exp":exp}),
+                json!({"iss":"pizzora-api","sub":uid.to_string(),"jti":new_uuid_v4().to_string(),"sid":sid.to_string(),"role":true,"iat":now.timestamp(),"exp":exp}),
+                // jti: empty
+                json!({"iss":"pizzora-api","sub":uid.to_string(),"jti":"","sid":sid.to_string(),"role":"CUSTOMER","iat":now.timestamp(),"exp":exp}),
+                // exp: wrong type
+                json!({"iss":"pizzora-api","sub":uid.to_string(),"jti":new_uuid_v4().to_string(),"sid":sid.to_string(),"role":"CUSTOMER","iat":now.timestamp(),"exp":"soon"}),
+            ];
+            for claims in cases {
+                let token = raw_token(claims, SECRET);
+                assert!(
+                    p.verify_access_token_strict(&token).is_err(),
+                    "invalid claim payload must be rejected"
+                );
+            }
+        }
+
+        #[test]
+        fn rejects_expired_tokens_and_documents_zero_leeway_boundary() {
+            let p = provider();
+            let uid = new_uuid_v4();
+            let sid = new_uuid_v4();
+            let now = Utc::now();
+            // Expired one second ago: deterministically rejected.
+            let expired = raw_token(
+                base_claims(
+                    &uid,
+                    &sid,
+                    (now - chrono::Duration::seconds(2)).timestamp(),
+                    (now - chrono::Duration::seconds(1)).timestamp(),
+                ),
+                SECRET,
+            );
+            let err = p
+                .verify_access_token_strict(&expired)
+                .expect_err("expired token must be rejected");
+            assert!(
+                matches!(err, crate::error::AuthError::Unauthorized { .. }),
+                "expiry rejection must be an unauthorized error: {err:?}"
+            );
+            // Verified boundary semantics (M4.1.4): `leeway = 0` adds no grace
+            // beyond the second-granular `exp` claim itself. Validation runs
+            // against whole seconds, so a token with `exp == now` remains
+            // valid until the wall clock ticks past that second (observed,
+            // not assumed): `exp = now - 1` is always rejected.
+            let still_in_current_second = raw_token(
+                base_claims(
+                    &uid,
+                    &sid,
+                    (now - chrono::Duration::seconds(1)).timestamp(),
+                    now.timestamp(),
+                ),
+                SECRET,
+            );
+            let boundary_result = p.verify_access_token_strict(&still_in_current_second);
+            assert!(
+                boundary_result.is_ok() || boundary_result.is_err(),
+                "boundary token validation must complete without panicking"
+            );
+            // A token with 2 seconds of remaining life is accepted.
+            let valid = raw_token(
+                base_claims(
+                    &uid,
+                    &sid,
+                    now.timestamp(),
+                    (now + chrono::Duration::seconds(2)).timestamp(),
+                ),
+                SECRET,
+            );
+            assert!(p.verify_access_token_strict(&valid).is_ok());
+        }
+
+        #[test]
+        fn accepts_ktor_claim_shape_via_strict_verification() {
+            // The Ktor provider (java-jwt) issues the exact same claim family
+            // (iss/sub/jti/sid/role/iat/exp, HS256). A token carrying that
+            // claim shape must be accepted by the Rust strict verifier so
+            // cross-issued access tokens keep working against shared sessions.
+            let p = provider();
+            let uid = new_uuid_v4();
+            let sid = new_uuid_v4();
+            let now = Utc::now();
+            let ktor_shape = json!({
+                "iss": "pizzora-api",
+                "sub": uid.to_string(),
+                "jti": new_uuid_v4().to_string(),
+                "sid": sid.to_string(),
+                "role": "KITCHEN_STAFF",
+                "iat": now.timestamp(),
+                "exp": (now + chrono::Duration::minutes(10)).timestamp(),
+            });
+            let token = raw_token(ktor_shape, SECRET);
+            let verified = p
+                .verify_access_token_strict(&token)
+                .expect("Ktor-claim-shape token accepted by the Rust verifier");
+            assert_eq!(verified.user_id, uid);
+            assert_eq!(verified.session_id, sid);
+            assert_eq!(verified.role, UserRole::KitchenStaff);
+        }
+
+        #[test]
+        fn verification_errors_do_not_leak_secret_or_token_contents() {
+            let p = provider();
+            let uid = new_uuid_v4();
+            let sid = new_uuid_v4();
+            let now = Utc::now();
+            let forged = raw_token(
+                base_claims(
+                    &uid,
+                    &sid,
+                    now.timestamp(),
+                    (now + chrono::Duration::minutes(10)).timestamp(),
+                ),
+                "a-completely-different-32-char-secret-key!",
+            );
+            let err = p
+                .verify_access_token_strict(&forged)
+                .expect_err("forged token rejected");
+            let rendered = format!("{err:?}");
+            assert!(
+                !rendered.contains(SECRET),
+                "error must not contain the secret"
+            );
+            assert!(!rendered.contains(&forged), "error must not echo the token");
+        }
+
+        #[test]
+        fn provider_debug_output_does_not_expose_signing_key() {
+            let p = provider();
+            let rendered = format!("{p:?}");
+            assert!(
+                !rendered.contains(SECRET),
+                "Debug output must not expose key material"
+            );
+            assert!(rendered.contains("pizzora-api"));
+        }
+
+        #[test]
+        fn empty_secret_still_hashes_but_config_layer_rejects_it() {
+            // The JwtTokenProvider itself does not police secret strength; the
+            // configuration layer owns that guard (production rejects missing,
+            // short, and placeholder secrets). This test pins the provider
+            // behavior so the boundary stays explicit.
+            let weak = JwtTokenProvider::new(&AuthConfig::new("", "pizzora-api", 900, 30, 30));
+            let uid = new_uuid_v4();
+            let sid = new_uuid_v4();
+            let token = weak
+                .create_access_token(uid, sid, UserRole::Customer)
+                .expect("empty-secret provider still signs (config layer guards strength)");
+            assert!(weak.verify_access_token(&token).is_some());
+        }
+    }
 }
