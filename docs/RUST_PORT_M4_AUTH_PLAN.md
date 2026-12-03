@@ -254,11 +254,12 @@ Future access-token authentication fails through the server-side session-activit
 
 - `FOR UPDATE OF rt, us` serializes concurrent refreshes at the database level (works across app instances, not just processes). Blocked readers re-evaluate the committed row (READ COMMITTED) and see `rotated_at` set → reuse branch. **Live test: 4 simultaneous presentations of one active token → exactly 1 × 200 + 3 × 401 `REFRESH_TOKEN_REUSED`, zero double issuance, and the family (including the winner's fresh descendant) fully revoked afterwards — the conservative intended behavior for a same-token race.**
 - Lock ordering is fixed by the initial `SELECT ... FOR UPDATE` (token row then session row); no deadlock observed; `COALESCE` makes overlapping revocations idempotent.
+- **Independent families execute concurrently without interference** (execution-proven): three users refreshing concurrently (distinct families) all succeed; a subsequent reuse-revocation in user 0's family killed only user 0's chain — users 1 and 2 refreshed their new tokens successfully and user 0's descendant was dead. No cross-family or cross-session effect exists.
 - **No blind retries added.** Non-retryable failures (serialization surprises) are not observed; connection failures propagate as `AuthError::Db` → 500 while the transaction rolls back atomically. Retry-safety follows from rollback semantics: a failed rotation leaves the old token valid, so a client retry with the same token is safe and cannot duplicate issuance.
 
-### 4.6 Transaction atomicity (M4.3.6 — VERIFIED)
+### 4.6 Transaction atomicity (M4.3.6 — VERIFIED + failure-injection execution-proven)
 
-Old-token consumption, new-token insertion, family/session revocation, and (on reuse) revocation are all inside one transaction; commit is the single atomic point; the HTTP response is built only after commit. **Ambiguous-outcome analysis (documented, not a defect):** if the connection drops during commit, either the rollback landed (old token still valid → safe retry) or the commit landed (old token consumed, new token issued but never delivered → next retry hits the reuse branch → family revoked → forced re-login). Both outcomes are fail-closed; **exactly-once token delivery is not claimed** — the response-lost-after-commit window is inherent and ends in a safe forced re-login, never in two valid descendants or a silently valid orphan.
+Old-token consumption, new-token insertion, family/session revocation, and (on reuse) revocation are all inside one transaction; commit is the single atomic point; the HTTP response is built only after commit. **Failure injection (execution-proven on live PG):** with a `lock_timeout = 300ms` scoped to the per-test database and a separate connection holding the token row, the rotation attempt failed as 5xx with the transaction rolled back — the **old token remained valid and refreshed successfully exactly once** after the blocker released (no partial rotation, no duplicate issuance). **Ambiguous-outcome analysis (documented, not a defect):** if the connection drops during commit, either the rollback landed (old token still valid → safe retry) or the commit landed (old token consumed, new token issued but never delivered → next retry hits the reuse branch → family revoked → forced re-login). Both outcomes are fail-closed; **exactly-once token delivery is not claimed** — the response-lost-after-commit window is inherent and ends in a safe forced re-login, never in two valid descendants or a silently valid orphan.
 
 ### 4.7 Expiration, retention, and cleanup (M4.3.7 — VERIFIED; cleanup job DEFERRED to owner decision, G-7)
 
@@ -279,7 +280,7 @@ Both implementations audited line-by-line (`service.rs::refresh` vs `AuthService
 | Session revocation | Execution-proven | Verified (source) | Identical semantics |
 | Expiration | Execution-proven | Verified (source) | Identical codes |
 
-Cross-runtime verification is structural (identical SQL + hash construction, source-level on both sides) plus Rust-side execution; a Ktor-executed cross-runtime fixture remains an M4.9 item (Ktor is frozen — no test infrastructure changes made there).
+Cross-runtime verification is **execution-based over shared PostgreSQL state** (Ktor is frozen — no Ktor code or test infrastructure was changed): a live test replays the Ktor refresh SQL contract verbatim (lookup `SELECT ... FOR UPDATE OF rt, us`, `rotated_at` update, the exact 5-column `INSERT INTO refresh_tokens (id, session_id, family_id, token_hash, expires_at)` from `AuthService.kt:267`, and the `COALESCE` family/session revocations) against rows written by the Rust runtime, then drives the real Rust HTTP server with the Ktor-written token (200, genuine rotation) and verifies a Ktor-executed session revocation is enforced by Rust access-token validation (401). Bidirectional row compatibility and revocation semantics are therefore demonstrated by execution on both sides' SQL; a full Ktor-process fixture remains an M4.9 item.
 
 ### 4.9 Android compatibility (M4.3.9 — VERIFIED, no client change required)
 
@@ -294,11 +295,14 @@ Invalid tokens return the generic `INVALID_REFRESH_TOKEN` without disclosing use
 | Suite | Result |
 |---|---|
 | `cargo fmt --all -- --check` / `cargo clippy --workspace --all-targets` | exit 0 / 0 warnings |
-| Hermetic `cargo test --workspace` | **103 passed / 0 failed / 25 ignored** (+3 new M4.3 live tests) |
-| Live-PG matrix (disposable PG 18.6, `--ignored --test-threads=1`) | **see below — all passed** |
+| Hermetic `cargo test --workspace` | **103 passed / 0 failed / 28 ignored** (+6 new M4.3 live tests) |
+| Live-PG matrix (disposable PG 18.6, `--ignored --test-threads=1`) | **28 passed / 0 failed** (full regression incl. M0–M4.2 suites) |
 | New `pg18_refresh_rotation_reuse_and_family_revocation_lifecycle` | 3-generation rotation; gen-0 reuse ⇒ all 4 generations 401 `REFRESH_TOKEN_REUSED`; every access token rejected via session check |
 | New `pg18_refresh_rejects_unknown_malformed_empty_and_expired_tokens` | exact-code matrix (`INVALID_REFRESH_TOKEN` ×3, `REFRESH_TOKEN_EXPIRED`) |
 | New `pg18_refresh_concurrent_same_token_single_winner_then_family_revocation` | 4 concurrent same-token refreshes: exactly 1 × 200, 3 × 401 `REFRESH_TOKEN_REUSED`, deterministic, family + session dead afterwards |
+| New `pg18_refresh_concurrent_independent_families_isolate_from_each_other` | 3 users × concurrent refresh: all succeed; a reuse-revocation in one family leaves the other two families fully operational |
+| New `pg18_refresh_failed_rotation_rolls_back_and_preserves_old_token` | lock-timeout failure injection: 5xx, rollback, old token still valid, retry rotates exactly once |
+| New `pg18_refresh_ktor_sql_contract_consumes_rust_issued_tokens` | Ktor SQL contract replayed verbatim on Rust-issued rows; Rust HTTP consumes the Ktor-written token (200); Ktor-executed session revocation enforced by Rust validation (401) |
 
 ## 5. M4.4 — Account recovery and verification (hardening workwork)
 
