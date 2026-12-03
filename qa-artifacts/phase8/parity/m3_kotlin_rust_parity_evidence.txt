@@ -1,0 +1,62 @@
+# PIZZORA M3 — Kotlin/Rust golden parity evidence (raw record)
+
+Branch: rust-m3-core (based on ui-ux-changes @ 9e440ec02dc206a03d21154c471b345547cc6f3a)
+Date: 2026-12-02
+
+## Canonical corpora (SHA-256 of raw bytes)
+
+- tools/golden-vectors/pizzora_phase8_modifier_vectors.json
+  a1e6f596d14c9a74ea820d20fbe7a349bbbcfab29bb02cf7464598ea9fc61623  (33 vectors, digest-pinned
+  by backend Phase8GoldenVectorFullParityTest — unchanged in M3)
+- tools/golden-vectors/pizzora_m3_core_parity.json
+  6f8b3e6ab8125e4a355ed6d421074ea77013c8424636281fd2b55f5a505cd1be  (NEW M3 corpus:
+  16 issue-code wire names, 6 half-and-half rounding vectors, 11 cart-modifier evaluation
+  vectors; executed by BOTH stacks against their production engines)
+
+## Rust — hermetic suite (pinned toolchain declared in rust/rust-toolchain.toml)
+
+Command: cargo fmt --all -- --check                          -> exit 0
+Command: cargo clippy --workspace --all-targets              -> 0 warnings, 0 errors
+Command: cargo test --workspace
+Result:  84 passed / 0 failed / 21 ignored (21 = live-PostgreSQL suites, not executed here)
+M2 baseline was 67/0/21; M3 adds 17 hermetic tests and weakens none.
+
+New Rust consumers/executors:
+- rust/crates/pizzora-core/tests/m3_core_parity_tests.rs        (M3 corpus, 3 tests)
+- rust/crates/pizzora-core/tests/m3_business_rule_tests.rs      (12 tests)
+- rust/crates/pizzora-uniffi/src/lib.rs tests                   (2 new wire-name tests)
+
+## Kotlin — shared contracts (JVM, hermetic)
+
+Command: ./gradlew :shared:contracts:test
+Result:  41 passed / 0 failed (was 40; +1 M3IssueCodeSerialNameParityTest)
+
+## Kotlin — backend (embedded PostgreSQL, production Phase8ModifierPricing engine)
+
+Command: ./gradlew :backend:test --tests 'com.pizzora.backend.M3CartParityVectorTest' \
+  --tests 'com.pizzora.backend.Phase8GoldenVectorFullParityTest'
+Result:  4 passed / 0 failed (2 + 2)
+- M3CartParityVectorTest executes every M3 corpus vector through
+  Phase8ModifierPricing.evaluate / ModifierEvaluation.unitPricePaise / roundHalfUp.
+- Phase8GoldenVectorFullParityTest re-verified the unchanged canonical 33-vector fixture.
+
+## UniFFI binding regeneration proof
+
+Command: cargo run -p pizzora-uniffi --bin uniffi-bindgen -- generate \
+  --library target/debug/libpizzora_uniffi.so --language kotlin --out-dir /tmp/opencode/m3-bindgen
+Result: code generation complete; generated records include the new ID-keyed fields
+  half_and_half_left_topping_ids / half_and_half_right_topping_ids
+  (Option<Vec<String>>), proving the regenerated bindings carry identity-keyed
+  half-and-half validation per accepted contract section 7.
+
+## Parity fixes verified by the corpus (canonical Kotlin behavior of record)
+
+1. Availability-gated modifier pricing: unavailable cheese/sauce contribute 0.
+2. Unavailable half-and-half prices LINEARLY (no averaged halves, no surcharge).
+3. Half-and-half averaging is ROUND_HALF_UP on integer paise (odd sums round up).
+4. Standard-topping views cover all product standard toppings in catalog order with
+   is_removed = is_default && !selected (U8-01/U8-06 zero-credit removal).
+5. Soft-path codes: missing/foreign/inactive cheese/sauce/half -> *_UNAVAILABLE
+   (product-scoped semantics); *_NOT_IN_PRODUCT are hard-write FK codes.
+6. Half toppings require a config ID; limits/overlap are identity-keyed.
+7. FFI wire names: SCREAMING_SNAKE_CASE issue codes, REGULAR|MEDIUM|LARGE size codes.

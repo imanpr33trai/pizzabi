@@ -43,6 +43,31 @@ pub enum CartValidationIssueCode {
     HalfAndHalfConfigNotInProduct,
 }
 
+impl CartValidationIssueCode {
+    /// Canonical wire name. Must stay byte-identical to the Kotlin contract
+    /// `@SerialName` values on `CartValidationIssueCode` (shared/contracts CartDto.kt).
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::ProductUnavailable => "PRODUCT_UNAVAILABLE",
+            Self::VariantUnavailable => "VARIANT_UNAVAILABLE",
+            Self::CrustUnavailable => "CRUST_UNAVAILABLE",
+            Self::ToppingUnavailable => "TOPPING_UNAVAILABLE",
+            Self::InvalidQuantity => "INVALID_QUANTITY",
+            Self::VariantProductMismatch => "VARIANT_PRODUCT_MISMATCH",
+            Self::CheeseUnavailable => "CHEESE_UNAVAILABLE",
+            Self::SauceUnavailable => "SAUCE_UNAVAILABLE",
+            Self::StandardToppingUnavailable => "STANDARD_TOPPING_UNAVAILABLE",
+            Self::HalfAndHalfUnavailable => "HALF_AND_HALF_UNAVAILABLE",
+            Self::HalfAndHalfToppingLimitExceeded => "HALF_AND_HALF_TOPPING_LIMIT_EXCEEDED",
+            Self::HalfAndHalfLeftRightOverlap => "HALF_AND_HALF_LEFT_RIGHT_OVERLAP",
+            Self::StandardToppingNotInProduct => "STANDARD_TOPPING_NOT_IN_PRODUCT",
+            Self::CheeseNotInProduct => "CHEESE_NOT_IN_PRODUCT",
+            Self::SauceNotInProduct => "SAUCE_NOT_IN_PRODUCT",
+            Self::HalfAndHalfConfigNotInProduct => "HALF_AND_HALF_CONFIG_NOT_IN_PRODUCT",
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CartValidationIssue {
     pub code: CartValidationIssueCode,
@@ -203,6 +228,11 @@ pub struct CatalogRefLookup {
     pub standard_toppings: HashMap<Uuid, CatalogStandardToppingRef>,
     pub half_and_half_configs: HashMap<Uuid, CatalogHalfAndHalfConfigRef>,
     pub product_toppings: HashMap<Uuid, Vec<CatalogProductToppingRef>>, // keyed by product_id
+    /// Per-product display order for standard toppings (`product_id -> ordered topping IDs`).
+    /// Callers loading from SQL must supply the `ORDER BY sort_order ASC, name ASC` order so
+    /// evaluated views render in catalog order exactly like Kotlin `ModifierCatalog.load`.
+    /// When a product has no entry, views fall back to deterministic `(name, id)` ordering.
+    pub standard_topping_order: HashMap<Uuid, Vec<Uuid>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -353,10 +383,11 @@ impl CartValidation {
                 .map(|s| parse_uuid(s, "sauce_id"))
                 .transpose()?;
 
-            let mut standard_topping_ids = Vec::new();
-            for tid_raw in &raw.standard_topping_ids {
-                standard_topping_ids.push(parse_uuid(tid_raw, "standard_topping_id")?);
-            }
+            // Modifier ID arrays are normalized exactly like the canonical Kotlin parse
+            // (CartService parse: `distinct().sortedBy { it.toString() }`), so configuration
+            // identity (merge key) is order-insensitive on both stacks.
+            let standard_topping_ids =
+                parse_uuid_set(&raw.standard_topping_ids, "standard_topping_id")?;
 
             let half_and_half_config_id = raw
                 .half_and_half_config_id
@@ -366,17 +397,15 @@ impl CartValidation {
                 .map(|s| parse_uuid(s, "half_and_half_config_id"))
                 .transpose()?;
 
-            let mut half_and_half_left_topping_ids = Vec::new();
-            for tid_raw in &raw.half_and_half_left_topping_ids {
-                half_and_half_left_topping_ids
-                    .push(parse_uuid(tid_raw, "half_and_half_left_topping_id")?);
-            }
+            let half_and_half_left_topping_ids = parse_uuid_set(
+                &raw.half_and_half_left_topping_ids,
+                "half_and_half_left_topping_id",
+            )?;
 
-            let mut half_and_half_right_topping_ids = Vec::new();
-            for tid_raw in &raw.half_and_half_right_topping_ids {
-                half_and_half_right_topping_ids
-                    .push(parse_uuid(tid_raw, "half_and_half_right_topping_id")?);
-            }
+            let half_and_half_right_topping_ids = parse_uuid_set(
+                &raw.half_and_half_right_topping_ids,
+                "half_and_half_right_topping_id",
+            )?;
 
             let item_id = raw
                 .id
@@ -544,7 +573,20 @@ impl CartValidation {
                 }
             }
 
-            // Half-and-half config validation
+            // Half-and-half validation, in the canonical order of Kotlin
+            // `CartService.validateModifierRefs` (the accepted behavior of record):
+            // config required whenever half toppings are referenced, then config
+            // ownership/availability, then per-half limits, overlap, distinct limit,
+            // and finally half topping existence/availability.
+            let has_half_and_half_toppings = !item.half_and_half_left_topping_ids.is_empty()
+                || !item.half_and_half_right_topping_ids.is_empty();
+            if item.half_and_half_config_id.is_none() && has_half_and_half_toppings {
+                return Err(DomainError::HalfAndHalfUnavailable {
+                    code: "HALF_AND_HALF_UNAVAILABLE",
+                    message: "half_and_half_config_id is required for half-and-half.".to_owned(),
+                });
+            }
+
             if let Some(hah_config_id) = item.half_and_half_config_id {
                 let hah_config = lookup.half_and_half_configs.get(&hah_config_id);
                 if hah_config.is_none()
@@ -569,40 +611,6 @@ impl CartValidation {
                 }
             }
 
-            // Half-and-half topping validation: all topping IDs must be in product_toppings for the product
-            let product_toppings = lookup.product_toppings.get(&item.product_id);
-            let available_topping_ids: std::collections::HashSet<Uuid> = product_toppings
-                .map(|v| v.iter().map(|pt| pt.topping_id).collect())
-                .unwrap_or_default();
-
-            for tid in &item.half_and_half_left_topping_ids {
-                if !available_topping_ids.contains(tid) {
-                    return Err(DomainError::Validation {
-                        code: "STANDARD_TOPPING_NOT_IN_PRODUCT",
-                        message: format!(
-                            "Half-and-half left topping {tid} is not available for product {}.",
-                            item.product_id
-                        ),
-                    });
-                }
-            }
-            for tid in &item.half_and_half_right_topping_ids {
-                if !available_topping_ids.contains(tid) {
-                    return Err(DomainError::Validation {
-                        code: "STANDARD_TOPPING_NOT_IN_PRODUCT",
-                        message: format!(
-                            "Half-and-half right topping {tid} is not available for product {}.",
-                            item.product_id
-                        ),
-                    });
-                }
-            }
-
-            // Half-and-half limits validation. Enforce whenever half-and-half topping
-            // arrays are present, independent of whether a config ID was supplied —
-            // otherwise a payload could bypass limits/overlap by omitting the config ID.
-            let has_half_and_half_toppings = !item.half_and_half_left_topping_ids.is_empty()
-                || !item.half_and_half_right_topping_ids.is_empty();
             if has_half_and_half_toppings {
                 if item.half_and_half_left_topping_ids.len() > MAX_HALF_AND_HALF_TOPPINGS_PER_HALF {
                     return Err(DomainError::HalfAndHalfToppingLimitExceeded {
@@ -624,6 +632,19 @@ impl CartValidation {
                     });
                 }
 
+                // Check left/right overlap
+                let left_set: std::collections::HashSet<_> =
+                    item.half_and_half_left_topping_ids.iter().collect();
+                let right_set: std::collections::HashSet<_> =
+                    item.half_and_half_right_topping_ids.iter().collect();
+                if !left_set.is_disjoint(&right_set) {
+                    return Err(DomainError::HalfAndHalfLeftRightOverlap {
+                        code: "HALF_AND_HALF_LEFT_RIGHT_OVERLAP",
+                        message: "Half-and-half left and right sides cannot share toppings."
+                            .to_owned(),
+                    });
+                }
+
                 // Check distinct total
                 let mut distinct: std::collections::HashSet<&Uuid> =
                     std::collections::HashSet::new();
@@ -639,17 +660,29 @@ impl CartValidation {
                     });
                 }
 
-                // Check left/right overlap
-                let left_set: std::collections::HashSet<_> =
-                    item.half_and_half_left_topping_ids.iter().collect();
-                let right_set: std::collections::HashSet<_> =
-                    item.half_and_half_right_topping_ids.iter().collect();
-                if !left_set.is_disjoint(&right_set) {
-                    return Err(DomainError::HalfAndHalfLeftRightOverlap {
-                        code: "HALF_AND_HALF_LEFT_RIGHT_OVERLAP",
-                        message: "Half-and-half left and right sides cannot share toppings."
-                            .to_owned(),
-                    });
+                // Half-and-half topping existence and product membership. The canonical
+                // Kotlin hard check is `toppings[id] == null || id !in allowedToppings`
+                // reported as TOPPING_UNAVAILABLE (inactive toppings are surfaced by the
+                // availability evaluation, not by this FK pass).
+                let product_toppings = lookup.product_toppings.get(&item.product_id);
+                let allowed_topping_ids: std::collections::HashSet<Uuid> = product_toppings
+                    .map(|v| v.iter().map(|pt| pt.topping_id).collect())
+                    .unwrap_or_default();
+
+                for tid in item
+                    .half_and_half_left_topping_ids
+                    .iter()
+                    .chain(item.half_and_half_right_topping_ids.iter())
+                {
+                    if !lookup.toppings.contains_key(tid) || !allowed_topping_ids.contains(tid) {
+                        return Err(DomainError::Validation {
+                            code: "TOPPING_UNAVAILABLE",
+                            message: format!(
+                                "Topping {tid} is not available on product {}.",
+                                item.product_id
+                            ),
+                        });
+                    }
                 }
             }
         }
@@ -730,20 +763,28 @@ impl CartValidation {
                 });
             }
 
-            // Cheese
+            // Cheese. Canonical soft-path semantics (Kotlin `Phase8ModifierPricing.evaluate`
+            // over a product-scoped catalog): any cheese not resolvable on THIS product
+            // (missing, foreign, or inactive) surfaces CHEESE_UNAVAILABLE and contributes 0.
+            // CHEESE_NOT_IN_PRODUCT is the hard-write FK code (ensure_catalog_fk_references).
             let mut cheese_view = None;
             let mut cheese_extra_paise = 0i64;
             if let Some(cheese_id) = input.cheese_id {
                 let cheese = lookup.cheeses.get(&cheese_id);
-                let available = cheese.is_some_and(|c| c.is_active);
+                let available =
+                    cheese.is_some_and(|c| c.is_active && c.product_id == input.product_id);
                 if !available {
                     let c_name = cheese.map_or("Selected cheese", |c| c.name.as_str());
                     issues.push(CartValidationIssue {
                         code: CartValidationIssueCode::CheeseUnavailable,
-                        message: format!("{c_name} is currently unavailable."),
+                        message: format!("{c_name} is not available on this pizza."),
                     });
                 }
-                let extra = cheese.map_or(0, |c| c.extra_price_paise);
+                let extra = if available {
+                    cheese.map_or(0, |c| c.extra_price_paise)
+                } else {
+                    0
+                };
                 cheese_extra_paise = extra;
                 cheese_view = Some(EvaluatedCheeseView {
                     cheese_id: cheese_id.to_string(),
@@ -754,20 +795,25 @@ impl CartValidation {
                 });
             }
 
-            // Sauce
+            // Sauce. Same canonical soft-path semantics as cheese.
             let mut sauce_view = None;
             let mut sauce_extra_paise = 0i64;
             if let Some(sauce_id) = input.sauce_id {
                 let sauce = lookup.sauces.get(&sauce_id);
-                let available = sauce.is_some_and(|s| s.is_active);
+                let available =
+                    sauce.is_some_and(|s| s.is_active && s.product_id == input.product_id);
                 if !available {
                     let s_name = sauce.map_or("Selected sauce", |s| s.name.as_str());
                     issues.push(CartValidationIssue {
                         code: CartValidationIssueCode::SauceUnavailable,
-                        message: format!("{s_name} is currently unavailable."),
+                        message: format!("{s_name} is not available on this pizza."),
                     });
                 }
-                let extra = sauce.map_or(0, |s| s.extra_price_paise);
+                let extra = if available {
+                    sauce.map_or(0, |s| s.extra_price_paise)
+                } else {
+                    0
+                };
                 sauce_extra_paise = extra;
                 sauce_view = Some(EvaluatedSauceView {
                     sauce_id: sauce_id.to_string(),
@@ -777,24 +823,63 @@ impl CartValidation {
                 });
             }
 
-            // Standard toppings
-            let mut standard_topping_views = Vec::with_capacity(input.standard_topping_ids.len());
+            // Standard toppings. Canonical soft path (Kotlin `Phase8ModifierPricing.evaluate`):
+            // views cover ALL of the product's standard toppings in catalog order; a default
+            // topping not in the selection is `is_removed`; selected unavailable toppings
+            // surface STANDARD_TOPPING_UNAVAILABLE; selections unknown to the product are never
+            // silently ignored; only available non-default kept selections are charged
+            // (U8-01/U8-06 zero-credit removal).
+            let selected_standard_ids: std::collections::HashSet<Uuid> =
+                input.standard_topping_ids.iter().copied().collect();
+            let product_standard_ids = lookup
+                .standard_topping_order
+                .get(&input.product_id)
+                .cloned()
+                .unwrap_or_else(|| {
+                    let mut ids: Vec<Uuid> = lookup
+                        .standard_toppings
+                        .values()
+                        .filter(|s| s.product_id == input.product_id)
+                        .map(|s| s.id)
+                        .collect();
+                    ids.sort_by(|a, b| {
+                        let name_a = lookup
+                            .standard_toppings
+                            .get(a)
+                            .map_or(String::new(), |s| s.name.clone());
+                        let name_b = lookup
+                            .standard_toppings
+                            .get(b)
+                            .map_or(String::new(), |s| s.name.clone());
+                        name_a.cmp(&name_b).then_with(|| a.cmp(b))
+                    });
+                    ids
+                });
+
+            let mut standard_topping_views = Vec::with_capacity(product_standard_ids.len());
             let mut standard_toppings_selections: Vec<crate::pricing::StandardToppingSelection> =
-                Vec::with_capacity(input.standard_topping_ids.len());
-            for std_id in &input.standard_topping_ids {
+                Vec::with_capacity(product_standard_ids.len());
+            for std_id in &product_standard_ids {
                 let std_topping = lookup.standard_toppings.get(std_id);
+                let selected = selected_standard_ids.contains(std_id);
+                // Rows come from a product-scoped catalog, so a wrong-product row cannot
+                // occur here; availability is existence + active state (Kotlin parity).
                 let available = std_topping.is_some_and(|s| s.is_active);
-                if !available {
+                if selected && !available {
                     let s_name =
                         std_topping.map_or("Selected standard topping", |s| s.name.as_str());
                     issues.push(CartValidationIssue {
                         code: CartValidationIssueCode::StandardToppingUnavailable,
-                        message: format!("{s_name} is currently unavailable."),
+                        message: format!("{s_name} is not available on this pizza."),
                     });
                 }
                 let is_default = std_topping.is_some_and(|s| s.is_default);
-                let extra = std_topping.map_or(0, |s| s.extra_price_paise);
-                let is_removed = false; // In cart input, removed defaults are not sent; they're just absent
+                let extra = if available {
+                    std_topping.map_or(0, |s| s.extra_price_paise)
+                } else {
+                    0
+                };
+                let is_removed = is_default && !selected;
                 standard_topping_views.push(EvaluatedStandardToppingView {
                     standard_topping_id: std_id.to_string(),
                     name: std_topping.map_or_else(
@@ -807,96 +892,172 @@ impl CartValidation {
                     is_removed,
                     is_available: available,
                 });
-                standard_toppings_selections.push(crate::pricing::StandardToppingSelection {
-                    id: *std_id,
-                    extra_price_paise: extra,
-                    is_default,
-                    is_removed,
-                });
+                if selected {
+                    standard_toppings_selections.push(crate::pricing::StandardToppingSelection {
+                        id: *std_id,
+                        extra_price_paise: extra,
+                        is_default,
+                        is_removed,
+                    });
+                }
+            }
+            // A selected ID that is not in the product catalog must not be silently ignored.
+            for std_id in &input.standard_topping_ids {
+                if !product_standard_ids.contains(std_id) {
+                    issues.push(CartValidationIssue {
+                        code: CartValidationIssueCode::StandardToppingUnavailable,
+                        message: "Selected standard topping is not available on this pizza."
+                            .to_owned(),
+                    });
+                }
             }
 
-            // Half-and-half
+            // Half-and-half. Canonical soft path: limits/overlap/config availability surface
+            // as issues; the averaged-halves pricing branch applies ONLY when the half-and-half
+            // is fully available — otherwise the line prices linearly (Kotlin
+            // `ModifierEvaluation.unitPricePaise`).
             let mut half_and_half_view = None;
             let mut half_and_half_input = None;
             if let Some(hah_config_id) = input.half_and_half_config_id {
                 let hah_config = lookup.half_and_half_configs.get(&hah_config_id);
-                let available = hah_config.is_some_and(|c| c.is_active);
-                if !available {
-                    let c_name = hah_config.map_or("Selected half-and-half", |c| c.name.as_str());
+                // Canonical soft path (product-scoped catalog): a config that is missing,
+                // foreign, or inactive is HALF_AND_HALF_UNAVAILABLE in the availability pass;
+                // HALF_AND_HALF_CONFIG_NOT_IN_PRODUCT is the hard-write FK code.
+                let mut available =
+                    hah_config.is_some_and(|c| c.is_active && c.product_id == input.product_id);
+
+                let left_ids = &input.half_and_half_left_topping_ids;
+                let right_ids = &input.half_and_half_right_topping_ids;
+
+                if left_ids.len() > MAX_HALF_AND_HALF_TOPPINGS_PER_HALF
+                    || right_ids.len() > MAX_HALF_AND_HALF_TOPPINGS_PER_HALF
+                {
+                    issues.push(CartValidationIssue {
+                        code: CartValidationIssueCode::HalfAndHalfToppingLimitExceeded,
+                        message: format!(
+                            "Each half can contain at most {MAX_HALF_AND_HALF_TOPPINGS_PER_HALF} toppings."
+                        ),
+                    });
+                    available = false;
+                }
+                let left_set: std::collections::HashSet<_> = left_ids.iter().collect();
+                let right_set: std::collections::HashSet<_> = right_ids.iter().collect();
+                if !left_set.is_disjoint(&right_set) {
+                    issues.push(CartValidationIssue {
+                        code: CartValidationIssueCode::HalfAndHalfLeftRightOverlap,
+                        message: "A topping cannot appear on both halves.".to_owned(),
+                    });
+                    available = false;
+                }
+                let mut distinct: std::collections::HashSet<&Uuid> =
+                    std::collections::HashSet::new();
+                distinct.extend(left_ids.iter());
+                distinct.extend(right_ids.iter());
+                if distinct.len() > MAX_HALF_AND_HALF_DISTINCT_TOPPINGS {
+                    issues.push(CartValidationIssue {
+                        code: CartValidationIssueCode::HalfAndHalfToppingLimitExceeded,
+                        message: format!(
+                            "Half-and-half can contain at most {MAX_HALF_AND_HALF_DISTINCT_TOPPINGS} distinct toppings."
+                        ),
+                    });
+                    available = false;
+                }
+                if hah_config.is_none()
+                    || hah_config.is_some_and(|c| c.product_id != input.product_id)
+                    || hah_config.is_some_and(|c| !c.is_active)
+                {
                     issues.push(CartValidationIssue {
                         code: CartValidationIssueCode::HalfAndHalfUnavailable,
-                        message: format!("{c_name} is currently unavailable."),
+                        message: format!(
+                            "{} is not available on this pizza.",
+                            hah_config.map_or("Selected half-and-half", |c| c.name.as_str())
+                        ),
                     });
                 }
+                let product_toppings = lookup.product_toppings.get(&input.product_id);
+                let allowed_topping_ids: std::collections::HashSet<Uuid> = product_toppings
+                    .map(|v| v.iter().map(|pt| pt.topping_id).collect())
+                    .unwrap_or_default();
+                for tid in left_ids.iter().chain(right_ids.iter()) {
+                    let row = lookup.toppings.get(tid);
+                    if row.is_none_or(|t| !t.is_active) || !allowed_topping_ids.contains(tid) {
+                        let t_name = row.map_or("Selected topping", |t| t.name.as_str());
+                        issues.push(CartValidationIssue {
+                            code: CartValidationIssueCode::ToppingUnavailable,
+                            message: format!("{t_name} is not available on this pizza."),
+                        });
+                        available = false;
+                    }
+                }
 
-                // Get topping extras for left/right
-                let mut left_extras: Vec<i64> = Vec::new();
-                for tid in &input.half_and_half_left_topping_ids {
-                    let topping = lookup.toppings.get(tid);
-                    let extra = topping.map_or(0, |t| t.extra_price_paise);
+                // Half toppings price at their full catalog extras (Kotlin `toppingView`).
+                let mut left_extras: Vec<i64> = Vec::with_capacity(left_ids.len());
+                for tid in left_ids {
+                    let extra = lookup.toppings.get(tid).map_or(0, |t| t.extra_price_paise);
                     left_extras.push(extra);
                 }
-                let mut right_extras: Vec<i64> = Vec::new();
-                for tid in &input.half_and_half_right_topping_ids {
-                    let topping = lookup.toppings.get(tid);
-                    let extra = topping.map_or(0, |t| t.extra_price_paise);
+                let mut right_extras: Vec<i64> = Vec::with_capacity(right_ids.len());
+                for tid in right_ids {
+                    let extra = lookup.toppings.get(tid).map_or(0, |t| t.extra_price_paise);
                     right_extras.push(extra);
                 }
 
-                let surcharge = hah_config.map_or(0, |c| c.half_and_half_surcharge_paise);
-                half_and_half_input = Some(crate::pricing::HalfAndHalfInput {
-                    left_topping_extras: left_extras.clone(),
-                    right_topping_extras: right_extras.clone(),
-                    surcharge_paise: surcharge,
-                });
+                let surcharge = if available {
+                    hah_config.map_or(0, |c| c.half_and_half_surcharge_paise)
+                } else {
+                    0
+                };
 
-                // Compute breakdown for view
+                // Compute breakdown for view (only meaningful when the half branch applies).
                 let base_price = variant.map_or(0, |v| v.price_paise);
                 let crust_extra = crust.map_or(0, |c| c.extra_price_paise);
-                let mut left_sum: i64 = 0;
-                for extra in &left_extras {
-                    left_sum = left_sum
-                        .checked_add(*extra)
-                        .ok_or(DomainError::ArithmeticOverflow("view_left_sum"))?;
+                let (left_half_base, right_half_base, average_paise) = if available {
+                    let mut left_sum: i64 = 0;
+                    for extra in &left_extras {
+                        left_sum = left_sum
+                            .checked_add(*extra)
+                            .ok_or(DomainError::ArithmeticOverflow("view_left_sum"))?;
+                    }
+                    let mut right_sum: i64 = 0;
+                    for extra in &right_extras {
+                        right_sum = right_sum
+                            .checked_add(*extra)
+                            .ok_or(DomainError::ArithmeticOverflow("view_right_sum"))?;
+                    }
+                    let left_half_base = base_price
+                        .checked_add(crust_extra)
+                        .and_then(|v| v.checked_add(left_sum))
+                        .ok_or(DomainError::ArithmeticOverflow("view_left_half_base"))?;
+                    let right_half_base = base_price
+                        .checked_add(crust_extra)
+                        .and_then(|v| v.checked_add(right_sum))
+                        .ok_or(DomainError::ArithmeticOverflow("view_right_half_base"))?;
+                    let average = i128::from(left_half_base)
+                        .checked_add(i128::from(right_half_base))
+                        .and_then(|v| v.checked_add(1))
+                        .and_then(|v| v.checked_div(2))
+                        .ok_or(DomainError::ArithmeticOverflow("view_half_average"))?;
+                    let average_paise = i64::try_from(average)
+                        .map_err(|_| DomainError::ArithmeticOverflow("view_half_average_i64"))?;
+                    (left_half_base, right_half_base, average_paise)
+                } else {
+                    (0, 0, 0)
+                };
+
+                if available {
+                    half_and_half_input = Some(crate::pricing::HalfAndHalfInput {
+                        left_topping_extras: left_extras,
+                        right_topping_extras: right_extras,
+                        surcharge_paise: surcharge,
+                    });
                 }
-                let mut right_sum: i64 = 0;
-                for extra in &right_extras {
-                    right_sum = right_sum
-                        .checked_add(*extra)
-                        .ok_or(DomainError::ArithmeticOverflow("view_right_sum"))?;
-                }
-                let left_half_base = base_price
-                    .checked_add(crust_extra)
-                    .and_then(|v| v.checked_add(left_sum))
-                    .ok_or(DomainError::ArithmeticOverflow("view_left_half_base"))?;
-                let right_half_base = base_price
-                    .checked_add(crust_extra)
-                    .and_then(|v| v.checked_add(right_sum))
-                    .ok_or(DomainError::ArithmeticOverflow("view_right_half_base"))?;
-                let average = i128::from(left_half_base)
-                    .checked_add(i128::from(right_half_base))
-                    .and_then(|v| v.checked_add(1))
-                    .and_then(|v| v.checked_div(2))
-                    .ok_or(DomainError::ArithmeticOverflow("view_half_average"))?;
-                let average_paise = i64::try_from(average)
-                    .map_err(|_| DomainError::ArithmeticOverflow("view_half_average_i64"))?;
 
                 half_and_half_view = Some(EvaluatedHalfAndHalfView {
                     config_id: hah_config_id.to_string(),
-                    config_name: hah_config.map_or_else(
-                        || "Unavailable Half-and-Half".to_owned(),
-                        |c| c.name.clone(),
-                    ),
-                    left_topping_ids: input
-                        .half_and_half_left_topping_ids
-                        .iter()
-                        .map(|u| u.to_string())
-                        .collect(),
-                    right_topping_ids: input
-                        .half_and_half_right_topping_ids
-                        .iter()
-                        .map(|u| u.to_string())
-                        .collect(),
+                    config_name: hah_config
+                        .map_or_else(|| "Unavailable Half & Half".to_owned(), |c| c.name.clone()),
+                    left_topping_ids: left_ids.iter().map(|u| u.to_string()).collect(),
+                    right_topping_ids: right_ids.iter().map(|u| u.to_string()).collect(),
                     surcharge_paise: surcharge,
                     left_half_base_paise: left_half_base,
                     right_half_base_paise: right_half_base,
@@ -987,6 +1148,16 @@ fn parse_uuid(raw: &str, field: &'static str) -> Result<Uuid, DomainError> {
         code: "INVALID_UUID",
         message: format!("Invalid {field} UUID: {raw}"),
     })
+}
+
+/// Deduplicate and sort parsed modifier IDs. `Uuid`'s `Ord` is byte-order, which is
+/// identical to Kotlin's `sortedBy { it.toString() }` on the canonical UUID string form.
+fn parse_uuid_set(raws: &[String], field: &'static str) -> Result<Vec<Uuid>, DomainError> {
+    let mut set = BTreeSet::new();
+    for raw in raws {
+        set.insert(parse_uuid(raw, field)?);
+    }
+    Ok(set.into_iter().collect())
 }
 
 const fn size_code_str(size: SizeCode) -> &'static str {

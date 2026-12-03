@@ -660,3 +660,126 @@ async fn pg18_checkout_accepts_and_persists_phase8_modifiers() {
         "expected idempotency conflict, got {conflict_body}"
     );
 }
+
+#[tokio::test]
+#[ignore = "Requires live PostgreSQL 18.6 at DATABASE_URL"]
+async fn pg18_load_extended_lookup_returns_seeded_half_and_half_configs_and_cart_write_succeeds() {
+    // Regression for the M3 `load_extended_catalog_ref_lookup` defect (CI run
+    // 46909303105): the function normalized and returned the BASE loader's
+    // `half_and_half_configs` map (always empty — the base loader never loads
+    // configs) instead of the freshly loaded local map, so every half-and-half
+    // cart write failed with HALF_AND_HALF_CONFIG_NOT_IN_PRODUCT.
+    let pool = setup_pool().await;
+    let srv = TestServer::spawn_default(pool.clone()).await;
+    let uid = new_uuid_v4();
+    let tag = &uid.simple().to_string()[..8];
+    let pincode = unique_pincode(&uid);
+    let (_, owner) = srv.bootstrap_and_login_owner(tag).await;
+    let (_, _, customer) = srv
+        .register_and_verify_customer(&format!("lookup-hah-{tag}"))
+        .await;
+    let seeded = seed_full_storefront_via_owner_api(&srv, &owner.access_token, tag, &pincode).await;
+
+    let second_topping_resp = srv
+        .client
+        .post(srv.url("/api/v1/owner/toppings"))
+        .bearer_auth(&owner.access_token)
+        .json(&CreateToppingRequest {
+            name: format!("Lookup-Split-Topping-{tag}"),
+            is_veg: true,
+            extra_price_paise: 2_500,
+            is_active: true,
+        })
+        .send()
+        .await
+        .expect("create right half-and-half topping");
+    assert_eq!(second_topping_resp.status(), StatusCode::CREATED);
+    let second_topping: ToppingDto = second_topping_resp.json().await.expect("ToppingDto");
+
+    let product_id = uuid::Uuid::parse_str(&seeded.product.id).expect("product id");
+    let left_topping_id = uuid::Uuid::parse_str(&seeded.topping.id).expect("left topping id");
+    let right_topping_id = uuid::Uuid::parse_str(&second_topping.id).expect("right topping id");
+    let half_config_id = new_uuid_v4();
+
+    sqlx::query(
+        "INSERT INTO product_toppings (product_id, topping_id, sort_order) VALUES ($1, $2, 0), ($1, $3, 1)",
+    )
+    .bind(product_id)
+    .bind(left_topping_id)
+    .bind(right_topping_id)
+    .execute(&pool)
+    .await
+    .expect("link half-and-half toppings to product");
+
+    sqlx::query(
+        r#"
+        INSERT INTO half_and_half_configs (
+            id, product_id, name, left_topping_ids, right_topping_ids,
+            half_and_half_surcharge_paise, is_active, sort_order
+        )
+        VALUES ($1, $2, 'Lookup Regression Split', $3::jsonb, $4::jsonb, 2500, TRUE, 0)
+        "#,
+    )
+    .bind(half_config_id)
+    .bind(product_id)
+    .bind(serde_json::json!([left_topping_id]))
+    .bind(serde_json::json!([right_topping_id]))
+    .execute(&pool)
+    .await
+    .expect("insert half-and-half config");
+
+    // 1-3. The extended lookup must return the freshly loaded configurations.
+    let mut conn = pool.acquire().await.expect("acquire connection");
+    let lookup = pizzora_api::services::cart::load_extended_catalog_ref_lookup(
+        &mut conn,
+        &pizzora_api::storage::UnavailableObjectStorageClient,
+    )
+    .await
+    .expect("extended catalog lookup loads");
+    drop(conn);
+    let config = lookup.half_and_half_configs.get(&half_config_id).expect(
+        "freshly loaded half-and-half config must be present in the returned \
+             lookup (regression: the base map was empty and the config was dropped)",
+    );
+    assert_eq!(config.product_id, product_id);
+    assert!(config.is_active);
+    assert_eq!(config.left_topping_ids, vec![left_topping_id]);
+    assert_eq!(config.right_topping_ids, vec![right_topping_id]);
+
+    // 4-5. A valid half-and-half cart write must succeed.
+    let mut item = cart_item(&seeded, &seeded.topping.id, 1);
+    item.half_and_half_config_id = Some(half_config_id.to_string());
+    item.half_and_half_left_topping_ids = vec![left_topping_id.to_string()];
+    item.half_and_half_right_topping_ids = vec![right_topping_id.to_string()];
+    let valid = put_cart(&srv, &customer.access_token, vec![item.clone()]).await;
+    assert_eq!(valid.items.len(), 1);
+    assert_eq!(
+        valid.items[0]
+            .half_and_half
+            .as_ref()
+            .expect("half-and-half view present")
+            .half_and_half_config_id,
+        half_config_id.to_string()
+    );
+
+    // 6. Genuinely invalid configurations continue to be rejected.
+    let mut invalid = item.clone();
+    invalid.half_and_half_config_id = Some(new_uuid_v4().to_string());
+    let resp = srv
+        .client
+        .put(srv.url("/api/v1/cart"))
+        .bearer_auth(&customer.access_token)
+        .json(&ReplaceCartRequest {
+            items: vec![invalid],
+        })
+        .send()
+        .await
+        .expect("put cart with unknown config");
+    assert_eq!(
+        resp.status(),
+        StatusCode::BAD_REQUEST,
+        "unknown half-and-half config must be rejected"
+    );
+    let body: ApiErrorEnvelope = resp.json().await.expect("error envelope");
+    assert_eq!(body.error.code, "HALF_AND_HALF_CONFIG_NOT_IN_PRODUCT");
+}

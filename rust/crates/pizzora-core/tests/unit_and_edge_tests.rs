@@ -436,6 +436,7 @@ fn cart_validation_limits_merge_and_sync_planner() {
         standard_toppings: HashMap::new(),
         half_and_half_configs: HashMap::new(),
         product_toppings: HashMap::new(),
+        standard_topping_order: HashMap::new(),
     };
     lookup.products.insert(
         p_id,
