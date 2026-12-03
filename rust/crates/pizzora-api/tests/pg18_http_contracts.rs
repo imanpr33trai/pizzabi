@@ -2,7 +2,7 @@ mod common;
 
 use std::collections::HashMap;
 
-use chrono::{Duration, Utc};
+use chrono::{DateTime, Duration, Utc};
 use hmac::{Hmac, Mac};
 use pizzora_api::dto::{
     AvailableSlotsResponse, CancelOrderRequest, CartItemInputDto, CartResponseDto, CheckoutRequest,
@@ -16,8 +16,9 @@ use pizzora_api::dto::{
 };
 use pizzora_api::error::ApiErrorEnvelope;
 use pizzora_auth::{
-    AuthTokensResponse, ForgotPasswordRequest, LoginRequest, MessageResponse, RefreshTokenRequest,
-    ResendVerificationRequest, ResetPasswordRequest, VerifyEmailRequest, WsTicketResponse,
+    AuthTokensResponse, CryptoTokens, ForgotPasswordRequest, LoginRequest, MessageResponse,
+    RefreshTokenRequest, ResendVerificationRequest, ResetPasswordRequest, VerifyEmailRequest,
+    WsTicketResponse,
 };
 use pizzora_core::{FulfillmentType, OrderStatus, PaymentMethod, PaymentStatus, ScheduleType};
 use pizzora_db::{
@@ -1543,6 +1544,383 @@ async fn pg18_refresh_concurrent_same_token_single_winner_then_family_revocation
         session_check.status(),
         StatusCode::UNAUTHORIZED,
         "revoked session must reject access tokens"
+    );
+
+    let _ = owner;
+}
+
+#[tokio::test]
+#[ignore = "Requires live PostgreSQL 18.6 at DATABASE_URL"]
+async fn pg18_refresh_concurrent_independent_families_isolate_from_each_other() {
+    // M4.3 concurrency (different families / independent users): concurrent
+    // refreshes across separate users must all succeed independently, and a
+    // reuse-triggered revocation in one family must not affect any other
+    // family or session.
+    let pool = setup_pool().await;
+    let srv = TestServer::spawn_default(pool.clone()).await;
+    let uid = new_uuid_v4();
+    let tag = &uid.simple().to_string()[..8];
+    let (_, owner) = srv.bootstrap_and_login_owner(tag).await;
+    let mut users = Vec::new();
+    for index in 0..3 {
+        let (_, _, tokens) = srv
+            .register_and_verify_customer(&format!("refresh-parallel-{index}-{tag}"))
+            .await;
+        users.push(tokens);
+    }
+
+    // One concurrent refresh per user: three distinct families racing.
+    let mut handles = Vec::with_capacity(users.len());
+    for tokens in &users {
+        let srv_client = srv.client.clone();
+        let url = srv.url("/api/v1/auth/refresh");
+        let token = tokens.refresh_token.clone();
+        handles.push(tokio::spawn(async move {
+            let resp = srv_client
+                .post(url)
+                .json(&RefreshTokenRequest {
+                    refresh_token: token,
+                })
+                .send()
+                .await
+                .expect("parallel refresh request");
+            (
+                resp.status(),
+                resp.json::<serde_json::Value>().await.unwrap_or_default(),
+            )
+        }));
+    }
+    let mut new_tokens = Vec::new();
+    for handle in handles {
+        let (status, body) = handle.await.expect("task joins");
+        assert_eq!(
+            status,
+            StatusCode::OK,
+            "independent-family refresh must succeed"
+        );
+        new_tokens.push(
+            body["refresh_token"]
+                .as_str()
+                .expect("refresh token")
+                .to_owned(),
+        );
+    }
+    for (index, tokens) in users.iter().enumerate() {
+        assert_ne!(
+            new_tokens[index], tokens.refresh_token,
+            "user {index} token must have rotated"
+        );
+    }
+
+    // Isolation proof: user 0 replays their retired token -> their own family
+    // is revoked; users 1 and 2 (and their fresh tokens) must be untouched.
+    let replay = srv
+        .client
+        .post(srv.url("/api/v1/auth/refresh"))
+        .json(&RefreshTokenRequest {
+            refresh_token: users[0].refresh_token.clone(),
+        })
+        .send()
+        .await
+        .expect("replay request");
+    assert_eq!(replay.status(), StatusCode::UNAUTHORIZED);
+    let replay_code = replay
+        .json::<ApiErrorEnvelope>()
+        .await
+        .expect("error envelope")
+        .error
+        .code;
+    assert_eq!(replay_code, "REFRESH_TOKEN_REUSED");
+
+    for (index, token) in new_tokens.iter().enumerate().skip(1) {
+        let resp = srv
+            .client
+            .post(srv.url("/api/v1/auth/refresh"))
+            .json(&RefreshTokenRequest {
+                refresh_token: token.clone(),
+            })
+            .send()
+            .await
+            .expect("post-isolation refresh");
+        assert_eq!(
+            resp.status(),
+            StatusCode::OK,
+            "user {index} family must be unaffected by user 0's revocation"
+        );
+    }
+    // User 0's fresh descendant is dead too (same family).
+    let dead = srv
+        .client
+        .post(srv.url("/api/v1/auth/refresh"))
+        .json(&RefreshTokenRequest {
+            refresh_token: new_tokens[0].clone(),
+        })
+        .send()
+        .await
+        .expect("revoked-family refresh");
+    assert_eq!(dead.status(), StatusCode::UNAUTHORIZED);
+
+    let _ = owner;
+}
+
+#[tokio::test]
+#[ignore = "Requires live PostgreSQL 18.6 at DATABASE_URL"]
+async fn pg18_refresh_failed_rotation_rolls_back_and_preserves_old_token() {
+    // M4.3 failure injection: a rotation that cannot acquire the token-row
+    // lock (lock_timeout) must fail closed — 5xx to the client, transaction
+    // rolled back, OLD token still valid and refreshable exactly once
+    // afterwards. No partial rotation, no duplicate issuance.
+    let pool = setup_pool().await;
+    let srv = TestServer::spawn_default(pool.clone()).await;
+    let uid = new_uuid_v4();
+    let tag = &uid.simple().to_string()[..8];
+    let (_, owner) = srv.bootstrap_and_login_owner(tag).await;
+    let (_, _, customer) = srv
+        .register_and_verify_customer(&format!("refresh-rollback-{tag}"))
+        .await;
+
+    let db_name: String = sqlx::query_scalar("SELECT current_database()")
+        .fetch_one(&srv.pool)
+        .await
+        .expect("current database");
+
+    // Dedicated blocker connection on the same isolated database.
+    let base = std::env::var("TEST_POSTGRES_URL")
+        .or_else(|_| std::env::var("DATABASE_URL"))
+        .expect("TEST_POSTGRES_URL or DATABASE_URL for blocker connection");
+    let cutoff = base.rfind('/').expect("URL has database segment");
+    let blocker_url = format!("{}/{}", &base[..cutoff], db_name);
+    let blocker = sqlx::PgPool::connect(&blocker_url)
+        .await
+        .expect("blocker pool");
+
+    // Scope the failure injection to this per-test database, then force the
+    // server pool to reconnect so it picks the setting up.
+    sqlx::query(&format!(
+        "ALTER DATABASE \"{db_name}\" SET lock_timeout = '300ms'"
+    ))
+    .execute(&blocker)
+    .await
+    .expect("set lock_timeout");
+    sqlx::query(
+        "SELECT pg_terminate_backend(pid) FROM pg_stat_activity \
+         WHERE datname = $1 AND pid <> pg_backend_pid()",
+    )
+    .bind(&db_name)
+    .execute(&blocker)
+    .await
+    .expect("recycle server pool connections");
+
+    // Hold the token row: any rotation attempt must block > 300ms and fail.
+    let family_id: uuid::Uuid =
+        sqlx::query_scalar("SELECT family_id FROM refresh_tokens WHERE token_hash = $1")
+            .bind(CryptoTokens::sha256_hex(&customer.refresh_token))
+            .fetch_one(&blocker)
+            .await
+            .expect("family id");
+    let mut blocker_tx = blocker.begin().await.expect("blocker tx");
+    sqlx::query("SELECT id FROM refresh_tokens WHERE family_id = $1 FOR UPDATE")
+        .bind(family_id)
+        .fetch_one(&mut *blocker_tx)
+        .await
+        .expect("lock token row");
+
+    let blocked = srv
+        .client
+        .post(srv.url("/api/v1/auth/refresh"))
+        .json(&RefreshTokenRequest {
+            refresh_token: customer.refresh_token.clone(),
+        })
+        .send()
+        .await
+        .expect("blocked refresh request");
+    assert!(
+        blocked.status().is_server_error(),
+        "lock-timeout rotation failure must surface as 5xx, got {}",
+        blocked.status()
+    );
+
+    // Release the blocker; the failed rotation must NOT have consumed the old
+    // token (transaction rolled back).
+    blocker_tx.rollback().await.expect("blocker rollback");
+    blocker.close().await;
+
+    let retry = srv
+        .client
+        .post(srv.url("/api/v1/auth/refresh"))
+        .json(&RefreshTokenRequest {
+            refresh_token: customer.refresh_token.clone(),
+        })
+        .send()
+        .await
+        .expect("post-rollback refresh request");
+    assert_eq!(
+        retry.status(),
+        StatusCode::OK,
+        "old token must remain valid after the failed rotation"
+    );
+    let tokens: serde_json::Value = retry.json().await.unwrap_or_default();
+    assert_ne!(
+        tokens["refresh_token"].as_str().expect("new token"),
+        customer.refresh_token,
+        "the successful retry must be a genuine rotation"
+    );
+
+    sqlx::query(&format!(
+        "ALTER DATABASE \"{db_name}\" SET lock_timeout = DEFAULT"
+    ))
+    .execute(&pool)
+    .await
+    .expect("reset lock_timeout");
+
+    let _ = owner;
+}
+
+#[tokio::test]
+#[ignore = "Requires live PostgreSQL 18.6 at DATABASE_URL"]
+async fn pg18_refresh_ktor_sql_contract_consumes_rust_issued_tokens() {
+    // M4.3 cross-runtime: replay the Ktor refresh SQL contract (verbatim
+    // statement shapes from AuthService.kt) against rows written by the Rust
+    // runtime, then let the real Rust server consume a Ktor-written row —
+    // bidirectional execution evidence over shared PostgreSQL state.
+    let pool = setup_pool().await;
+    let srv = TestServer::spawn_default(pool.clone()).await;
+    let uid = new_uuid_v4();
+    let tag = &uid.simple().to_string()[..8];
+    let (_, owner) = srv.bootstrap_and_login_owner(tag).await;
+    let (_, _, customer) = srv
+        .register_and_verify_customer(&format!("refresh-ktor-contract-{tag}"))
+        .await;
+
+    let rust_issued_hash = CryptoTokens::sha256_hex(&customer.refresh_token);
+
+    // --- Ktor contract, part 1: token lookup (AuthService.kt SELECT) ---
+    let mut ktor_tx = pool.begin().await.expect("ktor tx");
+    let ktor_row = sqlx::query(
+        r#"
+        SELECT rt.id, rt.session_id, rt.family_id, rt.expires_at, rt.rotated_at, rt.revoked_at AS token_revoked_at,
+               us.revoked_at AS session_revoked_at,
+               u.id AS user_id, u.email, u.email_verified_at, u.full_name, u.phone, u.is_active,
+               r.code AS staff_role
+        FROM refresh_tokens rt
+        JOIN user_sessions us ON us.id = rt.session_id
+        JOIN users u ON u.id = us.user_id
+        LEFT JOIN staff st ON st.user_id = u.id AND st.is_active = TRUE
+        LEFT JOIN roles r ON r.id = st.role_id
+        WHERE rt.token_hash = $1
+        FOR UPDATE OF rt, us
+        "#,
+    )
+    .bind(&rust_issued_hash)
+    .fetch_one(&mut *ktor_tx)
+    .await
+    .expect("Ktor lookup must find Rust-issued token");
+    let token_id: uuid::Uuid = ktor_row.try_get("id").expect("token id");
+    let session_id: uuid::Uuid = ktor_row.try_get("session_id").expect("session id");
+    let family_id: uuid::Uuid = ktor_row.try_get("family_id").expect("family id");
+    let rotated_at: Option<DateTime<Utc>> = ktor_row.try_get("rotated_at").expect("rotated_at");
+    let token_revoked_at: Option<DateTime<Utc>> =
+        ktor_row.try_get("token_revoked_at").expect("revoked_at");
+    assert!(
+        rotated_at.is_none() && token_revoked_at.is_none(),
+        "active token"
+    );
+
+    // --- Ktor contract, part 2: rotation writes (UPDATE + INSERT verbatim
+    // column lists from AuthService.kt:267) with a synthetic Ktor-issued
+    // token hash ---
+    let ktor_issued_raw = format!("ktor-issued-token-{tag}-0123456789abcdef");
+    let ktor_issued_hash = CryptoTokens::sha256_hex(&ktor_issued_raw);
+    sqlx::query("UPDATE refresh_tokens SET rotated_at = NOW() WHERE id = $1")
+        .bind(token_id)
+        .execute(&mut *ktor_tx)
+        .await
+        .expect("Ktor rotated_at update");
+    sqlx::query(
+        "INSERT INTO refresh_tokens (id, session_id, family_id, token_hash, expires_at) \
+         VALUES ($1, $2, $3, $4, NOW() + INTERVAL '30 days')",
+    )
+    .bind(new_uuid_v4())
+    .bind(session_id)
+    .bind(family_id)
+    .bind(&ktor_issued_hash)
+    .execute(&mut *ktor_tx)
+    .await
+    .expect("Ktor-shaped insert");
+    ktor_tx.commit().await.expect("Ktor commit");
+
+    // --- Rust runtime consumes the Ktor-written token over HTTP ---
+    let consumed = srv
+        .client
+        .post(srv.url("/api/v1/auth/refresh"))
+        .json(&RefreshTokenRequest {
+            refresh_token: ktor_issued_raw.clone(),
+        })
+        .send()
+        .await
+        .expect("Ktor-issued token consumed by Rust runtime");
+    assert_eq!(
+        consumed.status(),
+        StatusCode::OK,
+        "Rust must accept a token written with the Ktor INSERT contract"
+    );
+    let rust_rotation: serde_json::Value = consumed.json().await.unwrap_or_default();
+    let rust_issued_descendant = rust_rotation["refresh_token"]
+        .as_str()
+        .expect("Rust descendant token")
+        .to_owned();
+
+    // --- Ktor contract, part 3: lookup + reuse revocation against the
+    // Rust-issued descendant (Ktor family/session revocation SQL) ---
+    let mut ktor_tx2 = pool.begin().await.expect("ktor tx 2");
+    let descendant_hash = CryptoTokens::sha256_hex(&rust_issued_descendant);
+    let row2 = sqlx::query(
+        "SELECT rt.id, rt.family_id, rt.rotated_at, rt.revoked_at AS token_revoked_at \
+         FROM refresh_tokens rt WHERE rt.token_hash = $1 FOR UPDATE OF rt",
+    )
+    .bind(&descendant_hash)
+    .fetch_one(&mut *ktor_tx2)
+    .await
+    .expect("Ktor lookup must find Rust rotation descendant");
+    let family_id2: uuid::Uuid = row2.try_get("family_id").expect("family id");
+    let descendant_id: uuid::Uuid = row2.try_get("id").expect("token id");
+    // Ktor reuse-revocation statements (COALESCE semantics).
+    sqlx::query("UPDATE refresh_tokens SET rotated_at = NOW() WHERE id = $1")
+        .bind(descendant_id)
+        .execute(&mut *ktor_tx2)
+        .await
+        .expect("simulate consumed state");
+    sqlx::query(
+        "UPDATE refresh_tokens SET revoked_at = COALESCE(revoked_at, NOW()) WHERE family_id = $1",
+    )
+    .bind(family_id2)
+    .execute(&mut *ktor_tx2)
+    .await
+    .expect("Ktor family revocation");
+    sqlx::query("UPDATE user_sessions SET revoked_at = COALESCE(revoked_at, NOW()) WHERE id = $1")
+        .bind(session_id)
+        .execute(&mut *ktor_tx2)
+        .await
+        .expect("Ktor session revocation");
+    ktor_tx2.commit().await.expect("Ktor revocation commit");
+
+    // The Ktor-executed revocation is honored by the Rust runtime: the
+    // session is dead for access-token authentication.
+    let session_check = srv
+        .client
+        .get(srv.url("/api/v1/notifications?unread=true"))
+        .bearer_auth(
+            rust_rotation["access_token"]
+                .as_str()
+                .expect("access token"),
+        )
+        .send()
+        .await
+        .expect("access after Ktor-executed revocation");
+    assert_eq!(
+        session_check.status(),
+        StatusCode::UNAUTHORIZED,
+        "Ktor-executed session revocation must be enforced by Rust session validation"
     );
 
     let _ = owner;
