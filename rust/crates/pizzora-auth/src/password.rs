@@ -98,8 +98,60 @@ impl PasswordHasher {
         if parsed.algorithm.as_str() != "argon2id" {
             return false;
         }
+        // M4.2.2 resource guard: Argon2 verification allocates and computes
+        // using the parameters embedded in the PHC string, so a malicious
+        // stored hash (e.g. m = 2 TiB, t = 2^31-1) would otherwise drive
+        // unbounded memory/CPU consumption on every login attempt. Reject
+        // parameter sets beyond the verified bounds BEFORE any allocation.
+        //
+        // Bounds are generous multiples of the production parameters
+        // (m = 65,536 KiB, t = 3, p = 1 - see DEFAULT_ARGON2_MEMORY_KB etc.):
+        // - m <= 262,144 KiB (256 MiB, 4x production) bounds memory and keeps
+        //   verification well under a second on production hardware.
+        // - t <= 10 and p <= 8 bound CPU and lane allocation.
+        // Existing production hashes (m = 65,536 <= 262,144) verify unchanged.
+        if !phc_params_within_bounds(&parsed) {
+            return false;
+        }
         Argon2::default()
             .verify_password(password.as_bytes(), &parsed)
             .is_ok()
     }
+}
+
+/// Resource bounds applied when verifying untrusted PHC strings (M4.2.2).
+///
+/// Production hashes use m = 65,536 KiB, t = 3, p = 1. The bounds are generous
+/// multiples of the production values so legitimate future parameter upgrades
+/// remain verifiable, while attacker-crafted PHC parameters are rejected
+/// before any memory allocation:
+/// - `MAX_VERIFY_M_COST_KIB` = 256 MiB (4x production): bounds the Argon2
+///   memory allocation to ~256 MiB and verification time to well under a
+///   second on production hardware.
+/// - `MAX_VERIFY_T_COST` = 10 (~3.3x production passes) bounds CPU work.
+/// - `MAX_VERIFY_PARALLELISM` = 8 bounds lane allocation.
+///
+/// Out-of-bounds hashes fail closed (verification returns `false`); they are
+/// never silently accepted and never panic. Raising a bound requires
+/// measuring the resource impact and documenting the change.
+pub const MAX_VERIFY_M_COST_KIB: u64 = 262_144;
+pub const MAX_VERIFY_T_COST: u64 = 10;
+pub const MAX_VERIFY_PARALLELISM: u64 = 8;
+
+/// Check that the PHC-embedded parameters of a parsed hash fall within the
+/// verified resource bounds. Unparseable or missing parameters fail closed.
+///
+/// The values are read as strings (PHC parameter storage) and parsed as u64 so
+/// hostile oversized numbers cannot overflow the comparison.
+fn phc_params_within_bounds(parsed: &PasswordHash<'_>) -> bool {
+    let within = |name: &str, max: u64| -> bool {
+        parsed
+            .params
+            .get_str(name)
+            .and_then(|v| v.parse::<u64>().ok())
+            .is_some_and(|v| v <= max)
+    };
+    within("m", MAX_VERIFY_M_COST_KIB)
+        && within("t", MAX_VERIFY_T_COST)
+        && within("p", MAX_VERIFY_PARALLELISM)
 }

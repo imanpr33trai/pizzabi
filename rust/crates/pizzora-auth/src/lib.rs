@@ -1084,5 +1084,234 @@ mod tests {
                 .expect("empty-secret provider still signs (config layer guards strength)");
             assert!(weak.verify_access_token(&token).is_some());
         }
+
+        // -------------------------------------------------------------------
+        // M4.2 — Password security test matrix
+        // -------------------------------------------------------------------
+
+        mod password_security_matrix {
+            use crate::password::PasswordHasher;
+
+            fn hasher() -> PasswordHasher {
+                PasswordHasher::default()
+            }
+
+            #[test]
+            fn generated_hashes_carry_the_verified_configuration() {
+                // M4.2.1: production parameters are m=65,536 KiB, t=3, p=1,
+                // 32-byte output, Argon2id v0x13, PHC-encoded.
+                let hash = hasher().hash("Correct-Horse-42").expect("hash succeeds");
+                assert!(
+                    hash.starts_with("$argon2id$v=19$m=65536,t=3,p=1$"),
+                    "got: {hash}"
+                );
+                let parsed = argon2::PasswordHash::new(&hash).expect("valid PHC");
+                assert_eq!(parsed.algorithm.as_str(), "argon2id");
+                assert_eq!(parsed.version, Some(19));
+                assert_eq!(parsed.params.get_str("m"), Some("65536"));
+                assert_eq!(parsed.params.get_str("t"), Some("3"));
+                assert_eq!(parsed.params.get_str("p"), Some("1"));
+                // 32-byte raw digest (PHC-encoding as 43 unpadded b64 chars).
+                let hash_part = parsed.hash.expect("hash present");
+                assert_eq!(hash_part.as_bytes().len(), 32);
+            }
+
+            #[test]
+            fn repeated_hashes_use_unique_salts() {
+                let h1 = hasher().hash("Same-Password-42").expect("hash 1");
+                let h2 = hasher().hash("Same-Password-42").expect("hash 2");
+                assert_ne!(h1, h2, "salts must be unique per hash");
+                // Both still verify the same password.
+                assert!(hasher().verify("Same-Password-42", &h1));
+                assert!(hasher().verify("Same-Password-42", &h2));
+            }
+
+            #[test]
+            fn rejects_malformed_and_hostile_phc_strings_safely() {
+                let h = hasher();
+                // (label, stored hash) — every case must return false without
+                // panicking and without consuming unbounded resources.
+                let cases: Vec<(&str, &str)> = vec![
+                    ("empty", ""),
+                    ("not-phc", "password-hash-garbage"),
+                    ("truncated", "$argon2id$"),
+                    ("truncated-2", "$argon2id$v=19$"),
+                    ("missing-salt", "$argon2id$v=19$m=65536,t=3,p=1$"),
+                    ("missing-hash", "$argon2id$v=19$m=65536,t=3,p=1$c2FsdA"),
+                    (
+                        "bad-base64-salt",
+                        "$argon2id$v=19$m=65536,t=3,p=1$!!!!$aGFzaA",
+                    ),
+                    (
+                        "unsupported-algorithm-argon2i",
+                        "$argon2i$v=19$m=65536,t=3,p=1$c2FsdA$aGFzaA",
+                    ),
+                    (
+                        "unsupported-algorithm-argon2d",
+                        "$argon2d$v=19$m=65536,t=3,p=1$c2FsdA$aGFzaA",
+                    ),
+                    (
+                        "unsupported-version-v10",
+                        "$argon2id$v=16$m=65536,t=3,p=1$c2FsdA$aGFzaA",
+                    ),
+                    (
+                        "unsupported-version-v0",
+                        "$argon2id$v=0$m=65536,t=3,p=1$c2FsdA$aGFzaA",
+                    ),
+                    (
+                        "bogus-param-name",
+                        "$argon2id$v=19$m=65536,t=3,x=1$c2FsdA$aGFzaA",
+                    ),
+                    (
+                        "negative-memory",
+                        "$argon2id$v=19$m=-65536,t=3,p=1$c2FsdA$aGFzaA",
+                    ),
+                    ("garbage-params", "$argon2id$v=19$abcdef$c2FsdA$aGFzaA"),
+                ];
+                for (label, stored) in cases {
+                    assert!(
+                        !h.verify("SomePassword-42", stored),
+                        "malformed stored hash ({label}) must never authenticate"
+                    );
+                }
+            }
+
+            #[test]
+            fn resource_guard_rejects_extreme_parameters_without_allocating() {
+                let h = hasher();
+                // M4.2.2: a hostile stored PHC string with extreme parameters
+                // must be rejected BEFORE the Argon2 memory allocation. Each of
+                // these would otherwise allocate/consume unbounded resources.
+                let hostile: Vec<(&str, &str)> = vec![
+                    ("m=2 TiB", "$argon2id$v=19$m=2147483,t=3,p=1$c2FsdA$aGFzaA"),
+                    ("m=1 GiB", "$argon2id$v=19$m=1048576,t=3,p=1$c2FsdA$aGFzaA"),
+                    (
+                        "t=100000",
+                        "$argon2id$v=19$m=65536,t=100000,p=1$c2FsdA$aGFzaA",
+                    ),
+                    (
+                        "p=1048576",
+                        "$argon2id$v=19$m=65536,t=3,p=1048576$c2FsdA$aGFzaA",
+                    ),
+                ];
+                for (label, stored) in hostile {
+                    assert!(
+                        !h.verify("SomePassword-42", stored),
+                        "hostile parameters ({label}) must not authenticate"
+                    );
+                }
+            }
+
+            #[test]
+            fn production_parameter_hash_still_verifies_through_the_guard() {
+                // The guard must not reject legitimate production hashes
+                // (m = 65,536 KiB <= 262,144 KiB bound).
+                let hash = hasher().hash("Production-Params-42").expect("hash");
+                assert!(hasher().verify("Production-Params-42", &hash));
+                // A modest parameter upgrade inside the bounds also verifies
+                // (embedded PHC parameters are honored).
+                let upgraded = "$argon2id$v=19$m=131072,t=4,p=2$".to_owned()
+                    + &argon2_b64_salt()
+                    + "$"
+                    + &argon2_b64_hash("Upgrade-Params-42");
+                assert!(
+                    hasher().verify("Upgrade-Params-42", &upgraded),
+                    "in-bounds upgraded parameters must remain verifiable"
+                );
+            }
+
+            fn argon2_b64_salt() -> String {
+                // 16-byte deterministic salt, PHC base64 (no padding).
+                use base64::engine::general_purpose::STANDARD_NO_PAD;
+                base64::engine::Engine::encode(&STANDARD_NO_PAD, [7u8; 16])
+            }
+
+            fn argon2_b64_hash(password: &str) -> String {
+                use argon2::{
+                    password_hash::SaltString, Algorithm, Argon2, Params, PasswordHasher as _,
+                    Version,
+                };
+                use base64::engine::general_purpose::STANDARD_NO_PAD;
+                let salt = SaltString::encode_b64(&[7u8; 16]).expect("salt encodes");
+                let params = Params::new(131_072, 4, 2, Some(32)).expect("params");
+                let argon = Argon2::new(Algorithm::Argon2id, Version::V0x13, params);
+                let out = argon
+                    .hash_password(password.as_bytes(), &salt)
+                    .expect("hashes")
+                    .hash
+                    .expect("hash field")
+                    .to_string();
+                let _ = STANDARD_NO_PAD;
+                out
+            }
+
+            #[test]
+            fn password_input_handling_is_raw_utf8_without_normalization() {
+                let h = hasher();
+                // M4.2.4: passwords are hashed as raw UTF-8 bytes with no
+                // normalization, trimming, or transformation. Unicode, emoji,
+                // multibyte, whitespace, and embedded NUL round-trip exactly.
+                let inputs = [
+                    "påsswörd-Ünïcödé-42",
+                    "emoji-🔐🗝️-password-🧂",
+                    "密码-测试-パスワード",
+                    "  leading-and-trailing  ",
+                    "tab\tand\nnewline-inside",
+                    "null\u{0}byte-inside",
+                    &"long-".repeat(2048),
+                    "café-cafffee-nfkc-probe",
+                ];
+                for input in inputs {
+                    let hash = h.hash(input).expect("hash succeeds");
+                    assert!(h.verify(input, &hash), "round-trip for {input:?}");
+                }
+                // No NFKC normalization: the U+FB01 ligature "ﬁ" must NOT
+                // verify against its "fi" decomposition (the legacy design
+                // hashes raw bytes; Better Auth RS normalizes NFKC — the
+                // difference is documented, not silently changed).
+                let lig = h.hash("ﬁle-ﬁxture-42").expect("hash ligature");
+                assert!(
+                    !h.verify("file-fixture-42", &lig),
+                    "raw bytes must not be normalized"
+                );
+                // Whitespace is significant.
+                let ws = h.hash(" leading 42").expect("hash ws");
+                assert!(
+                    !h.verify("leading 42", &ws),
+                    "whitespace must be significant"
+                );
+            }
+
+            #[test]
+            fn minimum_password_length_is_enforced_at_hash_time() {
+                let h = hasher();
+                let err = h.hash("short7!").expect_err("below minimum rejected");
+                match err {
+                    crate::error::AuthError::Validation { code, .. } => {
+                        assert_eq!(code, "WEAK_PASSWORD")
+                    }
+                    other => panic!("expected WEAK_PASSWORD, got {other:?}"),
+                }
+                // Exactly 8 characters is accepted.
+                assert!(h.hash("12345678").is_ok());
+            }
+
+            #[test]
+            fn dummy_verification_hash_matches_production_parameters() {
+                // M4.2.9: the unknown-account dummy hash must use the same
+                // parameters as production hashes so its timing matches a real
+                // verification (no fast-path enumeration signal).
+                let dummy = crate::service::dummy_argon2id_hash();
+                let parsed = argon2::PasswordHash::new(dummy).expect("valid dummy PHC");
+                assert!(dummy.starts_with("$argon2id$v=19$m=65536,t=3,p=1$"));
+                assert_eq!(parsed.algorithm.as_str(), "argon2id");
+                // It verifies its fixed password and rejects anything else.
+                assert!(
+                    hasher().verify(crate::service::DUMMY_PASSWORD, dummy),
+                    "dummy hash must verify the fixed dummy password"
+                );
+                assert!(!hasher().verify("not-the-dummy-password", dummy));
+            }
+        }
     }
 }

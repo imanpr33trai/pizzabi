@@ -15,6 +15,20 @@ use crate::jwt::JwtTokenProvider;
 use crate::outbox_crypto::{seal_outbox_email_payload, EmailTemplateKind};
 use crate::password::{CryptoTokens, PasswordHasher};
 
+/// Fixed Argon2id PHC hash used to equalize login timing for unknown
+/// accounts (M4.2.9). Generated once at first use with the production
+/// parameters (m = 65,536 KiB, t = 3, p = 1, 32-byte output) from the same
+/// `PasswordHasher` that guards real credentials; never stored or returned.
+pub(crate) const DUMMY_PASSWORD: &str = "pizzora-m4-dummy-verification-password";
+pub(crate) fn dummy_argon2id_hash() -> &'static str {
+    static DUMMY_HASH: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    DUMMY_HASH.get_or_init(|| {
+        PasswordHasher::default()
+            .hash(DUMMY_PASSWORD)
+            .expect("dummy Argon2id hash generation succeeds")
+    })
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RegisterRequest {
     pub email: String,
@@ -393,6 +407,14 @@ impl AuthService {
         .await?;
 
         let Some(user_row) = row else {
+            // M4.2.9 timing equalization: unknown accounts perform one full
+            // Argon2id verification against a fixed dummy hash so the response
+            // time does not reveal whether the email exists. Existing hashes
+            // are untouched; the response body is identical to the
+            // wrong-password path.
+            let _ = self
+                .password_hasher
+                .verify(&request.password, dummy_argon2id_hash());
             warn!(ip = ?ip_address, "Blocked login for unknown account");
             return Err(AuthError::Unauthorized {
                 code: "INVALID_CREDENTIALS",
