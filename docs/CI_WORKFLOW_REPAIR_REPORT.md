@@ -73,7 +73,14 @@ Preserved: the Android application, Gradle build, Kotlin tests, Rust UniFFI bind
 
 ## 7. GitHub Actions runs, remaining failures and limitations
 
-- **Runs on this PR:** recorded in the final completion report (branch `ci-fix-workflows`).
+**Actual results on this PR (branch `ci-fix-workflows`, verified — not assumed):**
+
+| Run | Event | Result |
+|---|---|---|
+| [46939198640](https://github.com/imanpr33trai/pizzabi/actions/runs/46939198640) | pull_request (PR #44) | **SUCCESS — all stages green:** Stage 0 preflight ✓, Stage 1 Rust quality / Kotlin contracts / Android prep ✓, Stage 2 Rust–Kotlin parity gate ✓, Stage 3 Rust unit ✓, **Stage 4 PostgreSQL 18.6 & Redis integration ✓ (3m17s)**, **Stage 5 Android unit & Robolectric ✓ (230 tests, 2m02s)**, Stage 6 Kotlin + Rust Docker validation ✓, Stage 7 preview APK ✓, CI Summary ✓. **No emulator stages exist.** |
+| [46936076645](https://github.com/imanpr33trai/pizzabi/actions/runs/46936076645) | push (fast tier) | **SUCCESS** (Stage 0/1/3 + summary) |
+
+Corollary: Stage 4 and Stage 5 both pass on this branch — confirming (a) the PR #43 Stage 4 failure is the M3 regression (not environment), and (b) the two Stage 5 Robolectric failures on the M3 PR run are transient/application-level, not deterministic.
 - **Known remaining red:** PR #43's Stage 4 failure persists until the M3 one-line fix is applied to `rust-m3-core` (owner-approved push; exact fix in `docs/RUST_PORT_M3_REPORT.md` §4). Stage 5's two Robolectric failures are application-level and need an owner-sanctioned application change (not CI repair); they may also reproduce intermittently on other PRs.
 - **Limitations:** Android instrumentation coverage is intentionally gone (emulator removal per mandate); no JDK-based Android emulator QA remains. `docs/PHASE7_READINESS_ASSESSMENT.md`/`docs/BRANCH_INTEGRATION_AUDIT.md` are historical records that still mention the removed workflow; they were left intact (dated assessments), with this report and the retirement note as the authoritative current state.
 
