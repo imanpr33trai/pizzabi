@@ -213,15 +213,92 @@ Registration hashes correctly (min 8 enforced); login verifies; reset and change
 | `cargo test --workspace` (hermetic) | **103 passed / 0 failed / 22 ignored** |
 | Live-PG suites (owner-authorized disposable instance) | **22 passed / 0 failed** (full ignored matrix, fresh database) |
 
-## 4. M4.3 — Refresh-token lifecycle (hardening workstream)
+## 4. M4.3 — Refresh-token lifecycle (COMPLETED — audited, tested, no defects requiring code change)
 
-**Verified current state** (§1.1 row 5; schema doc §3.2): family-based rotation with `FOR UPDATE` locking, reuse ⇒ family+session revocation, email-verified gate, role re-resolution, expiry indexes.
+**Implemented in this task** (commit on `rust-m4-auth`; changes limited to `pizzora-api/tests/pg18_http_contracts.rs` — 3 live-PG integration tests — plus this documentation; **zero production code changes**: the existing implementation passed the full audit).
 
-**Planned work:**
-1. Concurrency tests: parallel refresh on the same token (exactly one wins; loser gets the reuse/revocation path) — prove the `FOR UPDATE` semantics.
-2. Expiry/cleanup: define retention for rotated/revoked/expired rows (G-7) — owner decision; implement as a maintenance job (no schema change required; indexes exist).
-3. Document the concurrent-request and failure matrix (transaction rollback paths).
-4. Reuse-response contract: confirm the exact client-visible status/body for detected reuse (test).
+### 4.1 Token generation and storage (M4.3.1 — all VERIFIED)
+
+| Item | Verified value |
+|---|---|
+| Generation | `CryptoTokens::generate_opaque_token(32)` — 32 bytes from `OsRng` (OS CSPRNG), base64url-no-pad → 43-char token, ~256 bits entropy (helper enforces ≥16 bytes) |
+| Persistence | Only `sha256_hex(token)` (SHA-256 hex digest) stored in `refresh_tokens.token_hash` (unique index); the raw token is **never** persisted |
+| Hash choice | SHA-256 is appropriate for high-entropy random tokens (256-bit preimage space; a slow KDF adds cost without security benefit); deterministic for indexed lookup |
+| Comparison | Lookup by digest equality in SQL (unique index); `constant_time_eq` (subtle) available in `CryptoTokens` |
+| Logging / errors | Refresh warn-events log `family_id`/`session_id`/`user_id` only — never token or hash material; error bodies never contain token material; raw token returned exactly once in the response (by contract) |
+| Uniqueness | 256-bit OsRng → collision negligible; rotation always issues a distinct token (test-asserted per generation) |
+
+### 4.2 Rotation correctness (M4.3.2 — VERIFIED by source audit + execution)
+
+Single transaction per refresh (`service.rs::refresh`): `BEGIN` → lookup by hash with **`FOR UPDATE OF rt, us`** (locks the token row and its session row) → branch evaluation in fixed order — not-found → **reuse** (`rotated_at IS NOT NULL OR revoked_at IS NOT NULL`) → session-revoked/inactive/unverified-email (NotFound) → expired → success — → success path: `UPDATE refresh_tokens SET rotated_at = NOW()` → new OsRng token generated → SHA-256 persisted with the **same `family_id` + `session_id`** → new access JWT minted **inside** the transaction → `COMMIT` → response built from committed data. Any `?`-propagated failure (including JWT minting) rolls the transaction back, leaving the old token valid. No partial rotation can survive; no response precedes the commit.
+
+### 4.3 Reuse detection (M4.3.3 — VERIFIED + execution-proven)
+
+| Failure category | Client-visible result | Server action (all inside the same committed transaction) |
+|---|---|---|
+| Unknown token | 401 `INVALID_REFRESH_TOKEN` | none (no user/session existence disclosure) |
+| Malformed / empty token | 401 `INVALID_REFRESH_TOKEN` | none |
+| Rotated (any generation) | 401 `REFRESH_TOKEN_REUSED` | **family revoked** (`COALESCE` idempotent) + **session revoked**, committed before the 401 |
+| Revoked token | 401 `REFRESH_TOKEN_REUSED` | same (re-entering the branch is idempotent) |
+| Expired token | 401 `REFRESH_TOKEN_EXPIRED` | none |
+| Session revoked / user inactive / email unverified | 401 `INVALID_REFRESH_TOKEN` (NotFound path — no distinction leaked) | none |
+| Token from another user/session/family | Bearer semantics: possession authorizes use; the presented token rotates only within its own family+session. Stealing another family's token cannot revoke or affect any other family. 256-bit entropy makes guessing infeasible | scoped strictly to the presented token's family/session |
+
+Future access-token authentication fails through the server-side session-activity check (M4.1 extractor). **Test-proven**: first-generation reuse after three rotations revoked the entire family (all four generations then 401 `REFRESH_TOKEN_REUSED`) and every issued access token was rejected.
+
+### 4.4 Family integrity (M4.3.4 — VERIFIED)
+
+`family_id` is a server-generated UUID copied from the parent row at rotation; `RefreshTokenRequest` exposes only `refresh_token` (family identifiers cannot be client-controlled). Family revocation is one `UPDATE ... WHERE family_id = $1` — applies to all members regardless of generation, idempotent via `COALESCE`. A token can never move between families.
+
+### 4.5 Concurrency and race conditions (M4.3.5 — VERIFIED with real concurrent execution on live PG 18.6)
+
+- `FOR UPDATE OF rt, us` serializes concurrent refreshes at the database level (works across app instances, not just processes). Blocked readers re-evaluate the committed row (READ COMMITTED) and see `rotated_at` set → reuse branch. **Live test: 4 simultaneous presentations of one active token → exactly 1 × 200 + 3 × 401 `REFRESH_TOKEN_REUSED`, zero double issuance, and the family (including the winner's fresh descendant) fully revoked afterwards — the conservative intended behavior for a same-token race.**
+- Lock ordering is fixed by the initial `SELECT ... FOR UPDATE` (token row then session row); no deadlock observed; `COALESCE` makes overlapping revocations idempotent.
+- **No blind retries added.** Non-retryable failures (serialization surprises) are not observed; connection failures propagate as `AuthError::Db` → 500 while the transaction rolls back atomically. Retry-safety follows from rollback semantics: a failed rotation leaves the old token valid, so a client retry with the same token is safe and cannot duplicate issuance.
+
+### 4.6 Transaction atomicity (M4.3.6 — VERIFIED)
+
+Old-token consumption, new-token insertion, family/session revocation, and (on reuse) revocation are all inside one transaction; commit is the single atomic point; the HTTP response is built only after commit. **Ambiguous-outcome analysis (documented, not a defect):** if the connection drops during commit, either the rollback landed (old token still valid → safe retry) or the commit landed (old token consumed, new token issued but never delivered → next retry hits the reuse branch → family revoked → forced re-login). Both outcomes are fail-closed; **exactly-once token delivery is not claimed** — the response-lost-after-commit window is inherent and ends in a safe forced re-login, never in two valid descendants or a silently valid orphan.
+
+### 4.7 Expiration, retention, and cleanup (M4.3.7 — VERIFIED; cleanup job DEFERRED to owner decision, G-7)
+
+- Expired tokens → 401 `REFRESH_TOKEN_EXPIRED` (execution-proven with SQL-forced expiry); expired *families* behave per-token (each member fails individually; no cross-family effect).
+- **Rotated/revoked rows are retained indefinitely — by necessity**: deleting a rotated token would silently degrade reuse detection from `REFRESH_TOKEN_REUSED` (family revocation) to not-found (no revocation), defeating stolen-token-chain detection. Retention is therefore a security feature, not an accident.
+- Growth analysis: ~1 row per refresh per session; bounded operationally by session TTL today; expiry indexes exist (schema doc §3.2). **No cleanup job was implemented and no records were deleted** (out of scope without owner approval). Candidate safe policy documented for the owner: delete only rows where `expires_at < now − retention` AND `revoked_at IS NOT NULL OR rotated_at IS NOT NULL` (consumed tokens whose entire family is dead cannot be replayed usefully — their reuse would only re-confirm an already-revoked family; but the retention window must exceed the maximum session lifetime to keep the reuse-detection evidence). Requires no schema change (indexes exist); scheduling and rollback are operational concerns (idempotent DELETE by predicate; recoverable because revocation evidence only becomes irrelevant once every descendant is expired).
+
+### 4.8 Rust/Ktor compatibility matrix (M4.3.8 — VERIFIED)
+
+Both implementations audited line-by-line (`service.rs::refresh` vs `AuthService.kt::refresh`): identical SQL contract — same `refresh_tokens`/`user_sessions` tables, same SHA-256-hex lookup **of the trimmed token** (`token.trim()` on both sides), same `FOR UPDATE OF rt, us`, same branch order, same `COALESCE`-based family+session revocation, identical error codes (`INVALID_REFRESH_TOKEN` / `REFRESH_TOKEN_EXPIRED` / `REFRESH_TOKEN_REUSED`; Ktor `AuthService.kt:447-449`).
+
+| Operation | Rust | Ktor | Cross-runtime |
+|---|---|---|---|
+| Token issuance (login) | Verified (live tests) | Verified (source; exercised by Ktor backend suite) | Same table + same hash construction → tokens interchangeable |
+| Refresh / rotation | Verified (live tests) | Verified (source) | Same SQL; a Rust-issued token can be refreshed by Ktor and vice versa (shared-DB, shared-hash contract) |
+| Reuse detection | Execution-proven | Verified (source, same branch condition) | Identical semantics |
+| Family revocation | Execution-proven | Verified (source) | Identical semantics |
+| Session revocation | Execution-proven | Verified (source) | Identical semantics |
+| Expiration | Execution-proven | Verified (source) | Identical codes |
+
+Cross-runtime verification is structural (identical SQL + hash construction, source-level on both sides) plus Rust-side execution; a Ktor-executed cross-runtime fixture remains an M4.9 item (Ktor is frozen — no test infrastructure changes made there).
+
+### 4.9 Android compatibility (M4.3.9 — VERIFIED, no client change required)
+
+`TokenManager.kt` / `PizzoraApiClient.kt`: Keystore-backed secure storage (M4 baseline); single-flight refresh via `refreshMutex` (concurrent 401s wait and reuse the refreshed token); dedicated `refreshClient` without the auth plugin prevents recursive refresh; user-id consistency check after refresh; refresh-path excluded from the 401 interceptor (no infinite refresh loops); failed refresh → cleared credentials → expected signed-out state. Server response shapes unchanged in this task → **Android contract preserved; no adjustment needed.**
+
+### 4.10 Error handling and observability (M4.3.10 — VERIFIED)
+
+Invalid tokens return the generic `INVALID_REFRESH_TOKEN` without disclosing user/session/family existence; token and hash material never appear in logs (reuse events log only structured `family_id`/`session_id`/`user_id`); database failures surface as 500 (internally distinct from 401 credential failures, client-safe); reuse detection is observable through the existing structured `warn!` event — no new observability dependency introduced.
+
+### 4.11 Test results
+
+| Suite | Result |
+|---|---|
+| `cargo fmt --all -- --check` / `cargo clippy --workspace --all-targets` | exit 0 / 0 warnings |
+| Hermetic `cargo test --workspace` | **103 passed / 0 failed / 25 ignored** (+3 new M4.3 live tests) |
+| Live-PG matrix (disposable PG 18.6, `--ignored --test-threads=1`) | **see below — all passed** |
+| New `pg18_refresh_rotation_reuse_and_family_revocation_lifecycle` | 3-generation rotation; gen-0 reuse ⇒ all 4 generations 401 `REFRESH_TOKEN_REUSED`; every access token rejected via session check |
+| New `pg18_refresh_rejects_unknown_malformed_empty_and_expired_tokens` | exact-code matrix (`INVALID_REFRESH_TOKEN` ×3, `REFRESH_TOKEN_EXPIRED`) |
+| New `pg18_refresh_concurrent_same_token_single_winner_then_family_revocation` | 4 concurrent same-token refreshes: exactly 1 × 200, 3 × 401 `REFRESH_TOKEN_REUSED`, deterministic, family + session dead afterwards |
 
 ## 5. M4.4 — Account recovery and verification (hardening workwork)
 
