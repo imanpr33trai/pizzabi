@@ -178,3 +178,11 @@ The 22 ignored Rust tests are the live-PostgreSQL suites (`#[ignore = "Requires 
 | `cargo test --workspace -- --ignored --test-threads=1` (disposable PG 18.6) | **22 passed / 0 failed** — original Stage 4 failure resolved; new regression test green |
 
 **Resolution:** verified fixed. The one-line correction restores the intended data flow without touching any accepted M3 business rule, UniFFI contract, or migration.
+
+**GitHub Actions verification on PR #43 (commit `8091017`):**
+
+| Run | Event | Result |
+|---|---|---|
+| [47039569531](https://github.com/imanpr33trai/pizzabi/actions/runs/47039569531) | pull_request (full tier) | Stage 4 — PostgreSQL 18.6 & Redis Integration: **SUCCESS (resolved)**. Stages 0–3, 2 parity gate, 6 Docker: success. Stage 5 — Android unit: **failure (1 of 230)**: `Phase16NotificationsRobolectricTest.notificationsViewModel_markAllAsRead_andClearSessionState_wipesRoomInbox` (`kotlinx.coroutines.test.UncaughtExceptionsBeforeTest`) — an unrelated application-level Robolectric failure (the previously-failing nav-wiring test passed this run); reported separately, not addressed here |
+| [47039563664](https://github.com/imanpr33trai/pizzabi/actions/runs/47039563664) | push (fast tier) | **SUCCESS** |
+| [47039569559](https://github.com/imanpr33trai/pizzabi/actions/runs/47039569559) | pull_request (Phase 4 Emulator QA) | Failure at **Stage E — Install & Launch App** (Stages A–D success): the pre-existing broken emulator pipeline that PR #44 removes; unrelated to this fix |
