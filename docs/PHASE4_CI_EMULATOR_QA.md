@@ -1,3 +1,5 @@
+> **RETIRED (2026-12-02):** the emulator pipeline described here was removed from CI in `ci: repair GitHub Actions and remove emulator pipeline` (`.github/workflows/phase4-android-emulator-qa.yml` deleted). Its non-emulator coverage (Android unit & Robolectric tests) continues to run in `.github/workflows/security-and-ci.yml` Stage 5. This document remains as a historical record only.
+
 # PIZZORA Phase 4 — CI Android Emulator QA Workflow
 
 ## Overview
