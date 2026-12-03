@@ -5,10 +5,32 @@
 | Phase | **M4 — authentication and authorization** |
 | Date | 2026-12-03 |
 | Branch | `rust-m4-auth` @ `0b0190c407e02efbc29621b694cece9fea6f9ce3` (= tip of `ui-ux-changes`; includes merged M3 PR #43 and CI-repair PR #44) |
-| Deliverable | Architecture audit + responsibility matrix + Better Auth feasibility + decision-ready implementation plan |
+| Deliverable | Architecture audit + responsibility matrix + Better Auth feasibility + **reconciled architecture (Better Auth RS + SeaORM)** + schema plan |
+| Schema deliverable | `docs/RUST_PORT_M4_AUTH_SCHEMA.md` (comprehensive authentication schema design) |
 | **Implementation authorization gate** | **STOPPED — Q-04 (Better Auth Path A vs B) is unresolved. No authentication-authority change was made.** See §9 |
 | Governing decisions | D9-11 (Better Auth mandatory, no competing custom authority), P9-AR-11 (path-neutral, no silent relabeling), Q-04 (blocking, unsigned), UD-09 (owner decision required), M1 §7 (custom authority preserved meanwhile), M1 §5.4 (compatibility dispositions) |
 | Inputs verified at this HEAD | Rust `pizzora-auth` (9 modules), Ktor `AuthService.kt`/`JwtTokenProvider.kt`/`WsTicketService.kt`/`BootstrapOwner.kt`/`EmailDeliveryProvider.kt`, Android `TokenManager.kt`/`PizzoraApiClient.kt`, V1 identity tables, CI/logs (no Better Auth references in code) |
+
+---
+
+## 0. Owner decision record (2026-12-03) — Deliverable C
+
+| Area | Decision (owner, 2026-12-03) |
+|---|---|
+| Authentication framework | **`better-auth-rs`** (https://github.com/better-auth-rs/better-auth-rs) — the native Rust implementation targeting Better Auth compatibility; **not** the official TypeScript Better Auth runtime |
+| Authentication database ORM | **SeaORM** (via `better-auth-seaorm`; entities application-owned) |
+| Existing application ORM | **SQLx retained** for all application-domain persistence |
+| Database | Existing PostgreSQL infrastructure (same database, table-level ownership separation) |
+| Authentication authority | **Better Auth RS only** (single authority; D9-11 satisfied by the owner's explicit selection of the Rust implementation) |
+| Custom JWT implementation | **Planned retirement** after successful migration |
+| Custom Argon2id implementation | **Planned retirement** after successful migration (hash compatibility must be proven first — schema doc §13) |
+| Custom refresh-token implementation | **Planned retirement** (Better Auth RS session lifecycle replaces it) |
+| Authentication sessions | Better Auth RS (signed cookies; bearer mode for Android) |
+| Application RBAC | **Preserved and integrated** (Pizzora relational RBAC remains the enforcement point) |
+| Android authentication | **Adapt to the Better Auth RS contract** (Keystore storage, single-flight refresh preserved) |
+| Task scope | **PLANNING ONLY — no implementation authorized** (§9 gate updated accordingly) |
+
+**Supersession note:** this decision resolves the former §9 gate (Q-04/D9-11/UD-09) in a direction the earlier plan did not enumerate: a **third path — native Better Auth RS adoption** — replacing both "Path A (external TypeScript deployment)" and "Path B (ratified custom auth)". The earlier Path A/B analyses remain below as historical context; the architecture now proceeds per §2.3 and the schema document.
 
 ---
 
@@ -59,9 +81,33 @@ If the owner signs Path B (or amends D9-11), what must be decided and built befo
 4. **Email-transport decision (OD-15):** ratify one transport (Ktor-compatible synchronous or Rust queued outbox) with retention/DLQ policy.
 5. **What Path B must NOT do:** silently relabel the custom system as "Better Auth"; run two active issuers; migrate identity data as a side effect.
 
-## 3. Decision-ready implementation plan (per signed outcome)
+### 2.3 Path C — Better Auth RS native adoption (SELECTED by owner, 2026-12-03)
 
-### 3.1 If Path A is signed (owner supplies the deployment contract)
+**What it is:** `better-auth-rs` — an independent Rust implementation targeting strict behavioral compatibility with upstream TypeScript `better-auth@1.7.6` (routes, payloads, cookies, errors). Pinned: release `v1.0.0-alpha.5` at commit `23c89f4e51999fe5767804879c82c60249cf9f84` (edition 2024; crates: facade + core + api + derive + seaorm + schema-registry + cli; features `axum`, `seaorm2`, `rustls`, `redis-cache`).
+
+**Why selected / why not TypeScript Better Auth:** the owner selected the native Rust implementation — it removes the Node.js runtime dependency of TypeScript Better Auth, integrates directly into Pizzora's Axum router (`auth.axum_router()` nested at `/auth`; extractors `CurrentSession`/`OptionalSession`), and keeps the deployment single-process. TypeScript Better Auth would add a separate Node service, an additional deployment/rollback unit, cross-service session verification, and a second configuration surface — rejected by the owner's framework selection.
+
+**Why SeaORM only for authentication:** Better Auth RS's SeaORM adapter is the framework's persistence path; its entities for the four core models are **application-owned** (the crate ships traits + the `AuthEntity` derive; bundled defaults exist only for plugin/organization tables). Introducing SeaORM application-wide would duplicate Pizzora's working SQLx repositories for zero benefit and create two competing data-access layers over business tables. Boundary: **SeaORM writes only authentication tables; SQLx writes only business tables; the single shared identity record is governed by the mapping design in the schema document (§5–§6, §9)**.
+
+**How it integrates with Axum:** `BetterAuth::<AppAuthSchema>::new(AuthConfig::new(secret≥32).base_url(..)).store(SeaOrmStore::<AppAuthSchema>::new(config, db)).plugin(EmailPasswordPlugin::new().enable_signup(true)).plugin(SessionManagementPlugin::new()).build()` then `.nest("/auth", auth.axum_router())`. Sessions use **signed cookies** by default (upstream serialization order, chunking, 400-day cap); **`SessionConfig.bearer = true`** enables Authorization-header authentication for the Android client. `BetterAuth::stateless(config)` exists but does not fit Pizzora (no durable sessions) — VERIFIED from README/source.
+
+**How authentication and business authorization stay separated:** Better Auth RS authenticates identity (sessions/accounts/verification); Pizzora's relational RBAC (`roles`/`permissions`/`role_permissions` + route checks) remains the sole business-authorization enforcement. Authentication never auto-grants business permissions; the session→user mapping resolves the Pizzora role server-side per request (schema doc §14).
+
+**How the existing database and migrations are protected:** SQLx migrations `0001`–`0011` are untouched; the auth schema is introduced by additive migrations (`0012`-series, design-only in the schema doc §12); legacy tables are never modified except non-destructive backfill copies; a single migration runner (SQLx) is preserved.
+
+**How Android integrates:** `SessionConfig.bearer = true`; Keystore storage, single-flight refresh and logout semantics preserved, re-pointed to the Better Auth RS contract (`/sign-up/email`, `/sign-in/email`, `/get-session`, `/refresh-token`, `/sign-out`, `/request-password-reset`, `/reset-password/:token`, verification routes). Endpoint/payload changes and the error-body divergence are recorded in the schema doc (§15/§19-Q3).
+
+**How the existing Ktor authentication contract retires safely:** both backends keep serving the current custom contract until the Better Auth RS cutover; retirement follows the M1 coexistence rules (one API family per database, no second active token issuer, signed compatibility window for legacy sessions, Android re-login on expiry). Ktor's auth authority never runs against Better Auth RS-written session rows.
+
+**Verified capabilities at the pinned commit** (full detail + exact table/field definitions in the schema document): email/password sign-up+sign-in, session lifecycle (create/list/revoke/impersonation-ready), email verification + password management routes, JWT plugin (5 algorithms, JWK table, server-only verification; remote verification is application-implemented), OAuth (Google/GitHub/Apple/Microsoft/generic OIDC with discovery+JWKS), Admin (role/ban/impersonate fields), Organization (teams + dynamic roles), API keys, TwoFactor (TOTP+backup codes+lockout), Passkeys (11-column schema), Device authorization (RFC 8628), Anonymous, PhoneNumber, MagicLink, EmailOTP, MultiSession, OneTimeToken, Username, SIWE, rate limiting (memory/database/secondary/custom), OpenAPI. Password default is **scrypt** (upstream format, NFKC) with a pluggable `PasswordHasher` (an `Argon2PasswordHasher` ships; Pizzora needs a custom prefix-dispatching hasher — compatibility proof required, schema doc §13.1).
+
+**Risks (recorded, not mitigated here):** alpha-stability (schemas/APIs change between alphas — pin by rev, review `docs/upstream-alignment-backlog.md`); exact SeaORM version UNVERIFIED; remote JWT verification is application-implemented; email delivery is application-implemented (`EmailProvider` trait); ICU 78.3 + OpenSSL ≥3.0 build requirements; large refactor velocity (alpha.4→.5: ~870 lines in one day).
+
+---
+
+## 3. Decision-ready implementation plans (historical Path A/B; superseded by §2.3 for execution)
+
+### 3.1 If the owner later selects an external TypeScript deployment (owner supplies the deployment contract)
 
 1. Integrate a verifier in `pizzora-auth` (`jwt.rs` extension): JWKS fetch + cache + `kid` selection, issuer/audience/exp/typ validation; introspection fallback only if JWKS is unavailable in the contract.
 2. Ktor + Rust become resource servers; token issuance moves to the external authority; local session tables become mapping/cache rows (no new identities created locally).
@@ -72,7 +118,7 @@ If the owner signs Path B (or amends D9-11), what must be decided and built befo
 7. Migration/rollback: dual-verify window (accept old issuer only during the signed cutover window, never two active issuers), rollback = re-point verifiers only; no identity data migration without separate authorization.
 8. Tests: contract vectors from the authority's JWKS (rotation, `kid` miss, alg confusion, expired/audience/issuer mismatches), revocation introspection cases, Android refresh/logout flows.
 
-### 3.2 If Path B is signed (custom authority ratified)
+### 3.2 Historical Path B (custom authority ratified) — superseded by §2.3 unless the owner reverts
 
 1. Ratify the existing implementation as authoritative (no rewrite); apply only the ratified §2.2 hardening items as small, tested changes.
 2. Keep the accepted compatibility dispositions (M1 §5.4): email transport decision via OD-15; no wire changes.
@@ -115,38 +161,31 @@ If the owner signs Path B (or amends D9-11), what must be decided and built befo
 
 ## 7. Database implications
 
-- **No migration required** for either path in M4: Path A adds no local identity tables (mapping/cache columns only if the contract demands — a migration would need explicit approval); Path B changes nothing.
+- **Superseded by the selected Better Auth RS architecture:** the framework **requires new authentication tables** (`user`, `session`, `account`, `verification`, plus enabled-plugin tables) — full design, ownership and migration proposal in `docs/RUST_PORT_M4_AUTH_SCHEMA.md` (§4, §7, §12). Additive only; no executable migration created in this planning task.
 - Existing identity/session/provider records are preserved (no deletion/migration without explicit authorization).
-- The accepted SQLx lineage `0001`–`0011` remains immutable.
+- The accepted SQLx lineage `0001`–`0011` remains immutable; the proposed `0012`-series is additive design only.
 
 ## 8. Migration and rollback considerations
 
-- Path A: staged verifier swap (old issuer accepted only during the signed window), rollback = revert verifier configuration; Ktor and Rust must never both mint tokens in any active topology (M1 §9.3 coexistence rules).
+- Historical Path A: staged verifier swap (old issuer accepted only during the signed window), rollback = revert verifier configuration; Ktor and Rust must never both mint tokens in any active topology (M1 §9.3 coexistence rules).
+- Selected Path C (Better Auth RS): additive schema (schema doc §12), rollback = re-point clients to the legacy endpoints and re-enable the legacy verifier for the signed compatibility window; Better Auth RS tables may remain dormant or be dropped by a later owner-approved migration (schema doc §16).
 - Path B: rollback = revert any hardening commit; the authority itself is unchanged.
 - Rollback authority statement must match the signed Q-04 outcome (Phase 9 §12.4).
 
-## 9. Implementation authorization gate — **STOPPED**
+## 9. Implementation authorization gate — **RESOLVED (planning only)**
 
-**Q-04 is unsigned.** The audit found **no evidence of any external Better Auth deployment** (§2.1), and no owner decision ratifies Path B (§2.2). Therefore, per this phase's own gate:
+The owner resolved the former gate on 2026-12-03 by selecting **Better Auth RS (native Rust) + SeaORM** (§0/§2.3) — a decision the earlier Path A/B framing did not enumerate. Per the current task's own scope:
 
-1. The custom JWT/Argon2id authority is **unchanged** — no replacement, no Better Auth placeholder, no mock integration.
-2. No identity/session/provider data was touched.
-3. No authentication behavior changed on this branch; the only artifact is this plan.
-4. No database migration was created.
-
-**Exact owner decision required (UD-09 / Q-04 / P9-B-01):**
-
-> Select and sign one:
-> - **Path A — external Better Auth deployment exists:** supply the §2.1 evidence contract (base URL, issuer, endpoints, JWKS/introspection, algorithms, `kid` rotation, audience, token-type claims, mobile flow, verification/SMTP handling, owner bootstrap, role mapping, signing keys, identity data boundary, Android flow proof). M4 implementation then proceeds per §3.1 within the contract's scope.
-> - **Path B — no external deployment:** sign the explicit amendment of D9-11 ratifying the custom HS256/Argon2id authority as the single identity authority (with the §2.2 hardening list accepted, amended, or extended). M4 then proceeds per §3.2.
->
-> Additionally decide (either path): OD-15 email transport (synchronous vs queued) and any §6 hardening parameter choices (Argon2 costs, lockout policy, session-concurrency limits).
+1. **No implementation was performed.** The custom JWT/Argon2id/refresh implementations remain in place and authoritative-in-practice until the approved implementation task lands; they are **planned for retirement** after successful migration.
+2. No identity/session/provider data was touched; no migration was created; no Cargo dependency was added; no CI/Railway/Android/Ktor change was made.
+3. Deliverables on this branch: this reconciled plan and `docs/RUST_PORT_M4_AUTH_SCHEMA.md` (schema design, table inventory, entity fields, ownership, migration proposal, compatibility proofs required, open questions).
+4. **Next step requires explicit owner approval** of the plan + schema (including the §10/§19 open decisions: alpha pin acceptance, table-name convention, migration runner, password strategy, plugin enablement, OD-15 email transport, compatibility window).
 
 ## 10. Explicitly unresolved owner decisions (unchanged by this audit)
 
 | ID | Decision | Status |
 |---|---|---|
-| UD-09 / Q-04 / P9-B-01 | Better Auth Path A vs B | **BLOCKED — owner decision required** (this document supplies the decision package) |
+| UD-09 / Q-04 / P9-B-01 | Better Auth framework selection | **RESOLVED (2026-12-03): Better Auth RS + SeaORM selected by the owner** (§0/§2.3); implementation authorization now gated on approval of the plan + schema documents (§9) |
 | OD-15 | Email transport + retention/DLQ | Owner decision required |
 | UD-08 | Ktor retirement timing | BLOCKED (separate approval) |
 | UD-13 | Protected-data disposition / cutover | BLOCKED (separate approval) |
