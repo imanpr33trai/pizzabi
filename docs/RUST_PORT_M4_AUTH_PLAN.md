@@ -52,7 +52,7 @@ Everything in this section is **verified against repository source at `b51c42e`*
 | WS tickets | `ws_tickets`: `ticket_hash` **PK (single-use by construction)**, `role_code` CHECK constraint, `session_id` FK, `expires_at`, `consumed_at`; partial index on unconsumed/expired; consumption via `consume_ticket` (hash lookup) | `0001` + `ws_ticket.rs:48-57` |
 | RBAC | `PizzoraPrincipal { user_id, session_id, role }`; `AuthorizationService.get_permissions(role) -> BTreeSet<String>` with ephemeral cache; DB-seeded 3 roles / 22 permissions | `rbac.rs:14-31`, V2 seed |
 | Owner bootstrap | `bootstrap.rs` (`--bootstrap-owner`, `OWNER_EMAIL`/`OWNER_PASSWORD`) | `bootstrap.rs` |
-| Email delivery | **Sealed outbox** command (AES-GCM `outbox_crypto`) consumed by the worker email lane; **diverges from Ktor's synchronous SMTP** (M1 C-07 — owner decision on transport still open, OD-15) | `email.rs`, M1 §7.4 |
+| Email delivery | **Sealed outbox** command (AES-GCM `outbox_crypto`) consumed by the worker email lane; **diverges from Ktor's synchronous SMTP** — **OD-15 resolved: Rust outbox ratified, Ktor frozen (no cutover)** | `email.rs`, M1 §7.4 |
 | Android | Keystore AES-GCM storage (`TokenManager.kt:46,121`), single-flight refresh (`PizzoraApiClient.kt:181-216`), session-transition clearing | M0 §11, M1 §5 |
 
 ### 1.2 Verified Ktor implementation inventory (frozen parity source)
@@ -63,7 +63,7 @@ Everything in this section is **verified against repository source at `b51c42e`*
 
 | # | Finding | Class | Where addressed |
 |---|---|---|---|
-| G-1 | **Email transport divergence**: Rust queues sealed outbox commands (worker delivery); Ktor sends synchronously in-request | Behavioral divergence (M1 C-07) | M4.4 (open — OD-15) |
+| G-1 | **Email transport divergence**: Rust queues sealed outbox commands (worker delivery); Ktor sends synchronously in-request | Behavioral divergence (M1 C-07) | M4.4 (closed — OD-15 resolved: Rust outbox ratified, Ktor frozen) |
 | G-2 | **Cross-runtime token continuity is untested**: a Ktor-issued JWT is *structurally* valid for the Rust verifier (same claims/issuer) and Rust-issued for Ktor, but no test proves session-state agreement (session rows are shared, so revocation is consistent — continuity is expected but unproven) | Verification gap | M4.1/M4.9 tests |
 | G-3 | **JWT has no audience claim and leeway=0**: single-issuer design is coherent, but leeway=0 makes verification sensitive to clock skew between the API node(s) and clients | Hardening review item | M4.1 |
 | G-4 | **No rehash-on-login**: passwords hashed with older/other Argon2id parameters are verified but never upgraded to current parameters | Hardening opportunity | M4.2 |
@@ -126,7 +126,7 @@ Valid-token round-trip · different-secret signature rejection · **algorithm su
 | **A. Audience claim** | No `aud` claim exists or is validated; tokens are accepted by issuer+signature+expiry. Cross-service misuse would require possession of the signing secret — the token is already bearer-equivalent across Pizzora services | Keep no-audience (single-service deployment); introduce `aud` only together with the Android contract update if multi-service deployment emerges |
 | **B. Clock-skew leeway** | leeway=0 is enforced; boundary semantics verified (second-granular; ≤1s tail validity inherent to the exp format). No legitimate-failure evidence found (Android/Ktor/Rust all issue iat=now with multi-minute TTLs) | Keep leeway=0; revisit only if cross-node clock drift is measured |
 | **C. Key rotation** | Single signing key per deployment (`JWT_SECRET`); **no multi-key verification support** in the current verifier — rotated secrets invalidate all outstanding access tokens (max TTL = `access_token_ttl_seconds`, 15 min default), and refresh tokens remain valid (sessions unaffected) | Documented future strategy: versioned keyring + `kid` header (requires verifier change + owner approval); short access-TTL makes rotation low-impact today |
-| **D. Role claim vs RBAC** | `PizzoraPrincipal.role` comes from the **token**; permission *sets* are DB-backed per role (300 s ephemeral cache). Role *changes* take effect at next refresh (role re-resolved at refresh — VERIFIED `service.rs:556-570`); permission *revocations* apply to the role immediately (cache TTL ≤ 5 min). Session revocation kills access immediately | Documented as intended behavior; no security defect found. M4.5 owns deeper RBAC review |
+| **D. Role claim vs RBAC** | `PizzoraPrincipal.role` comes from the **token**; permission *sets* are DB-backed per role (300 s ephemeral cache, partial sets included). Role *changes* take effect at next refresh (role re-resolved at refresh — VERIFIED); permission *revocations* are visible to a cold cache immediately and to a warm cache within ≤300 s. Session revocation kills access immediately | Documented as intended behavior; no security defect found. M4.5 completed the deeper RBAC review (§6); policy decisions Q-M4.5-b/c remain open |
 
 ### 2.5 Gaps resolved / remaining
 
@@ -304,7 +304,9 @@ Invalid tokens return the generic `INVALID_REFRESH_TOKEN` without disclosing use
 | New `pg18_refresh_failed_rotation_rolls_back_and_preserves_old_token` | lock-timeout failure injection: 5xx, rollback, old token still valid, retry rotates exactly once |
 | New `pg18_refresh_ktor_sql_contract_consumes_rust_issued_tokens` | Ktor SQL contract replayed verbatim on Rust-issued rows; Rust HTTP consumes the Ktor-written token (200); Ktor-executed session revocation enforced by Rust validation (401) |
 
-## 5. M4.4 — Account recovery and verification (COMPLETED — audited, tested, no production behavior change)
+## 5. M4.4 — Account recovery and verification (COMPLETED — audited, tested, owner-accepted; no production behavior change)
+
+**Owner acceptance:** M4.4 is accepted. OD-15 resolved (Rust sealed outbox ratified; no Ktor cutover) and Q-M4.4-a resolved (keep multiple active verification/reset tokens, bounded by TTL + rate limits).
 
 **Implemented in this task** (commit on `rust-m4-auth`; changes limited to `pizzora-api/tests/pg18_http_contracts.rs` — 3 live-PG integration tests — plus a pinned-invariant unit assertion and an explanatory comment in `pizzora-api/src/rate_limit.rs`/`unit_tests.rs`; **zero production behavior changes**: the existing implementation passed the full audit). Ktor remains frozen; its source was audited for parity only.
 
@@ -370,7 +372,7 @@ Ktor has the identical four route limits (`AuthRoutes.kt:32/46/55/69`) and the s
 
 **Execution evidence (`pg18_rate_limiting_enforced_on_credential_and_email_routes`, live PG 18.6, rate limiting enabled):** resend 10 × 202 then 429; forgot 10 × 202 then 429; register 15 × 201 then 429; login (accounting for the bootstrap login) 19 × 401 then 429 `RATE_LIMITED`. The unit test now pins the exclusion invariant with its rationale so a future change cannot silently double-charge or drop the limits.
 
-### 5.6 Rust/Ktor delivery divergence (M4.4.6 — OD-15 remains OPEN, documented)
+### 5.6 Rust/Ktor delivery divergence (M4.4.6 — OD-15 RESOLVED: Rust sealed outbox ratified)
 
 | Aspect | Rust | Ktor (frozen) |
 |---|---|---|
@@ -378,7 +380,7 @@ Ktor has the identical four route limits (`AuthRoutes.kt:32/46/55/69`) and the s
 | Failure semantics | 202 regardless; worker retries with backoff, dead-letters after max attempts; at-least-once | SMTP failure surfaces to the caller after the token was committed (retry creates another token) |
 | Latency | Asynchronous (worker poll interval) | Inline |
 | Content | Identical plain-text templates | Identical |
-| Recommendation | **Ratify the Rust queued outbox** (OD-15); keep Ktor's synchronous path documented as the frozen compatibility behavior | Owner decision required |
+| Decision | **OD-15 resolved by the owner: the Rust sealed-outbox delivery is ratified.** Ktor's synchronous path remains the frozen compatibility behavior and is not changed (no Ktor cutover) | Accepted |
 
 ### 5.7 Outbox reliability (M4.4.7 — source-verified)
 
@@ -402,7 +404,7 @@ Verification consumes the token and sets `email_verified_at` in one transaction;
 | Resend/forgot timing delta vs unknown email | Small (DB writes only, no Argon2); not equalized; accepted |
 | Expired verification/reset token cleanup | Deferred with G-7 (same retention reasoning as refresh tokens) |
 | Ktor Argon2id PHC-bound issue | Out of scope (M4.2 record); unchanged — status only |
-| OD-15 email transport | Open owner decision (§5.6) |
+| OD-15 email transport | **RESOLVED — Rust sealed outbox ratified by the owner; no Ktor cutover (§5.6)** |
 
 ### 5.11 Test results
 
@@ -415,15 +417,106 @@ Verification consumes the token and sets `email_verified_at` in one transaction;
 | New `pg18_password_reset_one_time_concurrent_and_revokes_sessions_without_verifying` | 3-way concurrent consume (1 winner), old/new password, access+refresh revocation, reset-stays-unverified |
 | New `pg18_rate_limiting_enforced_on_credential_and_email_routes` | exact 15/20/10/10 thresholds + 429 `RATE_LIMITED` on all four routes |
 
-## 6. M4.5 — Authorization and RBAC (hardening workstream)
+## 6. M4.5 — Authorization and RBAC (COMPLETED — audited, tested, no production behavior change)
 
-**Verified current state** (§1.1 row 9; schema doc §4): relational RBAC (3 roles/22 permissions), `AuthorizationService` with ephemeral cache, route-level `require_permission` checks, staff/owner relations.
+**Scope and result.** Full audit of the existing custom RBAC and authorization path plus three new live-PG security matrices (privilege escalation/staff lifecycle, cross-user IDOR, role/permission staleness and revocation). No production authorization defect requiring a code change was found; **no production source, schema, migration, Ktor, or Android change was made**. The work pins the current model and records the remaining policy decisions for the owner. Ktor remains frozen; its authorization code was audited for parity only.
 
-**Planned work:**
-1. Permission-check coverage audit: enumerate every protected route and its required permission; add missing checks found (implementation task).
-2. Privilege-escalation tests: customer→staff endpoints, staff→owner endpoints, cross-user access (IDOR) on every user-scoped route.
-3. Document permission administration (V2 seed; no runtime role management today — owner decision if needed).
-4. Cache-invalidation test: permission cache freshness after role changes.
+### 6.1 Enforcement model (VERIFIED)
+
+| Layer | Behavior | Source |
+|---|---|---|
+| Roles | `CUSTOMER`, `KITCHEN_STAFF`, `OWNER`; **22 permissions**; no role inheritance; seeded in `0002_seed_rbac_and_settings.sql` | `0002` seed |
+| Role grants | `OWNER` receives every permission via `CROSS JOIN`; `KITCHEN_STAFF` = `kds:read`, `kds:update_status`, `kds:prioritize`, `notifications:read_own`; `CUSTOMER` = `profile:manage`, `cart:manage`, `checkout:create`, `orders:read_own`, `orders:cancel_own`, `payments:retry_own`, `notifications:read_own` | `0002` seed |
+| Principal | `PizzoraPrincipal { user_id, session_id, role }`; `role` is the **JWT claim**. HS256 signature, issuer, expiry and strict role parse are checked first; an unknown role string → `401 INVALID_ACCESS_TOKEN` | `extractors.rs`, `pizzora-auth` |
+| Session state | Every authenticated request performs a DB check: session `revoked_at IS NULL` **and** `users.is_active = TRUE`; otherwise `401 SESSION_REVOKED` (fail-closed) | `rbac.rs:110-129` |
+| Permission check | DB permissions per role; Redis/in-memory cache key `rbac:perms:{role}` with **300 s TTL**; only non-empty sets are cached; unknown role → empty set → `403 MISSING_PERMISSION`; DB errors propagate (fail-closed) | `rbac.rs:31-108` |
+| Route enforcement | Every protected HTTP route uses the `AuthPrincipal` extractor; handlers call `require_permission` (71 call sites across 20 distinct permission codes) or enforce ownership by `principal.user_id` | `router.rs`, `routes/*` |
+| Role source at login/refresh | Login reads the role from the DB. Refresh **re-reads the role** from `staff`/`roles` and mints a new token with the current DB role | `pizzora-auth/src/service.rs` |
+| Access-token staleness | An access token keeps its role claim until expiry (default **900 s**, `JWT_ACCESS_TTL_SECONDS`); role changes therefore heal at the next refresh, not instantly | `AuthConfig`, §6.5 |
+| Staff administration | `owner:staff_manage` only; create/update whitelist role to `KITCHEN_STAFF`/`OWNER` (`INVALID_STAFF_ROLE`); target must be a staff row (`STAFF_NOT_FOUND`); deactivation sets `users.is_active = FALSE` and revokes all sessions + refresh tokens; every change is audit-logged | `users.rs` (DB + routes) |
+| Owner bootstrap | CLI-only (`--bootstrap-owner`, `OWNER_EMAIL`/`OWNER_PASSWORD`); no HTTP bootstrap route | `bootstrap.rs` |
+
+### 6.2 Route authorization inventory
+
+There are **82 route entries** in `router.rs` (some entries carry multiple methods). The protected surface is grouped as follows:
+
+| Surface | Authorization | Notes |
+|---|---|---|
+| **Public (no JWT)** | Health live/ready, `/api/v1/openapi.json`, `/metrics`, auth register/verify/resend/login/refresh/forgot/reset, config public, delivery-zone check, slots, catalog categories/menu, Razorpay webhook | Webhook is HMAC-authenticated; auth routes are rate-limited (§5.5); `/metrics` is an owner decision (§6.8) |
+| **Customer self-service** | `AuthPrincipal` + ownership scoping | `/me` and `/me/addresses` filter by `principal.user_id`; cart `cart:manage`; checkout `checkout:create`; orders list/get/reorder `orders:read_own`; cancel `orders:cancel_own`; payment read `orders:read_own`; retry/fail/verify `payments:retry_own`; notifications filter by `user_id` |
+| **KDS** | `kds:read`; `kds:update_status` (ack/start-prep/ready/dispatch/complete); `kds:prioritize` | Staff/owner only via role permissions |
+| **Owner** | `owner:dashboard`, `owner:staff_manage`, `owner:catalog_manage`, `owner:inventory_manage`, `owner:recipes_manage`, `owner:zones_slots_manage`, `owner:coupons_manage`, `owner:orders_manage`, `owner:refund_execute`, `owner:reports_read`, `owner:audit_read`, `owner:settings_manage` | All owner routes also require a valid session |
+| **WebSocket** | One-time `ws_ticket` bound to user/session/role; connection rechecks session active; `authorized_rooms` limits subscriptions to the user's room, KDS for staff, owner dashboard for owner | Replay filters `outbox_events` by room intersection and skips internal worker commands; deeper WS lifecycle tests are M4.7 |
+
+**Ownership-scoped exceptions.** `/me`, `/me/addresses`, and `/notifications*` are authorized by `principal.user_id` scoping rather than by calling `require_permission` with the seeded `profile:manage`/`notifications:read_own` codes. This is deliberate: all three roles use `/me`, while `profile:manage` is granted only to `CUSTOMER`; adding a permission check there would break staff/owner profile access without improving isolation. Cross-user access is blocked at the query level (`WHERE ... AND user_id = $n`), verified by the IDOR matrix.
+
+### 6.3 Privilege boundaries and staff lifecycle (execution-proven)
+
+- A `CUSTOMER` and a `KITCHEN_STAFF` are both denied owner staff/dashboard endpoints (`403 MISSING_PERMISSION`), and both are denied staff creation and staff updates. A customer is denied KDS tickets; a KDS token is allowed on KDS tickets but denied owner endpoints.
+- Staff creation/update rejects `CUSTOMER` as a role (`400 INVALID_STAFF_ROLE`); an unknown role string is rejected at deserialization (`400 MALFORMED_REQUEST`). Updating a non-staff user returns `404 STAFF_NOT_FOUND`.
+- API deactivation revokes access and refresh immediately: the old access token returns `401 SESSION_REVOKED` and the revoked refresh token returns `401 REFRESH_TOKEN_REUSED` (the revoked row is classified by reuse detection; the security outcome is a 401 either way — see §6.8).
+- Profile mass assignment is blocked: `PATCH /me` accepts only `full_name` and `phone`; injected `role`, `is_active`, `email_verified`, and `email` fields are ignored. The DB email, active flag, and `CUSTOMER` role are unchanged, and the customer still cannot reach owner endpoints.
+
+### 6.4 Cross-user access / IDOR (execution-proven)
+
+| Resource | Control | Cross-user result |
+|---|---|---|
+| Order read | `get_order_detail` customer ownership check (staff/owner bypass by design) | `403 FORBIDDEN`; order unchanged |
+| Order cancel | `cancel_order` customer ownership check before the state machine | `403 FORBIDDEN`; status remains `PLACED` |
+| Order reorder | `reorder` customer ownership check | `403 FORBIDDEN`; attacker cart remains empty |
+| Payment read | customer ownership check (staff/owner operational read by design) | `403 FORBIDDEN` |
+| Payment retry/fail | strict `order.customer_id == actor` equality (no staff bypass) | `403 FORBIDDEN`; payment stays `UNPAID`, attempt count unchanged |
+| Payment verify | valid-signature path resolves the attempt, then binds `actor_customer_id` to the order | `403 FORBIDDEN`; no `payment_events` row created |
+| Address update/delete | `WHERE id = $1 AND user_id = $2` | `404 ADDRESS_NOT_FOUND`; owner's address survives |
+| Notification read | `WHERE id = $1 AND user_id = $2` | `404 NOTIFICATION_NOT_FOUND`; `is_read` stays false |
+| Order list | `WHERE customer_id = $1` | Other customers' orders never appear |
+
+### 6.5 Role and permission staleness (VERIFIED and pinned)
+
+| Change | Effective when | Bound |
+|---|---|---|
+| Role change in the DB (e.g. `KITCHEN_STAFF` → `CUSTOMER`) | Existing access token keeps the old role claim; **refresh re-reads the DB role** and the next token carries the new role | Access TTL ≤ **900 s** |
+| Role change + refresh | New token reflects the DB role immediately; the downgraded token is denied (`403 MISSING_PERMISSION`) | Immediate at refresh |
+| Permission grant/revocation in `role_permissions` | A **cold** instance reads the DB on first use and fails closed / allows accordingly. A **warm** instance keeps its cached set (including partial sets) until the cache TTL expires | ≤ **300 s** per instance |
+| Session revocation (logout, password reset, staff deactivation) | DB session-active check on every request | **Immediate** |
+| Unknown role claim | Rejected before authorization | **Immediate** (`401 INVALID_ACCESS_TOKEN`) |
+
+**Important cache nuance (pinned by the new test):** the "empty set is not cached" guard applies only when a role has **zero** permissions. Revoking one permission from a role that still has others leaves a partially populated set cached for up to 300 s on warm instances. There is no runtime permission-administration API today — permissions change only through the seed/SQL — so the operational exposure is limited, but it is an owner decision (§6.8, Q-M4.5-c).
+
+### 6.6 Worker and service boundaries
+
+`pizzora-workers` has **no JWT or HTTP authorization surface**; it is a trusted process boundary using the database and sealed outbox. Worker commands are not exposed through the API, and realtime replay explicitly skips internal worker commands. No change is required for M4.5. The API's `/metrics` endpoint exposes only operational counters (uptime, request counts/durations, WebSocket counts, pool stats) and no PII.
+
+### 6.7 Android and Ktor parity
+
+- **Android:** role-based navigation (`PizzoraNavHost.kt`, KDS gate) is UX only; the server remains authoritative. `DomainBridge.canCancelOrder(status, role)` is a shared display/contract helper, not an authorization decision. No client change is required.
+- **Ktor (frozen):** `AuthorizationService.kt` uses the same `rbac:perms:{role}` key, 300 s TTL, SQL, and `requirePermission` route plugin as Rust; the route families and permission codes match. Ktor was source-audited for parity only and was not modified. Cross-runtime RBAC execution tests remain part of the M4.9 compatibility matrix (the M4.4 Ktor-SQL contract test already proves shared session/token state).
+
+### 6.8 Findings, owner decisions and deferred items
+
+| Finding | Status |
+|---|---|
+| Role change does not revoke existing sessions/access tokens; old role remains valid ≤900 s (refresh heals) | **Q-M4.5-b** — keep bounded staleness vs revoke sessions on role change. Not changed |
+| Permission revocation is bounded by the 300 s RBAC cache on warm instances (partial sets are cached; only fully empty sets bypass) | **Q-M4.5-c** — keep 300 s vs shorten/invalidate. Not changed |
+| `/metrics` is unauthenticated (operational counters only, no PII) | **Q-M4.5-d** — keep public scrape vs protect. Not changed |
+| No last-owner guard: an owner can deactivate/demote the last `OWNER` (including self); CLI `--bootstrap-owner` is the recovery path | **Q-M4.5-e** — add a guard in a separate approved change vs accept CLI recovery. Not changed |
+| Admin deactivation surfaces `401 REFRESH_TOKEN_REUSED` on refresh (revoked token hits reuse detection) instead of a distinct "session revoked" code | Cosmetic/error-semantics only; 401 is correct. Identified, not fixed |
+| `profile:manage` / `notifications:read_own` seeded but enforced by ownership scoping, not `require_permission` | Documented model (§6.2); no change (a profile check would break staff `/me`) |
+| Runtime role/permission administration API | **Q-M4.5-a** — deferred; seed + bootstrap only |
+| Deeper WebSocket ticket lifecycle/replay tests | M4.7 (existing M4.5 matrix covers ticket issuance and session binding at the HTTP layer) |
+
+### 6.9 Test results
+
+| Suite | Result |
+|---|---|
+| `cargo fmt --all -- --check` / `cargo clippy --workspace --all-targets` | exit 0 / 0 warnings |
+| Hermetic `cargo test --workspace` | **103 passed / 0 failed / 34 ignored** (+3 new M4.5 live tests) |
+| Live-PG matrix (disposable PG 18.6, `--ignored --test-threads=1`, `--no-fail-fast`) | **34 passed / 0 failed** (full regression incl. M0–M4.4 suites) |
+| New `pg18_m45_privilege_escalation_staff_lifecycle_and_mass_assignment` | Customer/KDS → owner 403; staff create/update escalation blocked; role whitelist (`INVALID_STAFF_ROLE`/`MALFORMED_REQUEST`); non-staff target 404; deactivation → immediate 401 + refresh 401; `PATCH /me` mass assignment ignored |
+| New `pg18_m45_idor_cross_user_orders_payments_notifications_and_addresses` | Cross-user order read/cancel/reorder, payment read/retry/fail/verify, address update/delete, notification read all blocked; no state mutation; owner paths still work |
+| New `pg18_m45_role_change_staleness_revocation_and_cold_cache_authority` | Old token survives role downgrade ≤ TTL; refresh re-reads role; deactivation revokes immediately; warm-cache stale allow and cold-cache fail-closed pinned; restored permission observed by a fresh cache |
+
+**Existing tests relied on:** `pg18_auth_rbac_profile_and_addresses_matrix` (address IDOR 404, customer→KDS 403, KDS→owner dashboard 403, WS ticket, logout revocation), the M4.1 JWT matrix (unknown role `SUPERADMIN` rejected), and the M4.4 session/refresh suites. No production behavior was changed; the new tests are the only code added in M4.5.
 
 ## 7. M4.6 — Android and API compatibility (hardening workstream)
 
@@ -524,21 +617,26 @@ Withdrawn designs: Better Auth RS entity tables (`user/session/account/verificat
 
 | ID | Decision | Recommended default |
 |---|---|---|
-| OD-15 | Email transport (Rust queued outbox vs Ktor synchronous) — also fixes G-1 | Ratify the queued outbox for Rust; document Ktor divergence |
+| OD-15 | Email transport (Rust queued outbox vs Ktor synchronous) — also fixes G-1 | **RESOLVED (owner): ratify the Rust queued outbox; keep Ktor's synchronous path frozen; no Ktor cutover** |
 | Q-M4.1-a | JWT clock-skew leeway (keep 0 vs small leeway) | Keep 0 (strict); document |
 | Q-M4.1-b | Add audience claim (breaking) | Keep no-audience (single-issuer); revisit only with the Android contract update |
 | Q-M4.2-a | Argon2 parameter changes | Keep m=65536/t=3/p=1 |
 | Q-M4.3-a | Expired-token retention/cleanup job | Add a maintenance job (no schema change) |
-| Q-M4.4-a | Multiple concurrent verification/reset tokens per account | Keep current behavior (bounded by TTL + rate limits); optional single-active-token policy deferred |
+| Q-M4.4-a | Multiple concurrent verification/reset tokens per account | **RESOLVED (owner): keep current behavior (bounded by TTL + rate limits); optional single-active-token policy deferred** |
 | Q-M4.5-a | Runtime role administration | Defer (V2 seed + bootstrap only) |
+| Q-M4.5-b | Role-change staleness: keep the JWT role until access expiry (≤900 s, refresh re-reads) vs revoke sessions immediately on role change | Keep current bounded staleness; no behavior change without approval |
+| Q-M4.5-c | RBAC permission-cache TTL (300 s): keep vs shorten/invalidate on permission edits | Keep 300 s; permissions change only via seed/SQL today |
+| Q-M4.5-d | `/metrics` exposure: public operational scrape vs protected | Keep public (no PII; operational counters only) |
+| Q-M4.5-e | Last-owner deactivation/demotion guard | Add a guard in a separate approved change; CLI bootstrap remains the recovery path |
 | Future | Independent RustAuth-based framework integration | Deferred; §11 criteria must all pass first |
 
-## 15. What this task changed (M4.1–M4.4 to date)
+## 15. What this task changed (M4.1–M4.5 to date)
 
 - `docs/RUST_PORT_M4_AUTH_PLAN.md` — retargeted M4 record, updated after each milestone with source/execution evidence.
 - `docs/RUST_PORT_M4_AUTH_SCHEMA.md` — documents the **existing** verified schema; hardening proposals remain unexecuted.
 - M4.1: `pizzora-auth/src/lib.rs` — JWT/session security matrix (tests only; no production change).
 - M4.2: `pizzora-auth/src/password.rs` + `service.rs` — PHC resource guard and unknown-account dummy Argon2 verify (production hardening); `lib.rs` tests.
 - M4.3: `pizzora-api/tests/pg18_http_contracts.rs` — refresh lifecycle live matrix (tests only; no production change).
-- M4.4: `pizzora-api/tests/pg18_http_contracts.rs` — verification/reset/rate-limit live matrix; `rate_limit.rs`/`unit_tests.rs` — explanatory comment + pinned exclusion invariant (no behavior change).
+- M4.4: `pizzora-api/tests/pg18_http_contracts.rs` — verification/reset/rate-limit live matrix; `rate_limit.rs`/`unit_tests.rs` — explanatory comment + pinned exclusion invariant (no behavior change). Owner-accepted; OD-15 and Q-M4.4-a resolved.
+- M4.5: `pizzora-api/tests/pg18_http_contracts.rs` — privilege-escalation/staff-lifecycle, cross-user IDOR, and role/permission staleness live matrices (tests only; **no production authorization change**).
 - No migration, database schema, CI, Android, Ktor, RustAuth, or SeaORM change. Nothing pushed.
