@@ -658,3 +658,637 @@ async fn pg18_ws_live_hub_fanout_heartbeat_ping_pong_and_oversized_frame() {
     let _ = ws_kds.send_close().await;
     let _ = ws_owner.send_close().await;
 }
+
+// ---------------------------------------------------------------------------
+// M4.7 — WebSocket ticket security, lifecycle, revocation, RBAC, multi-instance
+// ---------------------------------------------------------------------------
+
+fn ws_sha256_hex(input: &str) -> String {
+    use sha2::{Digest, Sha256};
+    hex::encode(Sha256::digest(input.as_bytes()))
+}
+
+async fn mint_ticket_via_api(srv: &TestServer, bearer: &str) -> WsTicketResponse {
+    let resp = srv
+        .client
+        .post(srv.url("/api/v1/auth/ws-ticket"))
+        .bearer_auth(bearer)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK, "ticket mint must succeed");
+    resp.json().await.unwrap()
+}
+
+async fn ws_tickets_row_state(pool: &PgPool, raw_ticket: &str) -> Option<(Option<String>,)> {
+    let row = sqlx::query("SELECT consumed_at::text FROM ws_tickets WHERE ticket_hash = $1")
+        .bind(ws_sha256_hex(raw_ticket))
+        .fetch_optional(pool)
+        .await
+        .unwrap();
+    row.map(|r| (r.try_get::<Option<String>, _>("consumed_at").unwrap(),))
+}
+
+async fn latest_session_id(pool: &PgPool, user_id: Uuid) -> Uuid {
+    sqlx::query_scalar(
+        "SELECT id FROM user_sessions WHERE user_id = $1 ORDER BY created_at DESC LIMIT 1",
+    )
+    .bind(user_id)
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+#[tokio::test]
+#[ignore = "Requires live PostgreSQL 18.6 at DATABASE_URL"]
+async fn pg18_ws_m47_expiration_boundary_malformed_and_forge_paths() {
+    let pool = setup_pool().await;
+    let srv = TestServer::spawn_default(pool.clone()).await;
+    let tag = &new_uuid_v4().simple().to_string()[..8];
+
+    let (cust_a_id, _, cust_a) = srv.register_and_verify_customer(tag).await;
+    let (cust_b_id, _, _cust_b_tokens) = srv
+        .register_and_verify_customer(&format!("forge-{tag}"))
+        .await;
+
+    // 1. Malformed/empty/whitespace tickets are rejected before any DB hit.
+    for bad in ["", "%20", "not-a-ticket", "a".repeat(500).as_str()] {
+        let err = TestWsClient::connect(srv.addr, &format!("/ws/v1/events?ticket={bad}"), None)
+            .await
+            .expect_err("malformed ticket must be rejected");
+        assert!(err.starts_with("HTTP/1.1 401 "), "got: {err}");
+    }
+
+    // 2. Expired ticket is rejected by the backend (strict expires_at > NOW()).
+    let expired = mint_ticket_via_api(&srv, &cust_a.access_token).await;
+    sqlx::query(
+        "UPDATE ws_tickets SET expires_at = NOW() - INTERVAL '1 second' WHERE ticket_hash = $1",
+    )
+    .bind(ws_sha256_hex(&expired.ticket))
+    .execute(&pool)
+    .await
+    .unwrap();
+    let err = TestWsClient::connect(
+        srv.addr,
+        &format!("/ws/v1/events?ticket={}", expired.ticket),
+        None,
+    )
+    .await
+    .expect_err("expired ticket must be rejected");
+    assert!(err.starts_with("HTTP/1.1 401 "), "got: {err}");
+
+    // 3. Boundary: expires_at exactly NOW() is already expired (strict >).
+    let boundary = mint_ticket_via_api(&srv, &cust_a.access_token).await;
+    sqlx::query("UPDATE ws_tickets SET expires_at = NOW() WHERE ticket_hash = $1")
+        .bind(ws_sha256_hex(&boundary.ticket))
+        .execute(&pool)
+        .await
+        .unwrap();
+    let err = TestWsClient::connect(
+        srv.addr,
+        &format!("/ws/v1/events?ticket={}", boundary.ticket),
+        None,
+    )
+    .await
+    .expect_err("boundary-expired ticket must be rejected");
+    assert!(err.starts_with("HTTP/1.1 401 "), "got: {err}");
+    // The boundary attempt must NOT consume the row (fail closed, no write).
+    let state = ws_tickets_row_state(&pool, &boundary.ticket).await.unwrap();
+    assert!(
+        state.0.is_none(),
+        "rejected consumption must not mutate the row"
+    );
+
+    // 4. Forged row binding user A's id to user B's session must fail the
+    //    ownership join (s.user_id = t.user_id). A row referencing a
+    //    nonexistent session cannot even be inserted (FK constraint).
+    let session_b = latest_session_id(&pool, cust_b_id).await;
+    sqlx::query(
+        r#"
+        INSERT INTO ws_tickets (ticket_hash, user_id, role_code, session_id, expires_at)
+        VALUES ($1, $2, 'CUSTOMER', $3, NOW() + INTERVAL '60 seconds')
+        "#,
+    )
+    .bind(ws_sha256_hex("forged-cross-user-ticket"))
+    .bind(cust_a_id)
+    .bind(session_b)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let err = TestWsClient::connect(
+        srv.addr,
+        "/ws/v1/events?ticket=forged-cross-user-ticket",
+        None,
+    )
+    .await
+    .expect_err("cross-user forged ticket must be rejected");
+    assert!(err.starts_with("HTTP/1.1 401 "), "got: {err}");
+
+    // 5. Forged row over a revoked session is rejected.
+    let forged_revoked = "forged-revoked-session-ticket";
+    let session_a = latest_session_id(&pool, cust_a_id).await;
+    sqlx::query(
+        r#"
+        INSERT INTO ws_tickets (ticket_hash, user_id, role_code, session_id, expires_at)
+        VALUES ($1, $2, 'CUSTOMER', $3, NOW() + INTERVAL '60 seconds')
+        "#,
+    )
+    .bind(ws_sha256_hex(forged_revoked))
+    .bind(cust_a_id)
+    .bind(session_a)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query("UPDATE user_sessions SET revoked_at = NOW() WHERE id = $1")
+        .bind(session_a)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let err = TestWsClient::connect(
+        srv.addr,
+        &format!("/ws/v1/events?ticket={forged_revoked}"),
+        None,
+    )
+    .await
+    .expect_err("revoked-session ticket must be rejected");
+    assert!(err.starts_with("HTTP/1.1 401 "), "got: {err}");
+
+    // 6. Unknown role codes cannot exist at all (DB CHECK constraint).
+    let insert_err = sqlx::query(
+        r#"
+        INSERT INTO ws_tickets (ticket_hash, user_id, role_code, session_id, expires_at)
+        VALUES ($1, $2, 'SUPERADMIN', $3, NOW() + INTERVAL '60 seconds')
+        "#,
+    )
+    .bind(ws_sha256_hex("forged-role-ticket"))
+    .bind(cust_a_id)
+    .bind(session_b)
+    .execute(&pool)
+    .await;
+    assert!(
+        insert_err.is_err(),
+        "role_code CHECK must reject unknown roles"
+    );
+}
+
+#[tokio::test]
+#[ignore = "Requires live PostgreSQL 18.6 at DATABASE_URL"]
+async fn pg18_ws_m47_concurrent_consumption_exactly_one_winner() {
+    let pool = setup_pool().await;
+    let srv = TestServer::spawn_default(pool.clone()).await;
+    let tag = &new_uuid_v4().simple().to_string()[..8];
+
+    let (_, _, cust) = srv.register_and_verify_customer(tag).await;
+    let ticket = mint_ticket_via_api(&srv, &cust.access_token).await;
+    let path = format!("/ws/v1/events?ticket={}", ticket.ticket);
+
+    // Eight simultaneous handshakes race for one ticket.
+    let mut tasks = Vec::new();
+    for _ in 0..8 {
+        let addr = srv.addr;
+        let path = path.clone();
+        tasks.push(tokio::spawn(async move {
+            TestWsClient::connect(addr, &path, None).await
+        }));
+    }
+    let mut winners = 0usize;
+    let mut rejected = 0usize;
+    for task in tasks {
+        match task.await.unwrap() {
+            Ok(mut ws) => {
+                winners += 1;
+                let init: WsEventsFrame =
+                    serde_json::from_str(&ws.next_text_frame().await.unwrap()).unwrap();
+                assert_eq!(init.frame_type, "HEARTBEAT");
+                let _ = ws.send_close().await;
+            }
+            Err(err) => {
+                assert!(err.starts_with("HTTP/1.1 401 "), "got: {err}");
+                rejected += 1;
+            }
+        }
+    }
+    assert_eq!(winners, 1, "exactly one concurrent consumer may win");
+    assert_eq!(rejected, 7);
+
+    // The winning row is committed as consumed; further uses fail everywhere.
+    let state = ws_tickets_row_state(&pool, &ticket.ticket).await.unwrap();
+    assert!(state.0.is_some(), "winning consumption must be persisted");
+    let replay = TestWsClient::connect(srv.addr, &path, None)
+        .await
+        .expect_err("replay after concurrent consumption must fail");
+    assert!(replay.starts_with("HTTP/1.1 401 "), "got: {replay}");
+}
+
+#[tokio::test]
+#[ignore = "Requires live PostgreSQL 18.6 at DATABASE_URL"]
+async fn pg18_ws_m47_multi_instance_shared_db_lifecycle() {
+    let pool = setup_pool().await;
+    let srv_a = TestServer::spawn_default(pool.clone()).await;
+    let srv_b = TestServer::spawn_default(pool.clone()).await;
+    let tag = &new_uuid_v4().simple().to_string()[..8];
+
+    let (_, _, cust) = srv_a.register_and_verify_customer(tag).await;
+
+    // 1. Mint on instance A, consume on instance B (shared PostgreSQL state).
+    let ticket = mint_ticket_via_api(&srv_a, &cust.access_token).await;
+    let mut ws_b = TestWsClient::connect(
+        srv_b.addr,
+        &format!("/ws/v1/events?ticket={}", ticket.ticket),
+        None,
+    )
+    .await
+    .expect("cross-instance ticket consumption must succeed");
+    let init: WsEventsFrame = serde_json::from_str(&ws_b.next_text_frame().await.unwrap()).unwrap();
+    assert_eq!(init.frame_type, "HEARTBEAT");
+    let _ = ws_b.send_close().await;
+
+    // 2. Replay of the same ticket on instance A must fail (consumed_at is
+    //    authoritative in PostgreSQL, not in any instance's memory).
+    let replay = TestWsClient::connect(
+        srv_a.addr,
+        &format!("/ws/v1/events?ticket={}", ticket.ticket),
+        None,
+    )
+    .await
+    .expect_err("cross-instance replay must fail");
+    assert!(replay.starts_with("HTTP/1.1 401 "), "got: {replay}");
+
+    // 3. Mint on B, consume on A (bidirectional).
+    let ticket2 = mint_ticket_via_api(&srv_b, &cust.access_token).await;
+    let mut ws_a = TestWsClient::connect(
+        srv_a.addr,
+        &format!("/ws/v1/events?ticket={}", ticket2.ticket),
+        None,
+    )
+    .await
+    .expect("reverse cross-instance consumption must succeed");
+    let _ = ws_a.next_text_frame().await.unwrap();
+    let _ = ws_a.send_close().await;
+
+    // 4. Concurrent consumption raced across BOTH instances: one winner total.
+    let ticket3 = mint_ticket_via_api(&srv_a, &cust.access_token).await;
+    let path = format!("/ws/v1/events?ticket={}", ticket3.ticket);
+    let mut tasks = Vec::new();
+    for (addr, path) in [(srv_a.addr, path.clone()), (srv_b.addr, path.clone())] {
+        for _ in 0..2 {
+            let path = path.clone();
+            tasks.push(tokio::spawn(async move {
+                TestWsClient::connect(addr, &path, None).await
+            }));
+        }
+    }
+    let mut winners = 0usize;
+    for task in tasks {
+        match task.await.unwrap() {
+            Ok(mut ws) => {
+                winners += 1;
+                let _ = ws.next_text_frame().await.unwrap();
+                let _ = ws.send_close().await;
+            }
+            Err(err) => assert!(err.starts_with("HTTP/1.1 401 "), "got: {err}"),
+        }
+    }
+    assert_eq!(winners, 1, "exactly one cross-instance consumer may win");
+    let state = ws_tickets_row_state(&pool, &ticket3.ticket).await.unwrap();
+    assert!(state.0.is_some());
+}
+
+#[tokio::test]
+#[ignore = "Requires live PostgreSQL 18.6 at DATABASE_URL"]
+async fn pg18_ws_m47_active_connection_revocation_deactivation_and_fail_closed() {
+    let pool = setup_pool().await;
+    let env_overrides = HashMap::new();
+    let srv = TestServer::spawn_with_options(
+        pool.clone(),
+        env_overrides,
+        false,
+        Some(Duration::from_millis(50)),
+    )
+    .await;
+    let tag = &new_uuid_v4().simple().to_string()[..8];
+
+    // --- 1. Logout closes the live connection within a bounded window. ---
+    let baseline = srv.state.realtime_hub.connected_session_count();
+    let (_, _, cust1) = srv
+        .register_and_verify_customer(&format!("rv1-{tag}"))
+        .await;
+    let ticket1 = mint_ticket_via_api(&srv, &cust1.access_token).await;
+    let mut ws1 = TestWsClient::connect(
+        srv.addr,
+        &format!("/ws/v1/events?ticket={}", ticket1.ticket),
+        None,
+    )
+    .await
+    .expect("connect before logout");
+    let init: WsEventsFrame = serde_json::from_str(&ws1.next_text_frame().await.unwrap()).unwrap();
+    assert_eq!(init.frame_type, "HEARTBEAT");
+
+    let logout = srv
+        .client
+        .post(srv.url("/api/v1/auth/logout"))
+        .bearer_auth(&cust1.access_token)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(logout.status(), StatusCode::OK);
+
+    let closed = tokio::time::timeout(Duration::from_secs(3), async {
+        loop {
+            match ws1.read_frame().await {
+                Ok(WsFrame::Close(_)) => return true,
+                Ok(_) => {}
+                Err(_) => return true,
+            }
+        }
+    })
+    .await
+    .expect("timed out waiting for server close after logout");
+    assert!(closed, "server must close the revoked connection");
+    tokio::time::timeout(Duration::from_secs(2), async {
+        loop {
+            if srv.state.realtime_hub.connected_session_count() == baseline {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("hub must unregister the closed session (no leaked state)");
+
+    // --- 2. Deactivated user: live connection closed, new logins rejected. ---
+    let (cust2_id, cust2_email, cust2) = srv
+        .register_and_verify_customer(&format!("rv2-{tag}"))
+        .await;
+    let ticket2 = mint_ticket_via_api(&srv, &cust2.access_token).await;
+    let mut ws2 = TestWsClient::connect(
+        srv.addr,
+        &format!("/ws/v1/events?ticket={}", ticket2.ticket),
+        None,
+    )
+    .await
+    .expect("connect before deactivation");
+    let _ = ws2.next_text_frame().await.unwrap();
+
+    sqlx::query("UPDATE users SET is_active = FALSE WHERE id = $1")
+        .bind(cust2_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let closed = tokio::time::timeout(Duration::from_secs(3), async {
+        loop {
+            match ws2.read_frame().await {
+                Ok(WsFrame::Close(_)) => return true,
+                Ok(_) => {}
+                Err(_) => return true,
+            }
+        }
+    })
+    .await
+    .expect("timed out waiting for server close after deactivation");
+    assert!(closed, "deactivated user connection must be closed");
+
+    let login_after = srv
+        .client
+        .post(srv.url("/api/v1/auth/login"))
+        .json(&pizzora_auth::LoginRequest {
+            email: cust2_email.clone(),
+            password: "CustomerPass!2026".to_owned(),
+            device_name: "TestPhone".to_owned(),
+        })
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(
+        login_after.status(),
+        StatusCode::FORBIDDEN,
+        "deactivated user cannot obtain new credentials (established 403 ACCOUNT_DISABLED contract)"
+    );
+    let body: serde_json::Value = login_after.json().await.unwrap();
+    assert_eq!(body["error"]["code"], "ACCOUNT_DISABLED");
+    let mint_after = srv
+        .client
+        .post(srv.url("/api/v1/auth/ws-ticket"))
+        .bearer_auth(&cust2.access_token)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(
+        mint_after.status(),
+        StatusCode::UNAUTHORIZED,
+        "deactivated user cannot mint tickets (session check fails closed)"
+    );
+
+    // --- 3. Database failure during revalidation fails closed (connection is
+    //        closed, never silently continued). ---
+    let (_, _, cust3) = srv
+        .register_and_verify_customer(&format!("rv3-{tag}"))
+        .await;
+    let ticket3 = mint_ticket_via_api(&srv, &cust3.access_token).await;
+    let mut ws3 = TestWsClient::connect(
+        srv.addr,
+        &format!("/ws/v1/events?ticket={}", ticket3.ticket),
+        None,
+    )
+    .await
+    .expect("connect before pool close");
+    let _ = ws3.next_text_frame().await.unwrap();
+
+    pool.close().await;
+    let closed = tokio::time::timeout(Duration::from_secs(3), async {
+        loop {
+            match ws3.read_frame().await {
+                Ok(WsFrame::Close(_)) => return true,
+                Ok(_) => {}
+                Err(_) => return true,
+            }
+        }
+    })
+    .await
+    .expect("timed out waiting for fail-closed close after DB loss");
+    assert!(closed, "DB revalidation failure must close the connection");
+}
+
+#[tokio::test]
+#[ignore = "Requires live PostgreSQL 18.6 at DATABASE_URL"]
+async fn pg18_ws_m47_rbac_room_isolation_role_heal_and_reconnection() {
+    let pool = setup_pool().await;
+    let env_overrides = HashMap::new();
+    let srv = TestServer::spawn_with_options(
+        pool.clone(),
+        env_overrides,
+        false,
+        Some(Duration::from_millis(50)),
+    )
+    .await;
+    let tag = &new_uuid_v4().simple().to_string()[..8];
+
+    let (_, owner_tokens) = srv.bootstrap_and_login_owner(tag).await;
+    let (kds_id, kds_tokens) = srv
+        .create_and_login_kitchen_staff(&owner_tokens.access_token, tag)
+        .await;
+    let (cust_a_id, _, cust_a_tokens) =
+        srv.register_and_verify_customer(&format!("ra-{tag}")).await;
+    let (_, _, cust_b_tokens) = srv.register_and_verify_customer(&format!("rb-{tag}")).await;
+
+    // Customer A connects via one-time ticket (RBAC isolation path).
+    let ticket_a = mint_ticket_via_api(&srv, &cust_a_tokens.access_token).await;
+    let mut ws_a = TestWsClient::connect(
+        srv.addr,
+        &format!("/ws/v1/events?ticket={}", ticket_a.ticket),
+        None,
+    )
+    .await
+    .expect("customer ticket connect");
+    let init: WsEventsFrame = serde_json::from_str(&ws_a.next_text_frame().await.unwrap()).unwrap();
+    assert_eq!(init.frame_type, "HEARTBEAT");
+
+    // KDS connects via bearer for the delivery comparison.
+    let mut ws_kds =
+        TestWsClient::connect(srv.addr, "/ws/v1/events", Some(&kds_tokens.access_token))
+            .await
+            .unwrap();
+    let _ = ws_kds.next_text_frame().await.unwrap();
+
+    let hw = srv
+        .state
+        .realtime_event_service
+        .current_high_water_seq()
+        .await
+        .unwrap();
+    let order_id = new_uuid_v4();
+    let kds_event = RealtimeEventDto {
+        event_id: new_uuid_v4().to_string(),
+        stream_seq: hw + 1,
+        event_type: "ORDER_PLACED".to_owned(),
+        aggregate_type: "ORDER".to_owned(),
+        aggregate_id: order_id.to_string(),
+        aggregate_version: 1,
+        payload: serde_json::Map::new(), // no customer_id -> KDS + owner rooms only
+        sequenced_at: None,
+        created_at: chrono::Utc::now().to_rfc3339(),
+    };
+    assert!(srv
+        .state
+        .realtime_hub
+        .dispatch_serialized(&serde_json::to_string(&kds_event).unwrap()));
+
+    let fk = next_ws_events_frame(&mut ws_kds).await;
+    assert_eq!(fk.events[0].aggregate_id, order_id.to_string());
+    // Customer A must NOT receive the KDS/owner-room event.
+    assert_only_heartbeats(&mut ws_a, Duration::from_millis(220)).await;
+
+    // Cross-user: a private notification for customer A never reaches the
+    // customer B socket, and vice versa via the HTTP replay of B.
+    let notif = RealtimeEventDto {
+        event_id: new_uuid_v4().to_string(),
+        stream_seq: hw + 2,
+        event_type: "NOTIFICATION_CREATED".to_owned(),
+        aggregate_type: "NOTIFICATION".to_owned(),
+        aggregate_id: new_uuid_v4().to_string(),
+        aggregate_version: 1,
+        payload: {
+            let mut m = serde_json::Map::new();
+            m.insert(
+                "user_id".to_owned(),
+                serde_json::Value::String(cust_a_id.to_string()),
+            );
+            m
+        },
+        sequenced_at: None,
+        created_at: chrono::Utc::now().to_rfc3339(),
+    };
+    assert!(srv
+        .state
+        .realtime_hub
+        .dispatch_serialized(&serde_json::to_string(&notif).unwrap()));
+    let fa = next_ws_events_frame(&mut ws_a).await;
+    assert_eq!(fa.events[0].event_type, "notification.created");
+
+    let ticket_b = mint_ticket_via_api(&srv, &cust_b_tokens.access_token).await;
+    let mut ws_b = TestWsClient::connect(
+        srv.addr,
+        &format!("/ws/v1/events?ticket={}", ticket_b.ticket),
+        None,
+    )
+    .await
+    .unwrap();
+    let _ = ws_b.next_text_frame().await.unwrap();
+    assert_only_heartbeats(&mut ws_b, Duration::from_millis(220)).await;
+
+    // Role change healing (accepted M4.5 policy, WS side): demote the KDS
+    // account in the DB, refresh (re-reads the DB role), reconnect with a new
+    // ticket -> the KDS room is gone from the authorized rooms.
+    sqlx::query(
+        "UPDATE staff SET role_id = (SELECT id FROM roles WHERE code = 'CUSTOMER') WHERE user_id = $1",
+    )
+    .bind(kds_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let refresh_resp = srv
+        .client
+        .post(srv.url("/api/v1/auth/refresh"))
+        .json(&pizzora_auth::RefreshTokenRequest {
+            refresh_token: kds_tokens.refresh_token.clone(),
+        })
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(refresh_resp.status(), StatusCode::OK);
+    let healed: pizzora_auth::AuthTokensResponse = refresh_resp.json().await.unwrap();
+    assert_eq!(healed.user.role, pizzora_core::UserRole::Customer);
+
+    let healed_ticket = mint_ticket_via_api(&srv, &healed.access_token).await;
+    let mut ws_healed = TestWsClient::connect(
+        srv.addr,
+        &format!("/ws/v1/events?ticket={}", healed_ticket.ticket),
+        None,
+    )
+    .await
+    .unwrap();
+    let _ = ws_healed.next_text_frame().await.unwrap();
+
+    let kds_event2 = RealtimeEventDto {
+        event_id: new_uuid_v4().to_string(),
+        stream_seq: hw + 3,
+        event_type: "ORDER_PLACED".to_owned(),
+        aggregate_type: "ORDER".to_owned(),
+        aggregate_id: new_uuid_v4().to_string(),
+        aggregate_version: 1,
+        payload: serde_json::Map::new(),
+        sequenced_at: None,
+        created_at: chrono::Utc::now().to_rfc3339(),
+    };
+    assert!(srv
+        .state
+        .realtime_hub
+        .dispatch_serialized(&serde_json::to_string(&kds_event2).unwrap()));
+    assert_only_heartbeats(&mut ws_healed, Duration::from_millis(220)).await;
+
+    // Reconnection with a fresh ticket works; the old consumed ticket fails.
+    let reconnect_ticket = mint_ticket_via_api(&srv, &cust_a_tokens.access_token).await;
+    let mut ws_reconnect = TestWsClient::connect(
+        srv.addr,
+        &format!("/ws/v1/events?ticket={}", reconnect_ticket.ticket),
+        None,
+    )
+    .await
+    .expect("reconnection with a fresh ticket must succeed");
+    let _ = ws_reconnect.next_text_frame().await.unwrap();
+    let _ = ws_reconnect.send_close().await;
+    let replay = TestWsClient::connect(
+        srv.addr,
+        &format!("/ws/v1/events?ticket={}", reconnect_ticket.ticket),
+        None,
+    )
+    .await
+    .expect_err("consumed reconnect ticket must never be reused");
+    assert!(replay.starts_with("HTTP/1.1 401 "), "got: {replay}");
+
+    let _ = ws_a.send_close().await;
+    let _ = ws_b.send_close().await;
+    let _ = ws_kds.send_close().await;
+    let _ = ws_healed.send_close().await;
+}
