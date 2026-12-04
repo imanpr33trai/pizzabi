@@ -16,16 +16,18 @@ use pizzora_api::dto::{
 };
 use pizzora_api::error::ApiErrorEnvelope;
 use pizzora_auth::{
-    AuthTokensResponse, CryptoTokens, ForgotPasswordRequest, LoginRequest, MessageResponse,
-    RefreshTokenRequest, ResendVerificationRequest, ResetPasswordRequest, VerifyEmailRequest,
-    WsTicketResponse,
+    AuthTokensResponse, CreateStaffRequest, CryptoTokens, ForgotPasswordRequest, LoginRequest,
+    MessageResponse, RefreshTokenRequest, ResendVerificationRequest, ResetPasswordRequest,
+    VerifyEmailRequest, WsTicketResponse,
 };
-use pizzora_core::{FulfillmentType, OrderStatus, PaymentMethod, PaymentStatus, ScheduleType};
+use pizzora_core::{
+    FulfillmentType, OrderStatus, PaymentMethod, PaymentStatus, ScheduleType, UserRole,
+};
 use pizzora_db::{
     new_uuid_v4, AddressDto, AuditLogsResponse, AvailableCouponsResponse, CouponDto,
     MarkAllNotificationsReadResponse, MarkNotificationReadResponse, NotificationDeliveryStatus,
-    NotificationInboxResponse, NotificationPreferencesDto, OrderDetailDto, UpdateProfileRequest,
-    UpsertAddressRequest, UserProfileDto,
+    NotificationInboxResponse, NotificationPreferencesDto, OrderDetailDto, StaffMemberDto,
+    UpdateProfileRequest, UpdateStaffRequest, UpsertAddressRequest, UserProfileDto,
 };
 use pizzora_payments::{
     compute_hmac_sha256_hex, FailPaymentAttemptRequest, OrderPaymentStatusResponse,
@@ -2505,4 +2507,970 @@ async fn pg18_rate_limiting_enforced_on_credential_and_email_routes() {
     );
 
     let _ = owner;
+}
+
+async fn assert_api_error(resp: reqwest::Response, expected: StatusCode, code: &str) {
+    let status = resp.status();
+    let body = resp.text().await.unwrap_or_default();
+    assert_eq!(status, expected, "unexpected status; body: {body}");
+    let envelope: ApiErrorEnvelope =
+        serde_json::from_str(&body).expect("expected an ApiErrorEnvelope body");
+    assert_eq!(
+        envelope.error.code, code,
+        "unexpected error code; body: {body}"
+    );
+}
+
+#[tokio::test]
+#[ignore = "Requires live PostgreSQL 18.6 at DATABASE_URL"]
+async fn pg18_m45_privilege_escalation_staff_lifecycle_and_mass_assignment() {
+    let pool = setup_pool().await;
+    let srv = TestServer::spawn_default(pool).await;
+    let tag = &new_uuid_v4().simple().to_string()[..8];
+
+    let (owner_id, owner_tokens) = srv.bootstrap_and_login_owner(tag).await;
+    let (customer_id, customer_email, customer_tokens) = srv
+        .register_and_verify_customer(&format!("m45-cust-{tag}"))
+        .await;
+    let (kds_id, kds_tokens) = srv
+        .create_and_login_kitchen_staff(&owner_tokens.access_token, tag)
+        .await;
+
+    // --- Privilege boundaries: customer and KDS cannot reach owner surfaces ---
+    for token in [&customer_tokens.access_token, &kds_tokens.access_token] {
+        let resp = srv
+            .client
+            .get(srv.url("/api/v1/owner/staff"))
+            .bearer_auth(token)
+            .send()
+            .await
+            .unwrap();
+        assert_api_error(resp, StatusCode::FORBIDDEN, "MISSING_PERMISSION").await;
+
+        let resp = srv
+            .client
+            .get(srv.url("/api/v1/owner/dashboard"))
+            .bearer_auth(token)
+            .send()
+            .await
+            .unwrap();
+        assert_api_error(resp, StatusCode::FORBIDDEN, "MISSING_PERMISSION").await;
+    }
+
+    let resp = srv
+        .client
+        .get(srv.url("/api/v1/kds/tickets"))
+        .bearer_auth(&customer_tokens.access_token)
+        .send()
+        .await
+        .unwrap();
+    assert_api_error(resp, StatusCode::FORBIDDEN, "MISSING_PERMISSION").await;
+
+    let resp = srv
+        .client
+        .get(srv.url("/api/v1/kds/tickets"))
+        .bearer_auth(&kds_tokens.access_token)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+
+    // A customer/KDS cannot create staff (privilege escalation attempt).
+    let escalation_body = CreateStaffRequest {
+        email: format!("m45-escalate-{}@pizzora.test", new_uuid_v4()),
+        password: "StaffPass!2026".to_owned(),
+        full_name: "Escalation Attempt".to_owned(),
+        phone: "9812345678".to_owned(),
+        role: UserRole::Owner,
+        employee_code: format!("ESC-{}", &new_uuid_v4().simple().to_string()[..6]),
+    };
+    for token in [&customer_tokens.access_token, &kds_tokens.access_token] {
+        let resp = srv
+            .client
+            .post(srv.url("/api/v1/owner/staff"))
+            .bearer_auth(token)
+            .json(&escalation_body)
+            .send()
+            .await
+            .unwrap();
+        assert_api_error(resp, StatusCode::FORBIDDEN, "MISSING_PERMISSION").await;
+    }
+
+    // KDS cannot update staff either.
+    let resp = srv
+        .client
+        .patch(srv.url(&format!("/api/v1/owner/staff/{kds_id}")))
+        .bearer_auth(&kds_tokens.access_token)
+        .json(&UpdateStaffRequest {
+            role: Some(UserRole::Owner),
+            ..Default::default()
+        })
+        .send()
+        .await
+        .unwrap();
+    assert_api_error(resp, StatusCode::FORBIDDEN, "MISSING_PERMISSION").await;
+
+    // --- Staff role whitelist and target validation ---
+    let customer_role_body = CreateStaffRequest {
+        email: format!("m45-customer-role-{}@pizzora.test", new_uuid_v4()),
+        password: "StaffPass!2026".to_owned(),
+        full_name: "Customer Role".to_owned(),
+        phone: "9812345679".to_owned(),
+        role: UserRole::Customer,
+        employee_code: format!("CUS-{}", &new_uuid_v4().simple().to_string()[..6]),
+    };
+    let resp = srv
+        .client
+        .post(srv.url("/api/v1/owner/staff"))
+        .bearer_auth(&owner_tokens.access_token)
+        .json(&customer_role_body)
+        .send()
+        .await
+        .unwrap();
+    assert_api_error(resp, StatusCode::BAD_REQUEST, "INVALID_STAFF_ROLE").await;
+
+    let unknown_role_body = json!({
+        "email": format!("m45-unknown-role-{}@pizzora.test", new_uuid_v4()),
+        "password": "StaffPass!2026",
+        "full_name": "Unknown Role",
+        "phone": "9812345680",
+        "role": "SUPERADMIN",
+        "employee_code": format!("UNK-{}", &new_uuid_v4().simple().to_string()[..6]),
+    });
+    let resp = srv
+        .client
+        .post(srv.url("/api/v1/owner/staff"))
+        .bearer_auth(&owner_tokens.access_token)
+        .json(&unknown_role_body)
+        .send()
+        .await
+        .unwrap();
+    assert_api_error(resp, StatusCode::BAD_REQUEST, "MALFORMED_REQUEST").await;
+
+    let resp = srv
+        .client
+        .patch(srv.url(&format!("/api/v1/owner/staff/{kds_id}")))
+        .bearer_auth(&owner_tokens.access_token)
+        .json(&UpdateStaffRequest {
+            role: Some(UserRole::Customer),
+            ..Default::default()
+        })
+        .send()
+        .await
+        .unwrap();
+    assert_api_error(resp, StatusCode::BAD_REQUEST, "INVALID_STAFF_ROLE").await;
+
+    let resp = srv
+        .client
+        .patch(srv.url(&format!("/api/v1/owner/staff/{customer_id}")))
+        .bearer_auth(&owner_tokens.access_token)
+        .json(&UpdateStaffRequest {
+            full_name: Some("Not Staff".to_owned()),
+            ..Default::default()
+        })
+        .send()
+        .await
+        .unwrap();
+    assert_api_error(resp, StatusCode::NOT_FOUND, "STAFF_NOT_FOUND").await;
+
+    // Owner may edit the staff profile without changing role.
+    let resp = srv
+        .client
+        .patch(srv.url(&format!("/api/v1/owner/staff/{kds_id}")))
+        .bearer_auth(&owner_tokens.access_token)
+        .json(&UpdateStaffRequest {
+            full_name: Some("Chef Renamed".to_owned()),
+            phone: Some("9898989898".to_owned()),
+            ..Default::default()
+        })
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let updated: StaffMemberDto = resp.json().await.unwrap();
+    assert_eq!(updated.full_name, "Chef Renamed");
+    assert_eq!(updated.phone, "9898989898");
+    assert_eq!(updated.role, UserRole::KitchenStaff);
+
+    // --- Deactivation revokes sessions and refresh tokens immediately ---
+    let resp = srv
+        .client
+        .patch(srv.url(&format!("/api/v1/owner/staff/{kds_id}")))
+        .bearer_auth(&owner_tokens.access_token)
+        .json(&UpdateStaffRequest {
+            is_active: Some(false),
+            ..Default::default()
+        })
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let deactivated: StaffMemberDto = resp.json().await.unwrap();
+    assert!(!deactivated.is_active);
+
+    let resp = srv
+        .client
+        .get(srv.url("/api/v1/kds/tickets"))
+        .bearer_auth(&kds_tokens.access_token)
+        .send()
+        .await
+        .unwrap();
+    assert_api_error(resp, StatusCode::UNAUTHORIZED, "SESSION_REVOKED").await;
+
+    let resp = srv
+        .client
+        .post(srv.url("/api/v1/auth/refresh"))
+        .json(&RefreshTokenRequest {
+            refresh_token: kds_tokens.refresh_token.clone(),
+        })
+        .send()
+        .await
+        .unwrap();
+    assert_api_error(resp, StatusCode::UNAUTHORIZED, "REFRESH_TOKEN_REUSED").await;
+
+    // --- Mass assignment: extra profile fields are ignored ---
+    let resp = srv
+        .client
+        .patch(srv.url("/api/v1/me"))
+        .bearer_auth(&customer_tokens.access_token)
+        .json(&json!({
+            "full_name": "Asha Hardened",
+            "phone": "9123456780",
+            "role": "OWNER",
+            "is_active": false,
+            "email_verified": false,
+            "email": "attacker@example.com",
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let me: UserProfileDto = resp.json().await.unwrap();
+    assert_eq!(me.full_name, "Asha Hardened");
+    assert_eq!(me.phone, "9123456780");
+    assert_eq!(me.email, customer_email);
+    assert_eq!(me.role, UserRole::Customer);
+    assert!(me.is_active);
+    assert!(me.email_verified);
+
+    let db_email: String = sqlx::query_scalar("SELECT email FROM users WHERE id = $1")
+        .bind(customer_id)
+        .fetch_one(&srv.pool)
+        .await
+        .unwrap();
+    assert_eq!(db_email, customer_email);
+    let db_active: bool = sqlx::query_scalar("SELECT is_active FROM users WHERE id = $1")
+        .bind(customer_id)
+        .fetch_one(&srv.pool)
+        .await
+        .unwrap();
+    assert!(db_active);
+
+    let resp = srv
+        .client
+        .get(srv.url("/api/v1/owner/staff"))
+        .bearer_auth(&customer_tokens.access_token)
+        .send()
+        .await
+        .unwrap();
+    assert_api_error(resp, StatusCode::FORBIDDEN, "MISSING_PERMISSION").await;
+
+    // The bootstrap owner remains intact after the escalation attempts.
+    let resp = srv
+        .client
+        .get(srv.url("/api/v1/owner/staff"))
+        .bearer_auth(&owner_tokens.access_token)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let staff: Vec<StaffMemberDto> = resp.json().await.unwrap();
+    assert!(staff.iter().any(|s| s.user_id == owner_id.to_string()));
+}
+
+#[tokio::test]
+#[ignore = "Requires live PostgreSQL 18.6 at DATABASE_URL"]
+async fn pg18_m45_idor_cross_user_orders_payments_notifications_and_addresses() {
+    let pool = setup_pool().await;
+    let srv = TestServer::spawn_default(pool).await;
+    let tag = &new_uuid_v4().simple().to_string()[..8];
+
+    let (customer_a_id, _, customer_a) = srv
+        .register_and_verify_customer(&format!("m45-idor-a-{tag}"))
+        .await;
+    let (customer_b_id, _, customer_b) = srv
+        .register_and_verify_customer(&format!("m45-idor-b-{tag}"))
+        .await;
+
+    // Seed a PLACED COD order owned by customer A.
+    let order_id = new_uuid_v4();
+    let order_item_id = new_uuid_v4();
+    let order_number = format!(
+        "M45-{}",
+        &order_id.simple().to_string()[..10].to_uppercase()
+    );
+    sqlx::query(
+        r#"
+        INSERT INTO orders (
+            id, order_number, customer_id, idempotency_key, request_hash,
+            fulfillment_type, schedule_type, status, version,
+            subtotal_paise, discount_paise, delivery_fee_paise, tax_paise, total_paise,
+            gst_bps_snapshot, expires_at
+        ) VALUES ($1, $2, $3, $4, 'req_hash', 'PICKUP', 'ASAP', 'PLACED', 1,
+                  50000, 0, 0, 0, 50000, 500, NOW() + INTERVAL '15 minutes')
+        "#,
+    )
+    .bind(order_id)
+    .bind(&order_number)
+    .bind(customer_a_id)
+    .bind(format!("m45-cod-{order_id}"))
+    .execute(&srv.pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        r#"
+        INSERT INTO order_items (
+            id, order_id, product_id, product_name_snapshot, variant_size_snapshot,
+            crust_name_snapshot, toppings_snapshot, unit_price_paise, quantity, line_total_paise
+        ) VALUES ($1, $2, $3, 'M45 Pizza', 'MEDIUM', 'CLASSIC', '[]'::jsonb, 50000, 1, 50000)
+        "#,
+    )
+    .bind(order_item_id)
+    .bind(order_id)
+    .bind(new_uuid_v4())
+    .execute(&srv.pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        r#"
+        INSERT INTO payments (
+            id, order_id, method, status, amount_paise, captured_paise, refunded_paise, currency
+        ) VALUES ($1, $2, 'COD', 'COD_PENDING', 50000, 0, 0, 'INR')
+        "#,
+    )
+    .bind(new_uuid_v4())
+    .bind(order_id)
+    .execute(&srv.pool)
+    .await
+    .unwrap();
+
+    // Seed a PENDING_PAYMENT Razorpay order owned by customer A with a
+    // gateway-bound attempt so a valid signature reaches the ownership check.
+    let razorpay_order_id = new_uuid_v4();
+    let razorpay_payment_id = new_uuid_v4();
+    let razorpay_attempt_id = new_uuid_v4();
+    let gateway_order_id = format!(
+        "order_m45_{}",
+        &razorpay_order_id.simple().to_string()[..12]
+    );
+    let gateway_payment_id = format!(
+        "pay_m45_{}",
+        &razorpay_payment_id.simple().to_string()[..12]
+    );
+    let razorpay_order_number = format!(
+        "M45-{}",
+        &razorpay_order_id.simple().to_string()[..10].to_uppercase()
+    );
+    sqlx::query(
+        r#"
+        INSERT INTO orders (
+            id, order_number, customer_id, idempotency_key, request_hash,
+            fulfillment_type, schedule_type, status, version,
+            subtotal_paise, discount_paise, delivery_fee_paise, tax_paise, total_paise,
+            gst_bps_snapshot, expires_at
+        ) VALUES ($1, $2, $3, $4, 'req_hash', 'PICKUP', 'ASAP', 'PENDING_PAYMENT', 1,
+                  50000, 0, 0, 0, 50000, 500, NOW() + INTERVAL '15 minutes')
+        "#,
+    )
+    .bind(razorpay_order_id)
+    .bind(&razorpay_order_number)
+    .bind(customer_a_id)
+    .bind(format!("m45-rzp-{razorpay_order_id}"))
+    .execute(&srv.pool)
+    .await
+    .unwrap();
+    let razorpay_payment_row_id = new_uuid_v4();
+    sqlx::query(
+        r#"
+        INSERT INTO payments (
+            id, order_id, method, status, amount_paise, captured_paise, refunded_paise, currency
+        ) VALUES ($1, $2, 'RAZORPAY', 'UNPAID', 50000, 0, 0, 'INR')
+        "#,
+    )
+    .bind(razorpay_payment_row_id)
+    .bind(razorpay_order_id)
+    .execute(&srv.pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        r#"
+        INSERT INTO payment_attempts (
+            id, payment_id, attempt_number, method, status, amount_paise,
+            idempotency_receipt, gateway_order_id, expires_at
+        ) VALUES ($1, $2, 1, 'RAZORPAY', 'AWAITING_CUSTOMER_PAYMENT', 50000,
+                  $3, $4, NOW() + INTERVAL '15 minutes')
+        "#,
+    )
+    .bind(razorpay_attempt_id)
+    .bind(razorpay_payment_row_id)
+    .bind(format!("m45-receipt-{razorpay_attempt_id}"))
+    .bind(&gateway_order_id)
+    .execute(&srv.pool)
+    .await
+    .unwrap();
+
+    // --- Order read / cancel / reorder IDOR ---
+    let resp = srv
+        .client
+        .get(srv.url(&format!("/api/v1/orders/{order_id}")))
+        .bearer_auth(&customer_b.access_token)
+        .send()
+        .await
+        .unwrap();
+    assert_api_error(resp, StatusCode::FORBIDDEN, "FORBIDDEN").await;
+
+    let resp = srv
+        .client
+        .get(srv.url(&format!("/api/v1/orders/{order_id}")))
+        .bearer_auth(&customer_a.access_token)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let detail: OrderDetailDto = resp.json().await.unwrap();
+    assert_eq!(detail.id, order_id.to_string());
+    assert_eq!(detail.status, OrderStatus::Placed);
+
+    let resp = srv
+        .client
+        .post(srv.url(&format!("/api/v1/orders/{order_id}/cancel")))
+        .bearer_auth(&customer_b.access_token)
+        .json(&CancelOrderRequest {
+            reason: Some("IDOR attempt".to_owned()),
+        })
+        .send()
+        .await
+        .unwrap();
+    assert_api_error(resp, StatusCode::FORBIDDEN, "FORBIDDEN").await;
+    let status: String = sqlx::query_scalar("SELECT status FROM orders WHERE id = $1")
+        .bind(order_id)
+        .fetch_one(&srv.pool)
+        .await
+        .unwrap();
+    assert_eq!(status, "PLACED");
+
+    let resp = srv
+        .client
+        .post(srv.url(&format!("/api/v1/orders/{order_id}/reorder")))
+        .bearer_auth(&customer_b.access_token)
+        .send()
+        .await
+        .unwrap();
+    assert_api_error(resp, StatusCode::FORBIDDEN, "FORBIDDEN").await;
+    let cart: CartResponseDto = srv
+        .client
+        .get(srv.url("/api/v1/cart"))
+        .bearer_auth(&customer_b.access_token)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert!(
+        cart.items.is_empty(),
+        "cross-user reorder mutated the attacker cart"
+    );
+
+    // --- Payment read / retry / fail / verify IDOR ---
+    let resp = srv
+        .client
+        .get(srv.url(&format!("/api/v1/orders/{razorpay_order_id}/payment")))
+        .bearer_auth(&customer_b.access_token)
+        .send()
+        .await
+        .unwrap();
+    assert_api_error(resp, StatusCode::FORBIDDEN, "FORBIDDEN").await;
+
+    let resp = srv
+        .client
+        .post(srv.url(&format!(
+            "/api/v1/orders/{razorpay_order_id}/payments/retry"
+        )))
+        .bearer_auth(&customer_b.access_token)
+        .header("idempotency-key", format!("m45-retry-{tag}"))
+        .send()
+        .await
+        .unwrap();
+    assert_api_error(resp, StatusCode::FORBIDDEN, "FORBIDDEN").await;
+
+    let resp = srv
+        .client
+        .post(srv.url(&format!("/api/v1/orders/{razorpay_order_id}/payments/fail")))
+        .bearer_auth(&customer_b.access_token)
+        .json(&FailPaymentAttemptRequest {
+            attempt_id: Some(razorpay_attempt_id.to_string()),
+            gateway_order_id: Some(gateway_order_id.clone()),
+            failure_code: Some("IDOR".to_owned()),
+            failure_reason: Some("IDOR attempt".to_owned()),
+        })
+        .send()
+        .await
+        .unwrap();
+    assert_api_error(resp, StatusCode::FORBIDDEN, "FORBIDDEN").await;
+
+    let signature = compute_hmac_sha256_hex(
+        format!("{gateway_order_id}|{gateway_payment_id}").as_bytes(),
+        srv.config.razorpay.key_secret(),
+    );
+    let resp = srv
+        .client
+        .post(srv.url("/api/v1/payments/razorpay/verify"))
+        .bearer_auth(&customer_b.access_token)
+        .json(&VerifyRazorpayPaymentRequest {
+            order_id: razorpay_order_id.to_string(),
+            razorpay_order_id: gateway_order_id.clone(),
+            razorpay_payment_id: gateway_payment_id.clone(),
+            razorpay_signature: signature,
+        })
+        .send()
+        .await
+        .unwrap();
+    assert_api_error(resp, StatusCode::FORBIDDEN, "FORBIDDEN").await;
+
+    let payment_status: String = sqlx::query_scalar("SELECT status FROM payments WHERE id = $1")
+        .bind(razorpay_payment_row_id)
+        .fetch_one(&srv.pool)
+        .await
+        .unwrap();
+    assert_eq!(payment_status, "UNPAID");
+    let attempt_count: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM payment_attempts WHERE payment_id = $1")
+            .bind(razorpay_payment_row_id)
+            .fetch_one(&srv.pool)
+            .await
+            .unwrap();
+    assert_eq!(attempt_count, 1);
+    let event_count: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM payment_events WHERE gateway_event_id = $1")
+            .bind(format!("client_verify:{gateway_payment_id}"))
+            .fetch_one(&srv.pool)
+            .await
+            .unwrap();
+    assert_eq!(event_count, 0);
+
+    // Owner of the order can read its payment state.
+    let resp = srv
+        .client
+        .get(srv.url(&format!("/api/v1/orders/{razorpay_order_id}/payment")))
+        .bearer_auth(&customer_a.access_token)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let _: OrderPaymentStatusResponse = resp.json().await.unwrap();
+
+    // Owner of the order can cancel it; the cross-user attempts above did not.
+    let resp = srv
+        .client
+        .post(srv.url(&format!("/api/v1/orders/{order_id}/cancel")))
+        .bearer_auth(&customer_a.access_token)
+        .json(&CancelOrderRequest {
+            reason: Some("Customer cancel".to_owned()),
+        })
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let cancelled: OrderDetailDto = resp.json().await.unwrap();
+    assert_eq!(cancelled.status, OrderStatus::Cancelled);
+
+    // --- Address IDOR ---
+    let resp = srv
+        .client
+        .post(srv.url("/api/v1/me/addresses"))
+        .bearer_auth(&customer_a.access_token)
+        .json(&UpsertAddressRequest {
+            label: "Home".to_owned(),
+            line1: "100ft Road".to_owned(),
+            line2: None,
+            landmark: None,
+            pincode: "560038".to_owned(),
+            city: "Bengaluru".to_owned(),
+            is_default: true,
+        })
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::CREATED);
+    let address: AddressDto = resp.json().await.unwrap();
+
+    let resp = srv
+        .client
+        .patch(srv.url(&format!("/api/v1/me/addresses/{}", address.id)))
+        .bearer_auth(&customer_b.access_token)
+        .json(&UpsertAddressRequest {
+            label: "Hijacked".to_owned(),
+            line1: "Attacker Lane".to_owned(),
+            line2: None,
+            landmark: None,
+            pincode: "560001".to_owned(),
+            city: "Bengaluru".to_owned(),
+            is_default: true,
+        })
+        .send()
+        .await
+        .unwrap();
+    assert_api_error(resp, StatusCode::NOT_FOUND, "ADDRESS_NOT_FOUND").await;
+
+    let resp = srv
+        .client
+        .delete(srv.url(&format!("/api/v1/me/addresses/{}", address.id)))
+        .bearer_auth(&customer_b.access_token)
+        .send()
+        .await
+        .unwrap();
+    assert_api_error(resp, StatusCode::NOT_FOUND, "ADDRESS_NOT_FOUND").await;
+
+    let addresses: Vec<AddressDto> = srv
+        .client
+        .get(srv.url("/api/v1/me/addresses"))
+        .bearer_auth(&customer_a.access_token)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let retained = addresses
+        .iter()
+        .find(|a| a.id == address.id)
+        .expect("owner address must survive cross-user mutations");
+    assert_eq!(retained.label, "Home");
+
+    // --- Notification IDOR ---
+    let notification_id = new_uuid_v4();
+    sqlx::query(
+        r#"
+        INSERT INTO notification_inbox (
+            id, user_id, event_id, title, body, category, is_read, delivery_status
+        ) VALUES ($1, $2, $3, 'M45 notification', 'Body', 'ORDER', FALSE, 'SENT_WS')
+        "#,
+    )
+    .bind(notification_id)
+    .bind(customer_a_id)
+    .bind(new_uuid_v4())
+    .execute(&srv.pool)
+    .await
+    .unwrap();
+
+    let resp = srv
+        .client
+        .post(srv.url(&format!("/api/v1/notifications/{notification_id}/read")))
+        .bearer_auth(&customer_b.access_token)
+        .send()
+        .await
+        .unwrap();
+    assert_api_error(resp, StatusCode::NOT_FOUND, "NOTIFICATION_NOT_FOUND").await;
+    let is_read: bool = sqlx::query_scalar("SELECT is_read FROM notification_inbox WHERE id = $1")
+        .bind(notification_id)
+        .fetch_one(&srv.pool)
+        .await
+        .unwrap();
+    assert!(!is_read);
+
+    let resp = srv
+        .client
+        .post(srv.url(&format!("/api/v1/notifications/{notification_id}/read")))
+        .bearer_auth(&customer_a.access_token)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let marked: MarkNotificationReadResponse = resp.json().await.unwrap();
+    assert!(marked.notification.is_read);
+
+    // Customer B's order list never exposes customer A's orders.
+    let resp = srv
+        .client
+        .get(srv.url("/api/v1/orders"))
+        .bearer_auth(&customer_b.access_token)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let body: serde_json::Value = resp.json().await.unwrap();
+    assert!(!body.to_string().contains(&order_id.to_string()));
+    assert!(!body.to_string().contains(&razorpay_order_id.to_string()));
+    let _ = customer_b_id;
+}
+
+#[tokio::test]
+#[ignore = "Requires live PostgreSQL 18.6 at DATABASE_URL"]
+async fn pg18_m45_role_change_staleness_revocation_and_cold_cache_authority() {
+    let pool = setup_pool().await;
+    let srv = TestServer::spawn_default(pool).await;
+    let tag = &new_uuid_v4().simple().to_string()[..8];
+
+    let (owner_id, owner_tokens) = srv.bootstrap_and_login_owner(tag).await;
+    let (kds_id, kds_tokens) = srv
+        .create_and_login_kitchen_staff(&owner_tokens.access_token, tag)
+        .await;
+    assert_eq!(kds_tokens.user.role, UserRole::KitchenStaff);
+
+    // Baseline: KDS token works.
+    let resp = srv
+        .client
+        .get(srv.url("/api/v1/kds/tickets"))
+        .bearer_auth(&kds_tokens.access_token)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+
+    // Downgrade the DB role while the JWT is still valid. The JWT role claim
+    // remains authoritative until refresh (bounded by the 900 s access TTL).
+    sqlx::query(
+        "UPDATE staff SET role_id = (SELECT id FROM roles WHERE code = 'CUSTOMER') WHERE user_id = $1",
+    )
+    .bind(kds_id)
+    .execute(&srv.pool)
+    .await
+    .unwrap();
+
+    let resp = srv
+        .client
+        .get(srv.url("/api/v1/kds/tickets"))
+        .bearer_auth(&kds_tokens.access_token)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(
+        resp.status(),
+        StatusCode::OK,
+        "stale access token must stay valid only until its bounded TTL"
+    );
+
+    // Refresh re-reads the role from the DB and mints a CUSTOMER token.
+    let resp = srv
+        .client
+        .post(srv.url("/api/v1/auth/refresh"))
+        .json(&RefreshTokenRequest {
+            refresh_token: kds_tokens.refresh_token.clone(),
+        })
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let downgraded: AuthTokensResponse = resp.json().await.unwrap();
+    assert_eq!(downgraded.user.role, UserRole::Customer);
+    assert_eq!(downgraded.user.id, kds_id.to_string());
+
+    let resp = srv
+        .client
+        .get(srv.url("/api/v1/kds/tickets"))
+        .bearer_auth(&downgraded.access_token)
+        .send()
+        .await
+        .unwrap();
+    assert_api_error(resp, StatusCode::FORBIDDEN, "MISSING_PERMISSION").await;
+
+    // Restore the role; the next refresh re-resolves KITCHEN_STAFF.
+    sqlx::query(
+        "UPDATE staff SET role_id = (SELECT id FROM roles WHERE code = 'KITCHEN_STAFF') WHERE user_id = $1",
+    )
+    .bind(kds_id)
+    .execute(&srv.pool)
+    .await
+    .unwrap();
+
+    let resp = srv
+        .client
+        .post(srv.url("/api/v1/auth/refresh"))
+        .json(&RefreshTokenRequest {
+            refresh_token: downgraded.refresh_token.clone(),
+        })
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let restored: AuthTokensResponse = resp.json().await.unwrap();
+    assert_eq!(restored.user.role, UserRole::KitchenStaff);
+    let resp = srv
+        .client
+        .get(srv.url("/api/v1/kds/tickets"))
+        .bearer_auth(&restored.access_token)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+
+    // API deactivation revokes access and refresh immediately.
+    let resp = srv
+        .client
+        .patch(srv.url(&format!("/api/v1/owner/staff/{kds_id}")))
+        .bearer_auth(&owner_tokens.access_token)
+        .json(&UpdateStaffRequest {
+            is_active: Some(false),
+            ..Default::default()
+        })
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+
+    let resp = srv
+        .client
+        .get(srv.url("/api/v1/kds/tickets"))
+        .bearer_auth(&restored.access_token)
+        .send()
+        .await
+        .unwrap();
+    assert_api_error(resp, StatusCode::UNAUTHORIZED, "SESSION_REVOKED").await;
+
+    let resp = srv
+        .client
+        .post(srv.url("/api/v1/auth/refresh"))
+        .json(&RefreshTokenRequest {
+            refresh_token: restored.refresh_token.clone(),
+        })
+        .send()
+        .await
+        .unwrap();
+    assert_api_error(resp, StatusCode::UNAUTHORIZED, "REFRESH_TOKEN_REUSED").await;
+
+    // Reactivate the staff row (the session stays revoked).
+    let resp = srv
+        .client
+        .patch(srv.url(&format!("/api/v1/owner/staff/{kds_id}")))
+        .bearer_auth(&owner_tokens.access_token)
+        .json(&UpdateStaffRequest {
+            is_active: Some(true),
+            ..Default::default()
+        })
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+
+    // Cold-cache DB authority: a fresh server instance with no cached RBAC
+    // permissions must fail closed when the role loses kds:read.
+    let (_, kds2_tokens) = srv
+        .create_and_login_kitchen_staff(&owner_tokens.access_token, tag)
+        .await;
+
+    // Warm the first server's KITCHEN_STAFF permission cache before the edit.
+    let resp = srv
+        .client
+        .get(srv.url("/api/v1/kds/tickets"))
+        .bearer_auth(&kds2_tokens.access_token)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+
+    sqlx::query(
+        r#"
+        DELETE FROM role_permissions
+        WHERE role_id = (SELECT id FROM roles WHERE code = 'KITCHEN_STAFF')
+          AND permission_id = (SELECT id FROM permissions WHERE code = 'kds:read')
+        "#,
+    )
+    .execute(&srv.pool)
+    .await
+    .unwrap();
+
+    // Documented cache semantics: an already-warm instance keeps the stale
+    // permission set until the 300 s RBAC cache TTL expires. No runtime
+    // permission-administration API exists today, so this only affects
+    // out-of-band SQL/seed edits.
+    let resp = srv
+        .client
+        .get(srv.url("/api/v1/kds/tickets"))
+        .bearer_auth(&kds2_tokens.access_token)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(
+        resp.status(),
+        StatusCode::OK,
+        "warm cache keeps the pre-revocation permission set for at most 300 s"
+    );
+
+    // A cold instance reads the DB and fails closed.
+    let cold_srv = TestServer::spawn_default(srv.pool.clone()).await;
+    let resp = cold_srv
+        .client
+        .get(cold_srv.url("/api/v1/kds/tickets"))
+        .bearer_auth(&kds2_tokens.access_token)
+        .send()
+        .await
+        .unwrap();
+    assert_api_error(resp, StatusCode::FORBIDDEN, "MISSING_PERMISSION").await;
+
+    // Restoring the permission is picked up by a fresh cache. The partially
+    // populated set (other KITCHEN_STAFF permissions remain) was cached by the
+    // first cold instance, so it stays stale until its TTL, not forever.
+    sqlx::query(
+        r#"
+        INSERT INTO role_permissions (role_id, permission_id)
+        SELECT r.id, p.id FROM roles r, permissions p
+        WHERE r.code = 'KITCHEN_STAFF' AND p.code = 'kds:read'
+        ON CONFLICT DO NOTHING
+        "#,
+    )
+    .execute(&srv.pool)
+    .await
+    .unwrap();
+
+    let restored_permissions: i64 = sqlx::query_scalar(
+        r#"
+        SELECT COUNT(*) FROM role_permissions rp
+        JOIN roles r ON r.id = rp.role_id
+        JOIN permissions p ON p.id = rp.permission_id
+        WHERE r.code = 'KITCHEN_STAFF' AND p.code = 'kds:read'
+        "#,
+    )
+    .fetch_one(&srv.pool)
+    .await
+    .unwrap();
+    assert_eq!(restored_permissions, 1, "kds:read must be restored");
+
+    let resp = cold_srv
+        .client
+        .get(cold_srv.url("/api/v1/kds/tickets"))
+        .bearer_auth(&kds2_tokens.access_token)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(
+        resp.status(),
+        StatusCode::FORBIDDEN,
+        "the first cold instance still serves its cached partial set"
+    );
+
+    let fresh_srv = TestServer::spawn_default(srv.pool.clone()).await;
+    let resp = fresh_srv
+        .client
+        .get(fresh_srv.url("/api/v1/kds/tickets"))
+        .bearer_auth(&kds2_tokens.access_token)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(
+        resp.status(),
+        StatusCode::OK,
+        "a cold cache must observe the restored DB permission"
+    );
+
+    // The owner role is unaffected by the KITCHEN_STAFF permission edit.
+    let resp = fresh_srv
+        .client
+        .get(fresh_srv.url("/api/v1/owner/dashboard"))
+        .bearer_auth(&owner_tokens.access_token)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let _ = owner_id;
 }
