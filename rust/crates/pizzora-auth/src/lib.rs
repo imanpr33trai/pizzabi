@@ -469,7 +469,7 @@ mod tests {
             .await
             .is_err());
 
-        // RBAC + WS ticket Redis fallback test
+        // RBAC + WS ticket PostgreSQL-authoritative store test (M4.7)
         let cache = Arc::new(InMemoryCacheStore::new());
         let rbac = AuthorizationService::new(pool.clone(), cache.clone());
         assert!(rbac
@@ -477,7 +477,7 @@ mod tests {
             .await
             .expect("owner perm"));
 
-        let ws_repo = WsTicketRepository::new(pool.clone(), cache.clone(), 30);
+        let ws_repo = WsTicketRepository::new(pool.clone(), 30);
         let ws_svc = WsTicketService::new(ws_repo);
 
         // Relogin cleanly
@@ -502,16 +502,15 @@ mod tests {
             role: claims.role,
         };
 
-        // Fallback to PostgreSQL when Redis unavailable
+        // Tickets are always persisted in PostgreSQL (M4.7): mint, consume
+        // once, and prove replay rejection — even with the ephemeral cache
+        // unavailable, since the cache is no longer consulted at all.
         cache.set_unavailable(true);
-        let ticket = ws_svc
-            .mint_ticket(&principal)
-            .await
-            .expect("pg fallback mint");
+        let ticket = ws_svc.mint_ticket(&principal).await.expect("postgres mint");
         let consumed = ws_svc
             .consume_ticket(&ticket.ticket)
             .await
-            .expect("pg fallback consume")
+            .expect("postgres consume")
             .expect("ticket valid");
         assert_eq!(consumed, principal);
         assert!(ws_svc
@@ -1311,6 +1310,70 @@ mod tests {
                     "dummy hash must verify the fixed dummy password"
                 );
                 assert!(!hasher().verify("not-the-dummy-password", dummy));
+            }
+        }
+
+        // ---------------------------------------------------------------------
+        // M4.7 — WebSocket ticket security properties
+        // ---------------------------------------------------------------------
+        mod ws_ticket_security {
+            use super::*;
+
+            #[test]
+            fn generated_tickets_have_256_bit_url_safe_shape_and_are_unique() {
+                // 32 random bytes -> 43 base64url characters (no padding).
+                let mut seen = std::collections::HashSet::new();
+                for _ in 0..1_000 {
+                    let raw = CryptoTokens::generate_opaque_token(32);
+                    assert_eq!(raw.len(), 43, "43 unpadded base64url chars");
+                    assert!(!raw.contains('='), "no base64 padding in ticket material");
+                    assert!(
+                        raw.bytes()
+                            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_'),
+                        "URL-safe alphabet only: {raw}"
+                    );
+                    assert!(seen.insert(raw), "tickets must never repeat");
+                }
+                assert_eq!(seen.len(), 1_000);
+            }
+
+            #[test]
+            fn ticket_hash_is_deterministic_sha256_and_binds_exact_material() {
+                let raw = CryptoTokens::generate_opaque_token(32);
+                let h1 = CryptoTokens::sha256_hex(&raw);
+                let h2 = CryptoTokens::sha256_hex(&raw);
+                assert_eq!(h1, h2, "same material must hash identically");
+                assert_eq!(h1.len(), 64, "sha256 hex digest length");
+                assert!(
+                    h1.bytes().all(|b| b.is_ascii_hexdigit()),
+                    "lowercase hex digest"
+                );
+                // Whitespace changes the hashed material (trim happens in the
+                // service layer before hashing, so storage/consumption agree).
+                assert_ne!(h1, CryptoTokens::sha256_hex(&format!(" {raw} ")));
+                assert_ne!(h1, CryptoTokens::sha256_hex("another-ticket"));
+            }
+
+            #[test]
+            fn ticket_material_is_not_derived_from_predictable_inputs() {
+                // Tickets minted for the same principal must differ (fresh
+                // CSPRNG draw each time), proving no timestamp/id-derived
+                // determinism.
+                let t1 = CryptoTokens::generate_opaque_token(32);
+                let t2 = CryptoTokens::generate_opaque_token(32);
+                assert_ne!(t1, t2);
+                // And the raw ticket never equals its own hash form.
+                assert_ne!(t1, CryptoTokens::sha256_hex(&t1));
+            }
+
+            #[test]
+            fn helper_enforces_minimum_entropy_of_16_bytes() {
+                // generate_opaque_token clamps to >= 16 bytes even if a caller
+                // asks for less, so ticket entropy can never silently drop.
+                let short = CryptoTokens::generate_opaque_token(4);
+                assert!(short.len() >= 22, "16 bytes -> >= 22 base64url chars");
+                let sixteen = CryptoTokens::generate_opaque_token(16);
+                assert_eq!(sixteen.len(), 22);
             }
         }
     }

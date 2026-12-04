@@ -6,6 +6,7 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 use serde::Deserialize;
+use tracing::warn;
 
 use crate::dto::{EventsReplayResponse, WsEventsFrame};
 use crate::error::{now_iso8601, ApiError};
@@ -158,6 +159,38 @@ async fn handle_ws_connection(
                 }
             }
             _ = heartbeat_interval.tick() => {
+                // M4.7 bounded revocation revalidation: every heartbeat tick
+                // re-checks session revocation and user activity against
+                // PostgreSQL (the authoritative source). Detection is bounded
+                // by the heartbeat interval (20 s by default), not immediate;
+                // database failures close the connection (fail closed) rather
+                // than silently continuing an unvalidated session.
+                match state
+                    .authz_service
+                    .is_session_active(principal.user_id, principal.session_id)
+                    .await
+                {
+                    Ok(true) => {}
+                    Ok(false) => {
+                        warn!(
+                            user_id = %principal.user_id,
+                            session_id = %principal.session_id,
+                            "websocket session revoked or user deactivated; closing connection"
+                        );
+                        let _ = socket.send(Message::Close(None)).await;
+                        break;
+                    }
+                    Err(err) => {
+                        warn!(
+                            error = %err,
+                            user_id = %principal.user_id,
+                            "websocket session revalidation failed; closing connection (fail closed)"
+                        );
+                        let _ = socket.send(Message::Close(None)).await;
+                        break;
+                    }
+                }
+
                 let db_hw = state
                     .realtime_event_service
                     .current_high_water_seq()

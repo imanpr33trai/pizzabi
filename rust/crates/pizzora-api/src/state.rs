@@ -125,11 +125,8 @@ impl AppState {
             hasher,
         );
         let authz_service = AuthorizationService::new(pool.clone(), cache_store.clone());
-        let ws_ticket_repo = WsTicketRepository::new(
-            pool.clone(),
-            cache_store.clone(),
-            config.auth.ws_ticket_ttl_seconds,
-        );
+        let ws_ticket_repo =
+            WsTicketRepository::new(pool.clone(), config.auth.ws_ticket_ttl_seconds);
         let ws_ticket_service = WsTicketService::new(ws_ticket_repo);
 
         let users_service = UsersService::new(pool.clone());

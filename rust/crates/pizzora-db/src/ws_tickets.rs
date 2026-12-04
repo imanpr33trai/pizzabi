@@ -1,13 +1,9 @@
-use std::sync::Arc;
-
 use chrono::{Duration, Utc};
 use pizzora_core::UserRole;
 use sqlx::{PgPool, Row as _};
-use tracing::warn;
 use uuid::Uuid;
 
 use crate::error::DbError;
-use crate::redis::EphemeralCacheStore;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct WsTicketPrincipal {
@@ -16,18 +12,27 @@ pub struct WsTicketPrincipal {
     pub role: UserRole,
 }
 
+/// M4.7: PostgreSQL is the authoritative store for WebSocket tickets.
+///
+/// Ticket state (existence, expiration, one-time consumption) and every
+/// security-relevant join (session ownership, session revocation, user
+/// activity) live in `ws_tickets`/`user_sessions`/`users`. A process-local or
+/// ephemeral cache is deliberately NOT consulted for ticket state: caches can
+/// lose data (fail-open availability drift) or resurrect consumed tickets
+/// after a snapshot restore (replay). Consumption is a single atomic
+/// `UPDATE ... WHERE consumed_at IS NULL AND expires_at > NOW()` guarded by
+/// the session/user joins, so exactly one concurrent consumer can win on any
+/// instance.
 #[derive(Clone)]
 pub struct WsTicketRepository {
     pool: PgPool,
-    cache: Arc<dyn EphemeralCacheStore>,
     ttl_seconds: i64,
 }
 
 impl WsTicketRepository {
-    pub fn new(pool: PgPool, cache: Arc<dyn EphemeralCacheStore>, ttl_seconds: i64) -> Self {
+    pub fn new(pool: PgPool, ttl_seconds: i64) -> Self {
         Self {
             pool,
-            cache,
             ttl_seconds: ttl_seconds.max(1),
         }
     }
@@ -36,95 +41,43 @@ impl WsTicketRepository {
         self.ttl_seconds
     }
 
+    /// Persists only the SHA-256 hash of the ticket; the raw ticket material
+    /// is returned to the client exactly once by the service layer and is
+    /// never stored.
     pub async fn store_hashed_ticket(
         &self,
         ticket_hash: &str,
         principal: &WsTicketPrincipal,
     ) -> Result<(), DbError> {
-        let key = format!("ws_ticket:{ticket_hash}");
-        let payload = format!(
-            "{}|{}|{}",
-            principal.user_id,
-            principal.session_id,
-            user_role_as_str(principal.role)
-        );
-        let stored_in_redis = self
-            .cache
-            .set_ex(&key, self.ttl_seconds as u64, &payload)
-            .await;
-
-        if !stored_in_redis {
-            warn!("Redis unavailable for ws-ticket; falling back to PostgreSQL ws_tickets table");
-            let expires_at = Utc::now() + Duration::seconds(self.ttl_seconds);
-            sqlx::query(
-                r#"
-                INSERT INTO ws_tickets (ticket_hash, user_id, role_code, session_id, expires_at)
-                VALUES ($1, $2, $3, $4, $5)
-                "#,
-            )
-            .bind(ticket_hash)
-            .bind(principal.user_id)
-            .bind(user_role_as_str(principal.role))
-            .bind(principal.session_id)
-            .bind(expires_at)
-            .execute(&self.pool)
-            .await?;
-        }
+        let expires_at = Utc::now() + Duration::seconds(self.ttl_seconds);
+        sqlx::query(
+            r#"
+            INSERT INTO ws_tickets (ticket_hash, user_id, role_code, session_id, expires_at)
+            VALUES ($1, $2, $3, $4, $5)
+            "#,
+        )
+        .bind(ticket_hash)
+        .bind(principal.user_id)
+        .bind(user_role_as_str(principal.role))
+        .bind(principal.session_id)
+        .bind(expires_at)
+        .execute(&self.pool)
+        .await?;
         Ok(())
     }
 
+    /// Atomically consumes a ticket. The conditional `UPDATE` is the single
+    /// serialization point: concurrent consumers (same or different
+    /// instances) race on `consumed_at IS NULL`, so exactly one wins. The
+    /// statement fails closed when the ticket is unknown, already consumed,
+    /// expired, bound to a revoked session, bound to a session owned by a
+    /// different user, or bound to a deactivated user.
     pub async fn consume_hashed_ticket(
         &self,
         ticket_hash: &str,
     ) -> Result<Option<WsTicketPrincipal>, DbError> {
         if ticket_hash.is_empty() {
             return Ok(None);
-        }
-
-        let key = format!("ws_ticket:{ticket_hash}");
-        if let Some(redis_payload) = self.cache.get_del(&key).await {
-            let mut parts = redis_payload.split('|');
-            let Some(user_str) = parts.next() else {
-                return Ok(None);
-            };
-            let Some(session_str) = parts.next() else {
-                return Ok(None);
-            };
-            let Some(role_str) = parts.next() else {
-                return Ok(None);
-            };
-            if parts.next().is_some() {
-                return Ok(None);
-            }
-
-            let Ok(user_id) = Uuid::parse_str(user_str) else {
-                return Ok(None);
-            };
-            let Ok(session_id) = Uuid::parse_str(session_str) else {
-                return Ok(None);
-            };
-            let Some(role) = parse_user_role(role_str) else {
-                return Ok(None);
-            };
-
-            let active: Option<i32> = sqlx::query_scalar(
-                r#"
-                SELECT 1
-                FROM user_sessions s
-                JOIN users u ON u.id = s.user_id
-                WHERE s.id = $1 AND s.user_id = $2 AND s.revoked_at IS NULL AND u.is_active = TRUE
-                "#,
-            )
-            .bind(session_id)
-            .bind(user_id)
-            .fetch_optional(&self.pool)
-            .await?;
-
-            return Ok(active.map(|_| WsTicketPrincipal {
-                user_id,
-                session_id,
-                role,
-            }));
         }
 
         let row = sqlx::query(
@@ -177,5 +130,42 @@ pub fn parse_user_role(raw: &str) -> Option<UserRole> {
         "KITCHEN_STAFF" => Some(UserRole::KitchenStaff),
         "OWNER" => Some(UserRole::Owner),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn lazy_pool() -> PgPool {
+        // connect_lazy never opens a socket; safe for exercising pure logic.
+        PgPool::connect_lazy("postgresql://pizzora_it_lazy:unused@127.0.0.1:1/lazy")
+            .expect("lazy pool")
+    }
+
+    #[tokio::test]
+    async fn ttl_is_clamped_to_at_least_one_second() {
+        let pool = lazy_pool();
+        assert_eq!(WsTicketRepository::new(pool.clone(), 30).ttl_seconds(), 30);
+        assert_eq!(WsTicketRepository::new(pool.clone(), 0).ttl_seconds(), 1);
+        assert_eq!(WsTicketRepository::new(pool.clone(), -5).ttl_seconds(), 1);
+    }
+
+    #[tokio::test]
+    async fn empty_ticket_hash_is_rejected_without_a_database_round_trip() {
+        let pool = lazy_pool();
+        let repo = WsTicketRepository::new(pool, 30);
+        let consumed = repo.consume_hashed_ticket("").await;
+        assert!(matches!(consumed, Ok(None)));
+    }
+
+    #[test]
+    fn role_round_trip_covers_all_seeded_roles_only() {
+        for role in [UserRole::Customer, UserRole::KitchenStaff, UserRole::Owner] {
+            assert_eq!(parse_user_role(user_role_as_str(role)), Some(role));
+        }
+        assert_eq!(parse_user_role("SUPERADMIN"), None);
+        assert_eq!(parse_user_role("owner"), None);
+        assert_eq!(parse_user_role(""), None);
     }
 }
