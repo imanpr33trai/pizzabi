@@ -72,6 +72,11 @@ pub struct UpdateStaffRequest {
     pub is_active: Option<bool>,
 }
 
+/// Transaction-scoped advisory-lock key that serializes every staff update able
+/// to remove an OWNER. A fixed key (rather than row locks) also covers the
+/// zero-owner and concurrent-demotion cases without depending on row visibility.
+const OWNER_LIFECYCLE_LOCK_KEY: i64 = 0x5049_5A5A_4F52_414F; // "PIZZORAO"
+
 #[derive(Clone)]
 pub struct UsersService {
     pool: PgPool,
@@ -510,6 +515,20 @@ impl UsersService {
         }
 
         let mut tx = self.pool.begin().await?;
+
+        // M4.6.1 last-owner protection: any update that could demote or
+        // deactivate an OWNER is serialized so two concurrent requests cannot
+        // both observe "another owner exists" and remove the final two owners.
+        // The advisory lock is released automatically at commit/rollback.
+        let may_remove_owner = request.role.is_some_and(|role| role != UserRole::Owner)
+            || request.is_active == Some(false);
+        if may_remove_owner {
+            sqlx::query("SELECT pg_advisory_xact_lock($1)")
+                .bind(OWNER_LIFECYCLE_LOCK_KEY)
+                .execute(&mut *tx)
+                .await?;
+        }
+
         let before_row = sqlx::query(
             r#"
             SELECT u.id, u.email, u.full_name, u.phone, r.code AS role_code, s.employee_code, s.is_active
@@ -528,6 +547,39 @@ impl UsersService {
             message: "Staff member not found.".to_owned(),
         })?;
         let before = row_to_staff_dto(&before_row)?;
+
+        // The guard runs after the serializing lock and before any write. It
+        // rejects only an operation that would take the *last* active OWNER out
+        // of the active set; idempotent updates to already-inactive owners and
+        // demotions while another active OWNER exists are allowed.
+        let removes_active_owner = before.role == UserRole::Owner
+            && before.is_active
+            && (request.role.is_some_and(|role| role != UserRole::Owner)
+                || request.is_active == Some(false));
+        if removes_active_owner {
+            let other_active_owners: i64 = sqlx::query_scalar(
+                r#"
+                SELECT COUNT(*)
+                FROM staff s
+                JOIN users u ON u.id = s.user_id
+                JOIN roles r ON r.id = s.role_id
+                WHERE r.code = 'OWNER'
+                  AND s.is_active = TRUE
+                  AND u.is_active = TRUE
+                  AND s.user_id <> $1
+                "#,
+            )
+            .bind(target_user_id)
+            .fetch_one(&mut *tx)
+            .await?;
+            if other_active_owners == 0 {
+                return Err(DbError::Conflict {
+                    code: "LAST_OWNER_PROTECTED",
+                    message: "Cannot deactivate or demote the last active owner account."
+                        .to_owned(),
+                });
+            }
+        }
 
         if let Some(next_role) = request.role {
             let role_id: Uuid = sqlx::query_scalar("SELECT id FROM roles WHERE code = $1")
