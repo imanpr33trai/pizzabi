@@ -63,15 +63,15 @@ Everything in this section is **verified against repository source at `b51c42e`*
 
 | # | Finding | Class | Where addressed |
 |---|---|---|---|
-| G-1 | **Email transport divergence**: Rust queues sealed outbox commands (worker delivery); Ktor sends synchronously in-request | Behavioral divergence (M1 C-07) | M4.4 |
+| G-1 | **Email transport divergence**: Rust queues sealed outbox commands (worker delivery); Ktor sends synchronously in-request | Behavioral divergence (M1 C-07) | M4.4 (open — OD-15) |
 | G-2 | **Cross-runtime token continuity is untested**: a Ktor-issued JWT is *structurally* valid for the Rust verifier (same claims/issuer) and Rust-issued for Ktor, but no test proves session-state agreement (session rows are shared, so revocation is consistent — continuity is expected but unproven) | Verification gap | M4.1/M4.9 tests |
 | G-3 | **JWT has no audience claim and leeway=0**: single-issuer design is coherent, but leeway=0 makes verification sensitive to clock skew between the API node(s) and clients | Hardening review item | M4.1 |
 | G-4 | **No rehash-on-login**: passwords hashed with older/other Argon2id parameters are verified but never upgraded to current parameters | Hardening opportunity | M4.2 |
-| G-5 | **Unverified email silently blocks refresh** (`!email_verified → NotFound`) — documented policy; UX/navigation implication for Android | Policy documentation | M4.4/M4.6 |
-| G-6 | **Email enumeration posture is unverified** (register/resend/forgot response shapes differ between Rust and Ktor in transport but the response bodies were not compared test-wise) | Verification gap | M4.4 |
+| G-5 | **Unverified email silently blocks refresh** (`!email_verified → NotFound`) — documented policy; UX/navigation implication for Android | Policy documentation | M4.4 (verified: login 403; reset does not verify) |
+| G-6 | **Email enumeration posture is unverified** (register/resend/forgot response shapes differ between Rust and Ktor in transport but the response bodies were not compared test-wise) | Verification gap | M4.4 (closed — execution-proven) |
 | G-7 | **Token cleanup**: expired `refresh_tokens`/verification/reset rows are not purged by any documented job (expiry indexed; retention policy undecided) | Operational gap | M4.3/M4.8 |
 | G-8 | **Ktor-created hashes vs Rust-created hashes**: same Argon2id family; Ktor parses embedded PHC params so cross-verification works — but parameter *defaults* between the two implementations must be confirmed identical during M4.2 testing (both observed m=65536/t=3/p=1 class) | Verification gap | M4.2 |
-| G-9 | **Rate limiting on auth routes** exists via router middleware (route groups, M0 §4) but per-endpoint auth-specific limits are not documented test-wise | Verification gap | M4.4/M4.9 |
+| G-9 | **Rate limiting on auth routes** exists via router middleware (route groups, M0 §4) but per-endpoint auth-specific limits are not documented test-wise | Verification gap | M4.4 (closed — exact limits verified/pinned) |
 | G-10 | **WS ticket binding**: tickets carry `session_id` (FK) + `role_code`; connection revocation behavior on session revoke is not documented test-wise | Verification gap | M4.7 |
 
 ### 1.4 Authentication flow map (backend + Android)
@@ -304,15 +304,116 @@ Invalid tokens return the generic `INVALID_REFRESH_TOKEN` without disclosing use
 | New `pg18_refresh_failed_rotation_rolls_back_and_preserves_old_token` | lock-timeout failure injection: 5xx, rollback, old token still valid, retry rotates exactly once |
 | New `pg18_refresh_ktor_sql_contract_consumes_rust_issued_tokens` | Ktor SQL contract replayed verbatim on Rust-issued rows; Rust HTTP consumes the Ktor-written token (200); Ktor-executed session revocation enforced by Rust validation (401) |
 
-## 5. M4.4 — Account recovery and verification (hardening workwork)
+## 5. M4.4 — Account recovery and verification (COMPLETED — audited, tested, no production behavior change)
 
-**Verified current state** (§1.1; §1.3 G-1, G-5, G-6, G-9): one-time hashed tokens with `used_at`; verification gate on refresh; transport divergence (G-1); enumeration posture unverified (G-6).
+**Implemented in this task** (commit on `rust-m4-auth`; changes limited to `pizzora-api/tests/pg18_http_contracts.rs` — 3 live-PG integration tests — plus a pinned-invariant unit assertion and an explanatory comment in `pizzora-api/src/rate_limit.rs`/`unit_tests.rs`; **zero production behavior changes**: the existing implementation passed the full audit). Ktor remains frozen; its source was audited for parity only.
 
-**Planned work:**
-1. Transport decision (owner, OD-15): ratify Rust's queued outbox (recommended) and port/keep Ktor parity behavior documented; define delivery-failure semantics.
-2. Enumeration tests: register/resend/forgot response shapes and timing between known/unknown emails (both implementations).
-3. Rate-limit verification on auth routes (G-9).
-4. Token expiry/consumption tests (single-use `used_at` semantics).
+### 5.1 Token generation, storage and expiry (M4.4.1 — all VERIFIED)
+
+| Item | Verified value |
+|---|---|
+| Generation | `CryptoTokens::generate_opaque_token(32)` — 32 bytes from `OsRng`, base64url-no-pad (~256 bits); same helper as refresh tokens |
+| Persistence | Only `sha256_hex(token)` in `email_verification_tokens.token_hash` / `password_reset_tokens.token_hash` (unique); the raw token exists only in the sealed email payload and the worker's SMTP message |
+| Expiry | Verification **24 h** (`service.rs:157,323`; Ktor `AuthService.kt:54,146`); reset **15 min** (`service.rs:727`; Ktor `:476`) — identical |
+| Consumption | `used_at IS NULL AND expires_at > NOW()` conditional `UPDATE ... RETURNING user_id` — the single atomic gate on both runtimes (`service.rs:264-271,809-816`; Ktor `AuthService.kt:112,520`) |
+| Multiple outstanding tokens | A new resend/forgot does **not** invalidate earlier tokens — identical on both runtimes. Accepted invariant: bounded by the short TTLs and the per-IP limits in §5.5; an optional single-active-token policy would be a behavior change (Q-M4.4-a) |
+| Email content | Plain text, single-use token, **no URL** ("Use this ... token in the PIZZORA app"); Rust and Ktor templates are textually identical; the raw token is sealed in the outbox payload (not logged, not persisted in clear) |
+
+### 5.2 Verification flow (M4.4.2 — VERIFIED + execution-proven)
+
+Register (Rust `service.rs:135-247`): user + verification token + sealed outbox event committed in **one transaction**; duplicate email → 409 `EMAIL_ALREADY_EXISTS` (inherent registration-enumeration trade-off, accepted; same on Ktor). Verify (`service.rs:250-296`): atomic conditional consume → `email_verified_at = COALESCE(email_verified_at, NOW())` → commit; all failures return the single generic `400 INVALID_OR_EXPIRED_TOKEN`. Resend (`service.rs:301-386`): generic 202 body in every case; queues exactly one email only for an existing, active, unverified account, and commits no outbox row otherwise.
+
+**Execution evidence (`pg18_email_verification_consume_once_lifecycle_and_enumeration_parity`, live PG 18.6):**
+- 4 concurrent presentations of one token → exactly **1 × 200 + 3 × 400 `INVALID_OR_EXPIRED_TOKEN`** (no double verification).
+- Replay after success → 400 generic; unknown token → same; SQL-forced expiry → same (no distinction).
+- Resend for known-unverified → 202, one outbox row; unknown email → 202, **identical body**, zero outbox rows; already-verified → 202, **identical body**, zero outbox rows.
+- Login before verification → **403 `EMAIL_NOT_VERIFIED`** (deliberate distinct code; credentials were valid).
+- Ktor parity: same predicate, same `COALESCE` update, same generic code/message (source audit).
+
+### 5.3 Password reset flow (M4.4.3 — VERIFIED + execution-proven)
+
+Forgot (`service.rs:709-789`): generic 202 body for known/unknown/inactive accounts; a token (15 min) + sealed outbox event are inserted atomically only when an active account matches. Reset (`service.rs:793-857`): atomic conditional consume → Argon2id hash update → **revoke ALL `user_sessions` and their `refresh_tokens`** → commit. Reset **never sets `email_verified_at`**, so recovery cannot bypass the verification gate.
+
+**Execution evidence (`pg18_password_reset_one_time_concurrent_and_revokes_sessions_without_verifying`, live PG 18.6):**
+- Forgot for known vs unknown → same status, byte-identical body.
+- 3 concurrent presentations of one reset token → exactly **1 × 200 + 2 × 400**; all attempts used the same new password, proving the winner's update is deterministic.
+- Old password → 401; new password → 200.
+- Pre-reset access token → 401 (session revoked); pre-reset refresh token → 401 `REFRESH_TOKEN_REUSED` (family/session revoked).
+- Reset on an unverified account → 200, but login still → **403 `EMAIL_NOT_VERIFIED`** (verification not granted by recovery).
+- Ktor parity: identical consume predicate, hash update, session+refresh revocation, and no verification side-effect (`AuthService.kt:507-566`; source audit).
+
+### 5.4 Enumeration protection (M4.4.4 — VERIFIED + execution-proven)
+
+| Surface | Behavior | Evidence |
+|---|---|---|
+| resend-verification | 202 + identical generic body for known-unverified, unknown, already-verified; outbox row only for known-unverified | Live test (outbox counts + body equality) |
+| forgot-password | 202 + identical generic body for known/unknown/inactive; outbox row only for active accounts | Live test (body equality) |
+| verify/reset invalid tokens | Single `400 INVALID_OR_EXPIRED_TOKEN` for unknown/expired/used — no oracle | Live tests |
+| login | Unknown email → 401 generic + dummy Argon2 verify (M4.2); unverified existing account → 403 `EMAIL_NOT_VERIFIED` (only after a correct password) | M4.2/M4.4 tests |
+| register | 409 `EMAIL_ALREADY_EXISTS` for an existing email — inherent to registration; accepted trade-off, identical on both runtimes | Source audit |
+
+### 5.5 Rate limiting (M4.4.5 / G-9 — VERIFIED, already implemented; no behavior change)
+
+The audit found the concern was **already addressed**; the earlier gap was documentation/test coverage, not missing protection. Two complementary tiers exist on both runtimes:
+
+| Route | Route-level per-IP limit (Rust `routes/auth.rs::enforce_ip_rate_limit`; Ktor `AuthRoutes.kt`) | Group limiter |
+|---|---|---|
+| register | **15/min** | excluded (avoid double-charging) |
+| login | **20/min** | excluded |
+| resend-verification | **10/min** | excluded |
+| forgot-password | **10/min** | excluded |
+| verify-email | — | **15/min** (`auth_verify_per_minute`) |
+| reset-password | — | **10/min** |
+| refresh | — | **30/min** |
+
+Ktor has the identical four route limits (`AuthRoutes.kt:32/46/55/69`) and the same exclusion rationale; the group limiter is Redis-backed when available with a bounded in-memory fallback. Rejections are `429` + `RATE_LIMITED` + `retry_after_seconds`.
+
+**Execution evidence (`pg18_rate_limiting_enforced_on_credential_and_email_routes`, live PG 18.6, rate limiting enabled):** resend 10 × 202 then 429; forgot 10 × 202 then 429; register 15 × 201 then 429; login (accounting for the bootstrap login) 19 × 401 then 429 `RATE_LIMITED`. The unit test now pins the exclusion invariant with its rationale so a future change cannot silently double-charge or drop the limits.
+
+### 5.6 Rust/Ktor delivery divergence (M4.4.6 — OD-15 remains OPEN, documented)
+
+| Aspect | Rust | Ktor (frozen) |
+|---|---|---|
+| Delivery | Sealed outbox event inserted **in the same tx** as the token; worker delivers asynchronously | Synchronous SMTP **after** the state commit, in-request |
+| Failure semantics | 202 regardless; worker retries with backoff, dead-letters after max attempts; at-least-once | SMTP failure surfaces to the caller after the token was committed (retry creates another token) |
+| Latency | Asynchronous (worker poll interval) | Inline |
+| Content | Identical plain-text templates | Identical |
+| Recommendation | **Ratify the Rust queued outbox** (OD-15); keep Ktor's synchronous path documented as the frozen compatibility behavior | Owner decision required |
+
+### 5.7 Outbox reliability (M4.4.7 — source-verified)
+
+Claim uses `FOR UPDATE SKIP LOCKED` (`pizzora-db/src/outbox.rs:106,135,166`); lease is clamped **1–300 s** (`pizzora-workers/src/dispatcher.rs:64`); attempts are capped (`max_attempts.max(1)`); failures back off exponentially and terminal failures move to `DEAD_LETTER`; payloads are sealed with the outbox encryption key; the SMTP `Message-ID` is derived from the outbox event id (stable delivery identity). Token + event are committed atomically, so an email cannot be queued without its token or vice versa.
+
+### 5.8 Account-state consistency (M4.4.8 — VERIFIED)
+
+Verification consumes the token and sets `email_verified_at` in one transaction; reset consumes the token, changes the password, and revokes sessions/refresh tokens in one transaction; registration creates user + token + outbox atomically. Under concurrency exactly one request wins (execution-proven); losers see the generic error and no partial state. Reset leaves `email_verified_at` untouched; verification never creates a session or token. No cross-account effect exists (token rows are per-user; revocation is scoped by `user_id`).
+
+### 5.9 Android compatibility (M4.4.9 — VERIFIED, no client change)
+
+`AuthRepository`/`AuthViewModel` surface the server's `apiErr.message` generically and do not retry recovery calls; endpoint paths, request/response shapes, and status codes are unchanged (202/400/403/429 were already handled as generic failures). Emails carry a token to paste into the app, not a deep link, so no Android link handling is involved. **No client adjustment required.**
+
+### 5.10 Findings identified, not fixed (owner decisions / deferred)
+
+| Finding | Status |
+|---|---|
+| Multiple active verification/reset tokens per account (no invalidation on resend/forgot) | Documented invariant; parity on both runtimes; bounded by TTL + rate limits. Optional single-active-token policy = Q-M4.4-a |
+| Forgot response says "reset link" although the email contains a token (no URL) | Cosmetic; identical text on both runtimes; not changed to avoid a user-visible string change |
+| Register discloses existing emails (409) | Inherent registration trade-off; identical on both runtimes; accepted |
+| Resend/forgot timing delta vs unknown email | Small (DB writes only, no Argon2); not equalized; accepted |
+| Expired verification/reset token cleanup | Deferred with G-7 (same retention reasoning as refresh tokens) |
+| Ktor Argon2id PHC-bound issue | Out of scope (M4.2 record); unchanged — status only |
+| OD-15 email transport | Open owner decision (§5.6) |
+
+### 5.11 Test results
+
+| Suite | Result |
+|---|---|
+| `cargo fmt --all -- --check` / `cargo clippy --workspace --all-targets` | exit 0 / 0 warnings |
+| Hermetic `cargo test --workspace` | **103 passed / 0 failed / 31 ignored** (+3 new M4.4 live tests) |
+| Live-PG matrix (disposable PG 18.6, `--ignored --test-threads=1`) | **31 passed / 0 failed** (full regression incl. M0–M4.3 suites) |
+| New `pg18_email_verification_consume_once_lifecycle_and_enumeration_parity` | 4-way concurrent consume (1 winner), replay/unknown/expired matrix, resend enumeration + outbox-count parity |
+| New `pg18_password_reset_one_time_concurrent_and_revokes_sessions_without_verifying` | 3-way concurrent consume (1 winner), old/new password, access+refresh revocation, reset-stays-unverified |
+| New `pg18_rate_limiting_enforced_on_credential_and_email_routes` | exact 15/20/10/10 thresholds + 429 `RATE_LIMITED` on all four routes |
 
 ## 6. M4.5 — Authorization and RBAC (hardening workstream)
 
@@ -428,11 +529,16 @@ Withdrawn designs: Better Auth RS entity tables (`user/session/account/verificat
 | Q-M4.1-b | Add audience claim (breaking) | Keep no-audience (single-issuer); revisit only with the Android contract update |
 | Q-M4.2-a | Argon2 parameter changes | Keep m=65536/t=3/p=1 |
 | Q-M4.3-a | Expired-token retention/cleanup job | Add a maintenance job (no schema change) |
+| Q-M4.4-a | Multiple concurrent verification/reset tokens per account | Keep current behavior (bounded by TTL + rate limits); optional single-active-token policy deferred |
 | Q-M4.5-a | Runtime role administration | Defer (V2 seed + bootstrap only) |
 | Future | Independent RustAuth-based framework integration | Deferred; §11 criteria must all pass first |
 
-## 15. What this task changed
+## 15. What this task changed (M4.1–M4.4 to date)
 
-- `docs/RUST_PORT_M4_AUTH_PLAN.md` — rewritten to the retargeted M4 (custom-auth consolidation/hardening).
-- `docs/RUST_PORT_M4_AUTH_SCHEMA.md` — rewritten to document the **existing** verified schema with clearly separated (unexecuted) hardening proposals.
-- No code, dependency, migration, database, CI, Android, Ktor, or RustAuth/SeaORM change.
+- `docs/RUST_PORT_M4_AUTH_PLAN.md` — retargeted M4 record, updated after each milestone with source/execution evidence.
+- `docs/RUST_PORT_M4_AUTH_SCHEMA.md` — documents the **existing** verified schema; hardening proposals remain unexecuted.
+- M4.1: `pizzora-auth/src/lib.rs` — JWT/session security matrix (tests only; no production change).
+- M4.2: `pizzora-auth/src/password.rs` + `service.rs` — PHC resource guard and unknown-account dummy Argon2 verify (production hardening); `lib.rs` tests.
+- M4.3: `pizzora-api/tests/pg18_http_contracts.rs` — refresh lifecycle live matrix (tests only; no production change).
+- M4.4: `pizzora-api/tests/pg18_http_contracts.rs` — verification/reset/rate-limit live matrix; `rate_limit.rs`/`unit_tests.rs` — explanatory comment + pinned exclusion invariant (no behavior change).
+- No migration, database schema, CI, Android, Ktor, RustAuth, or SeaORM change. Nothing pushed.
