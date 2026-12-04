@@ -584,7 +584,7 @@ There are **82 route entries** in `router.rs` (some entries carry multiple metho
 - **Rate-limit cache unavailability** falls back to local in-memory counters (bounded) — documented; does not change authz decisions.
 - **M4.7–M4.9** remain as planned (WebSocket lifecycle depth, full DB readiness audits beyond existing, full verification matrix).
 
-## 7b. M4.7 — WebSocket security and lifecycle hardening (IMPLEMENTED — AWAITING OWNER ACCEPTANCE)
+## 7b. M4.7 — WebSocket security and lifecycle hardening (COMPLETE — AWAITING OWNER ACCEPTANCE)
 
 **Scope (explicit).** Rust-only hardening of the WebSocket path: ticket lifecycle, replay prevention, session/account revocation on live connections, RBAC/authorization evidence, connection lifecycle, and multi-instance behavior. **No Ktor/Kotlin/Android files were modified; no schema or migration changes; no production data touched.** M4.1–M4.6 acceptance records are unchanged; this section reports evidence and **does not self-accept**.
 
@@ -681,13 +681,15 @@ Rust 1.88 / Axum / Tokio / SQLx / existing custom auth, HS256 JWT, Argon2id, ses
 - The payments-suite shared-DB isolation flaw remains an M4.9 item (§7b.8 note).
 - M4.8–M4.9 remain future work; not started here.
 
-### 7b.10 Commits (local only)
+### 7b.10 Commits, report and acceptance status
 
-- M4.7 implementation + unit/live-test adaptations: see `fix(m4.7): ...` (hash recorded in the final report)
-- M4.7 live WS matrix: see `test(m4.7): ...`
-- M4.7 documentation: see `docs(m4.7): ...`
+- `4cc6c54` — fix(m4.7): make PostgreSQL authoritative for ws tickets and add bounded connection revocation
+- `a1f110a` — test(m4.7): add websocket ticket, revocation, RBAC and multi-instance live matrix
+- `a6d7739` — docs(m4.7): record websocket security audit and verification evidence
 
-**Owner acceptance:** not claimed. This section reports implementation and execution evidence; M4.7 awaits explicit owner review per the task instruction.
+**Full milestone report:** `docs/RUST_PORT_M4_7_WEBSOCKET_SECURITY_REPORT.md` (commit hashes, test record, limitations, verdict).
+
+**Owner acceptance:** not claimed. This section reports implementation and execution evidence; M4.7 is **COMPLETE — AWAITING OWNER ACCEPTANCE** and awaits explicit owner review.
 
 ## 8. M4.6 — Android and API compatibility (hardening workstream)
 
@@ -708,15 +710,24 @@ Rust 1.88 / Axum / Tokio / SQLx / existing custom auth, HS256 JWT, Argon2id, ses
 3. Revocation test: revoked session ⇒ ticket unusable (verify the consumption path checks session revocation — implementation task if missing).
 4. Expiry test: expired ticket rejected.
 
-## 9. M4.8 — Database integrity and future readiness (hardening workstream)
+## 9. M4.8 — Database integrity and future readiness (COMPLETE — AWAITING OWNER ACCEPTANCE)
 
 **Verified current state** (schema doc §3–§5): identity/RBAC tables in `0001`; Phase 8 commerce tables in `0004`–`0011`; SQLx migrator with advisory lock `884210001` and Flyway V1–V3 adoption; no auth schema changes required for the hardening scope (§3 of the schema doc).
 
-**Planned work:**
+**Planned work (original):**
 1. Index audit: confirm the existing indexes cover the auth query paths (verified for sessions/refresh/WS; add only if a measured gap appears).
 2. Optional retention job for expired tokens (G-7) — owner decision; no schema change required (expiry columns/indexes exist).
 3. Migration risks documented without execution (schema doc §9/§12): any future auth DDL would be `0012_*` via the existing SQLx migrator.
 4. **No database reset, recreation, or modification** in M4 hardening.
+
+**Execution record (2026-12-04).** All executable scope items were executed against live disposable PostgreSQL 18.6:
+1. **Index audit EXECUTED** at production-like volume (400 users / 40 000 sessions / 40 000 refresh tokens / 2 000 families / 400 ws tickets): every auth hot path is planner-proven index-driven (`user_sessions_pkey`, `refresh_tokens_token_hash_key`, `ws_tickets_pkey`, `email_verification_tokens_token_hash_key`, `idx_refresh_tokens_family`, `idx_user_sessions_user_revoked`; session-active check measured 0.024 ms). **No measured gap → no index added, no migration created.** Pinned by `pg18_m48_auth_index_coverage_and_hot_path_plans`.
+2. **Retention job NOT implemented** — §9.2 gates it on an explicit owner decision (Q-M4.3-a/G-7); recorded as deferred, not guessed.
+3. **Migration-risk documentation re-verified** (schema doc §10; future auth DDL path = `0012_*` via the existing runner; no migration executed anywhere).
+4. **No database reset/recreation/modification** — the suite touches only disposable isolated test databases.
+5. **Integrity invariants V1–V8 (schema doc §11, previously "none executed") now executed and green** (0 orphans, 3 roles / 22 permissions / 33 grants, 64-hex token hashes at rest, single-use consume proven at DB-contract level, exactly 19 user FKs), plus migration-history/table/index/CHECK shape pins — `pg18_m48_auth_integrity_invariants_v_series`, `pg18_m48_schema_shape_and_migration_history`.
+
+**Full milestone report:** `docs/RUST_PORT_M4_8_REPORT.md`. **Commits:** `test(m4.8)` and `docs(m4)` (hashes in the combined final report). No production source changed in M4.8 (audit found no defect requiring one).
 
 ## 10. M4.9 — Security and compatibility verification (test plan)
 
