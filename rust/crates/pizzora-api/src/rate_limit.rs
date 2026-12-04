@@ -44,6 +44,12 @@ impl ResilientRateLimiter {
             || path == "/api/v1/health/live"
             || path == "/api/v1/health/ready"
             || path == "/api/v1/openapi.json"
+            // Credential-abuse and email-delivery auth routes carry their own
+            // stricter per-IP limits inside the route handlers
+            // (`enforce_ip_rate_limit` in routes/auth.rs: register 15/min,
+            // login 20/min, resend-verification 10/min, forgot-password
+            // 10/min). Excluding them here avoids double-charging the same
+            // request against two limiters.
             || matches!(
                 path,
                 "/api/v1/auth/register"

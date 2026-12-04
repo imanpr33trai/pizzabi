@@ -415,9 +415,21 @@ async fn rate_limiter_classification_and_redis_unavailable_fallback_work() {
         .classify_route_group("/api/v1/openapi.json")
         .is_none());
     assert!(limiter.classify_route_group("/metrics").is_none());
+    // Credential-abuse and email-delivery auth routes are excluded from the
+    // group limiter because the route handlers enforce their own stricter
+    // per-IP limits (`enforce_ip_rate_limit` in routes/auth.rs — register
+    // 15/min, login 20/min, resend-verification 10/min, forgot-password
+    // 10/min). Double-charging one request against two limiters would make
+    // the effective quota the minimum of the two and confuse operators.
     assert!(limiter.classify_route_group("/api/v1/auth/login").is_none());
     assert!(limiter
         .classify_route_group("/api/v1/auth/register")
+        .is_none());
+    assert!(limiter
+        .classify_route_group("/api/v1/auth/resend-verification")
+        .is_none());
+    assert!(limiter
+        .classify_route_group("/api/v1/auth/forgot-password")
         .is_none());
 
     let checkout_group = limiter

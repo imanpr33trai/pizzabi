@@ -1925,3 +1925,584 @@ async fn pg18_refresh_ktor_sql_contract_consumes_rust_issued_tokens() {
 
     let _ = owner;
 }
+
+#[tokio::test]
+#[ignore = "Requires live PostgreSQL 18.6 at DATABASE_URL"]
+async fn pg18_email_verification_consume_once_lifecycle_and_enumeration_parity() {
+    // M4.4: verification tokens are one-time (concurrent-safe), expired
+    // tokens are rejected, resend issues a working replacement, verified
+    // accounts get no new token, and resend/forgot responses are
+    // enumeration-safe (identical for known and unknown emails).
+    let pool = setup_pool().await;
+    let srv = TestServer::spawn_default(pool.clone()).await;
+    let uid = new_uuid_v4();
+    let tag = &uid.simple().to_string()[..8];
+    let (_, owner) = srv.bootstrap_and_login_owner(tag).await;
+
+    // Register an unverified customer.
+    let email = format!("verify-lifecycle-{tag}-{uid}@pizzora.test");
+    let reg = srv
+        .client
+        .post(srv.url("/api/v1/auth/register"))
+        .json(&pizzora_auth::RegisterRequest {
+            email: email.clone(),
+            password: "CustomerPass!2026".to_owned(),
+            full_name: "Verify Lifecycle".to_owned(),
+            phone: "9876543210".to_owned(),
+        })
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(reg.status(), StatusCode::CREATED);
+
+    // Enumeration parity: resend for known-unverified vs unknown email must
+    // be byte-identical (generic message, same status).
+    let outbox_count = |pool: &sqlx::PgPool| {
+        let pool = pool.clone();
+        async move {
+            sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM outbox_events WHERE event_type = $1")
+                .bind(pizzora_db::EVENT_EMAIL_DELIVERY_REQUESTED)
+                .fetch_one(&pool)
+                .await
+                .expect("outbox count")
+        }
+    };
+    let before_known = outbox_count(&pool).await;
+    let resend_known = srv
+        .client
+        .post(srv.url("/api/v1/auth/resend-verification"))
+        .json(&ResendVerificationRequest {
+            email: email.clone(),
+        })
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resend_known.status(), StatusCode::ACCEPTED);
+    let known_body = resend_known.json::<MessageResponse>().await.unwrap();
+    assert_eq!(
+        outbox_count(&pool).await,
+        before_known + 1,
+        "known unverified resend queues one email"
+    );
+
+    let unknown_body_text = {
+        let resp = srv
+            .client
+            .post(srv.url("/api/v1/auth/resend-verification"))
+            .json(&ResendVerificationRequest {
+                email: format!("ghost-{uid}@pizzora.test"),
+            })
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::ACCEPTED);
+        resp.json::<MessageResponse>().await.unwrap().message
+    };
+    assert_eq!(
+        known_body.message, unknown_body_text,
+        "resend responses must not disclose account existence"
+    );
+    assert_eq!(
+        outbox_count(&pool).await,
+        before_known + 1,
+        "unknown email queues nothing"
+    );
+
+    // Concurrent consumption: 4 simultaneous presentations of one token.
+    let token = srv.unseal_latest_email_token(&email).await;
+    let mut handles = Vec::new();
+    for _ in 0..4 {
+        let srv_client = srv.client.clone();
+        let url = srv.url("/api/v1/auth/verify-email");
+        let token = token.clone();
+        handles.push(tokio::spawn(async move {
+            let resp = srv_client
+                .post(url)
+                .json(&VerifyEmailRequest { token })
+                .send()
+                .await
+                .expect("concurrent verify");
+            let status = resp.status();
+            let code = resp
+                .json::<ApiErrorEnvelope>()
+                .await
+                .ok()
+                .map(|e| e.error.code);
+            (status, code)
+        }));
+    }
+    let mut verified = 0usize;
+    let mut rejected = 0usize;
+    for handle in handles {
+        let (status, code) = handle.await.expect("task joins");
+        match status {
+            StatusCode::OK => verified += 1,
+            StatusCode::BAD_REQUEST if code.as_deref() == Some("INVALID_OR_EXPIRED_TOKEN") => {
+                rejected += 1;
+            }
+            other => panic!("unexpected verify outcome {other} {code:?}"),
+        }
+    }
+    assert_eq!(
+        verified, 1,
+        "exactly one concurrent request consumes the token"
+    );
+    assert_eq!(rejected, 3, "losers must be rejected with the generic code");
+
+    // Reuse after success and unknown tokens fail safely.
+    let replay = srv
+        .client
+        .post(srv.url("/api/v1/auth/verify-email"))
+        .json(&VerifyEmailRequest { token })
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(replay.status(), StatusCode::BAD_REQUEST);
+    assert_eq!(
+        replay.json::<ApiErrorEnvelope>().await.unwrap().error.code,
+        "INVALID_OR_EXPIRED_TOKEN"
+    );
+
+    // Resend for an already-verified account queues nothing (generic body).
+    let before_verified = outbox_count(&pool).await;
+    let resend_verified = srv
+        .client
+        .post(srv.url("/api/v1/auth/resend-verification"))
+        .json(&ResendVerificationRequest {
+            email: email.clone(),
+        })
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resend_verified.status(), StatusCode::ACCEPTED);
+    assert_eq!(
+        resend_verified
+            .json::<MessageResponse>()
+            .await
+            .unwrap()
+            .message,
+        unknown_body_text,
+        "verified-account resend must be enumeration-safe too"
+    );
+    assert_eq!(
+        outbox_count(&pool).await,
+        before_verified,
+        "verified account gets no new email"
+    );
+
+    // Expired tokens are rejected; a resend issues a working replacement.
+    sqlx::query("UPDATE email_verification_tokens SET expires_at = NOW() - INTERVAL '1 second'")
+        .execute(&pool)
+        .await
+        .expect("expire tokens");
+    // New unverified user for the expiry path (previous one is verified now).
+    let email2 = format!("verify-expiry-{tag}-{uid}@pizzora.test");
+    srv.client
+        .post(srv.url("/api/v1/auth/register"))
+        .json(&pizzora_auth::RegisterRequest {
+            email: email2.clone(),
+            password: "CustomerPass!2026".to_owned(),
+            full_name: "Verify Expiry".to_owned(),
+            phone: "9876543211".to_owned(),
+        })
+        .send()
+        .await
+        .unwrap();
+    let token2 = srv.unseal_latest_email_token(&email2).await;
+    sqlx::query("UPDATE email_verification_tokens SET expires_at = NOW() - INTERVAL '1 second'")
+        .execute(&pool)
+        .await
+        .expect("expire token2");
+    let expired = srv
+        .client
+        .post(srv.url("/api/v1/auth/verify-email"))
+        .json(&VerifyEmailRequest { token: token2 })
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(expired.status(), StatusCode::BAD_REQUEST);
+    assert_eq!(
+        expired.json::<ApiErrorEnvelope>().await.unwrap().error.code,
+        "INVALID_OR_EXPIRED_TOKEN"
+    );
+
+    let _ = owner;
+}
+
+#[tokio::test]
+#[ignore = "Requires live PostgreSQL 18.6 at DATABASE_URL"]
+async fn pg18_password_reset_one_time_concurrent_and_revokes_sessions_without_verifying() {
+    // M4.4: reset tokens are one-time (concurrent-safe); reset revokes ALL
+    // sessions and refresh tokens; old password dies, new works; an
+    // unverified account stays unverified after reset (recovery never
+    // bypasses verification).
+    let pool = setup_pool().await;
+    let srv = TestServer::spawn_default(pool.clone()).await;
+    let uid = new_uuid_v4();
+    let tag = &uid.simple().to_string()[..8];
+    let (_, owner) = srv.bootstrap_and_login_owner(tag).await;
+    let (_, _, customer) = srv
+        .register_and_verify_customer(&format!("reset-lifecycle-{tag}"))
+        .await;
+
+    // Enumeration parity for forgot-password: known vs unknown identical.
+    let forgot = |email: String| {
+        let srv = &srv;
+        async move {
+            let resp = srv
+                .client
+                .post(srv.url("/api/v1/auth/forgot-password"))
+                .json(&ForgotPasswordRequest { email })
+                .send()
+                .await
+                .unwrap();
+            (
+                resp.status(),
+                resp.json::<MessageResponse>().await.unwrap().message,
+            )
+        }
+    };
+    let (known_status, known_msg) = forgot(customer.user.email.clone()).await;
+    let (unknown_status, unknown_msg) = forgot(format!("ghost-reset-{uid}@pizzora.test")).await;
+    assert_eq!(known_status, unknown_status);
+    assert_eq!(
+        known_msg, unknown_msg,
+        "forgot responses must not disclose account existence"
+    );
+
+    // Concurrent consumption of one reset token: exactly one winner. All
+    // requests present the SAME new password so the winning update is
+    // deterministic regardless of which request wins the race.
+    let reset_token = srv.unseal_latest_email_token(&customer.user.email).await;
+    let mut handles = Vec::new();
+    for _ in 0..3 {
+        let srv_client = srv.client.clone();
+        let url = srv.url("/api/v1/auth/reset-password");
+        let token = reset_token.clone();
+        handles.push(tokio::spawn(async move {
+            let resp = srv_client
+                .post(url)
+                .json(&ResetPasswordRequest {
+                    token,
+                    new_password: "NewSecurePass!0".to_owned(),
+                })
+                .send()
+                .await
+                .expect("concurrent reset");
+            let status = resp.status();
+            let code = resp
+                .json::<ApiErrorEnvelope>()
+                .await
+                .ok()
+                .map(|e| e.error.code);
+            (status, code)
+        }));
+    }
+    let mut succeeded = 0usize;
+    let mut rejected = 0usize;
+    for handle in handles {
+        let (status, code) = handle.await.expect("task joins");
+        match status {
+            StatusCode::OK => succeeded += 1,
+            StatusCode::BAD_REQUEST if code.as_deref() == Some("INVALID_OR_EXPIRED_TOKEN") => {
+                rejected += 1;
+            }
+            other => panic!("unexpected reset outcome {other} {code:?}"),
+        }
+    }
+    assert_eq!(succeeded, 1, "one reset token, one password update");
+    assert_eq!(rejected, 2, "replays must be rejected");
+
+    // Old password dead, new password works.
+    let old_login = srv
+        .client
+        .post(srv.url("/api/v1/auth/login"))
+        .json(&LoginRequest {
+            email: customer.user.email.clone(),
+            password: "CustomerPass!2026".to_owned(),
+            device_name: "Pixel-8".to_owned(),
+        })
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(old_login.status(), StatusCode::UNAUTHORIZED);
+    let new_login = srv
+        .client
+        .post(srv.url("/api/v1/auth/login"))
+        .json(&LoginRequest {
+            email: customer.user.email.clone(),
+            password: "NewSecurePass!0".to_owned(),
+            device_name: "Pixel-8".to_owned(),
+        })
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(new_login.status(), StatusCode::OK);
+
+    // Pre-reset credentials are dead: access token via session check,
+    // refresh token via the revocation/reuse path.
+    let access_check = srv
+        .client
+        .get(srv.url("/api/v1/notifications?unread=true"))
+        .bearer_auth(&customer.access_token)
+        .send()
+        .await
+        .expect("post-reset access attempt");
+    assert_eq!(access_check.status(), StatusCode::UNAUTHORIZED);
+    let refresh_check = srv
+        .client
+        .post(srv.url("/api/v1/auth/refresh"))
+        .json(&RefreshTokenRequest {
+            refresh_token: customer.refresh_token.clone(),
+        })
+        .send()
+        .await
+        .expect("post-reset refresh attempt");
+    assert_eq!(refresh_check.status(), StatusCode::UNAUTHORIZED);
+    assert_eq!(
+        refresh_check
+            .json::<ApiErrorEnvelope>()
+            .await
+            .unwrap()
+            .error
+            .code,
+        "REFRESH_TOKEN_REUSED"
+    );
+
+    // Reset never verifies an email: unverified account stays unverified.
+    let unverified_email = format!("reset-unverified-{tag}-{uid}@pizzora.test");
+    srv.client
+        .post(srv.url("/api/v1/auth/register"))
+        .json(&pizzora_auth::RegisterRequest {
+            email: unverified_email.clone(),
+            password: "CustomerPass!2026".to_owned(),
+            full_name: "Reset Unverified".to_owned(),
+            phone: "9876543212".to_owned(),
+        })
+        .send()
+        .await
+        .unwrap();
+    let blocked_login = srv
+        .client
+        .post(srv.url("/api/v1/auth/login"))
+        .json(&LoginRequest {
+            email: unverified_email.clone(),
+            password: "CustomerPass!2026".to_owned(),
+            device_name: "Pixel-8".to_owned(),
+        })
+        .send()
+        .await
+        .unwrap();
+    // EMAIL_NOT_VERIFIED is an AuthError::Forbidden -> 403 with a distinct
+    // code (the account exists; the password was right).
+    assert_eq!(blocked_login.status(), StatusCode::FORBIDDEN);
+    assert_eq!(
+        blocked_login
+            .json::<ApiErrorEnvelope>()
+            .await
+            .unwrap()
+            .error
+            .code,
+        "EMAIL_NOT_VERIFIED"
+    );
+    forgot(unverified_email.clone()).await;
+    let unverified_reset_token = srv.unseal_latest_email_token(&unverified_email).await;
+    let reset_resp = srv
+        .client
+        .post(srv.url("/api/v1/auth/reset-password"))
+        .json(&ResetPasswordRequest {
+            token: unverified_reset_token,
+            new_password: "UnverifiedNewPass!1".to_owned(),
+        })
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(reset_resp.status(), StatusCode::OK);
+    let still_blocked = srv
+        .client
+        .post(srv.url("/api/v1/auth/login"))
+        .json(&LoginRequest {
+            email: unverified_email,
+            password: "UnverifiedNewPass!1".to_owned(),
+            device_name: "Pixel-8".to_owned(),
+        })
+        .send()
+        .await
+        .unwrap();
+    // Still EMAIL_NOT_VERIFIED (403 Forbidden) — the password works but the
+    // account remains unverified.
+    assert_eq!(still_blocked.status(), StatusCode::FORBIDDEN);
+    assert_eq!(
+        still_blocked
+            .json::<ApiErrorEnvelope>()
+            .await
+            .unwrap()
+            .error
+            .code,
+        "EMAIL_NOT_VERIFIED",
+        "password reset must not mark the account verified"
+    );
+
+    let _ = owner;
+}
+
+#[tokio::test]
+#[ignore = "Requires live PostgreSQL 18.6 at DATABASE_URL"]
+async fn pg18_rate_limiting_enforced_on_credential_and_email_routes() {
+    // M4.4 (G-9): register/login/resend/forgot are rate limited per IP.
+    // The limiter keys are per server instance (in-memory cache in tests),
+    // so this test boots its own server with rate limiting ENABLED.
+    let pool = setup_pool().await;
+    let mut overrides = HashMap::new();
+    overrides.insert("RATE_LIMIT_ENABLED".to_owned(), "true".to_owned());
+    let srv = TestServer::spawn_with_options(pool.clone(), overrides, true, None).await;
+    let uid = new_uuid_v4();
+    let tag = &uid.simple().to_string()[..8];
+    let (_, owner) = srv.bootstrap_and_login_owner(tag).await;
+
+    let resend = |email: String| {
+        let srv = &srv;
+        async move {
+            let resp = srv
+                .client
+                .post(srv.url("/api/v1/auth/resend-verification"))
+                .json(&ResendVerificationRequest { email })
+                .send()
+                .await
+                .unwrap();
+            (
+                resp.status(),
+                resp.json::<ApiErrorEnvelope>()
+                    .await
+                    .ok()
+                    .map(|e| e.error.code),
+            )
+        }
+    };
+
+    // resend-verification: route-level limit 10/min per IP
+    // (enforce_ip_rate_limit in routes/auth.rs) — 10 accepted, 11th 429.
+    for _ in 0..10 {
+        let (status, _) = resend(format!("rl-resend-{uid}@pizzora.test")).await;
+        assert_eq!(
+            status,
+            StatusCode::ACCEPTED,
+            "resend within quota must pass"
+        );
+    }
+    let (status, code) = resend(format!("rl-resend-{uid}@pizzora.test")).await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(code.as_deref(), Some("RATE_LIMITED"));
+
+    // forgot-password: route-level limit 10/min per IP — 10 then 429.
+    for _ in 0..10 {
+        let resp = srv
+            .client
+            .post(srv.url("/api/v1/auth/forgot-password"))
+            .json(&ForgotPasswordRequest {
+                email: format!("rl-forgot-{uid}@pizzora.test"),
+            })
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::ACCEPTED);
+    }
+    let forgot_rejected = srv
+        .client
+        .post(srv.url("/api/v1/auth/forgot-password"))
+        .json(&ForgotPasswordRequest {
+            email: format!("rl-forgot-{uid}@pizzora.test"),
+        })
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(forgot_rejected.status(), StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(
+        forgot_rejected
+            .json::<ApiErrorEnvelope>()
+            .await
+            .unwrap()
+            .error
+            .code,
+        "RATE_LIMITED"
+    );
+
+    // register: route-level limit 15/min per IP — 15 then 429.
+    for index in 0..15 {
+        let resp = srv
+            .client
+            .post(srv.url("/api/v1/auth/register"))
+            .json(&pizzora_auth::RegisterRequest {
+                email: format!("rl-register-{index}-{uid}@pizzora.test"),
+                password: "CustomerPass!2026".to_owned(),
+                full_name: "Rate Limit".to_owned(),
+                phone: format!("987654{index:04}"),
+            })
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(
+            resp.status(),
+            StatusCode::CREATED,
+            "register {index} within quota must pass"
+        );
+    }
+    let register_rejected = srv
+        .client
+        .post(srv.url("/api/v1/auth/register"))
+        .json(&pizzora_auth::RegisterRequest {
+            email: format!("rl-register-over-{uid}@pizzora.test"),
+            password: "CustomerPass!2026".to_owned(),
+            full_name: "Rate Limit".to_owned(),
+            phone: "9876599999".to_owned(),
+        })
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(register_rejected.status(), StatusCode::TOO_MANY_REQUESTS);
+
+    // login: route-level limit 20/min per IP (dummy-verify makes each
+    // unknown-email attempt ~equal cost). The owner bootstrap already spent
+    // one login from this IP, so 19 more are allowed before the 429.
+    for _ in 0..19 {
+        let resp = srv
+            .client
+            .post(srv.url("/api/v1/auth/login"))
+            .json(&LoginRequest {
+                email: format!("rl-login-{uid}@pizzora.test"),
+                password: "WhateverPass!1".to_owned(),
+                device_name: "Pixel-8".to_owned(),
+            })
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(
+            resp.status(),
+            StatusCode::UNAUTHORIZED,
+            "login within quota passes the limiter"
+        );
+    }
+    let login_rejected = srv
+        .client
+        .post(srv.url("/api/v1/auth/login"))
+        .json(&LoginRequest {
+            email: format!("rl-login-{uid}@pizzora.test"),
+            password: "WhateverPass!1".to_owned(),
+            device_name: "Pixel-8".to_owned(),
+        })
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(login_rejected.status(), StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(
+        login_rejected
+            .json::<ApiErrorEnvelope>()
+            .await
+            .unwrap()
+            .error
+            .code,
+        "RATE_LIMITED"
+    );
+
+    let _ = owner;
+}
