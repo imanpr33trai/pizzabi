@@ -481,7 +481,7 @@ There are **82 route entries** in `router.rs` (some entries carry multiple metho
 | Session revocation (logout, password reset, staff deactivation) | DB session-active check on every request | **Immediate** |
 | Unknown role claim | Rejected before authorization | **Immediate** (`401 INVALID_ACCESS_TOKEN`) |
 
-**Important cache nuance (pinned by the new test):** the "empty set is not cached" guard applies only when a role has **zero** permissions. Revoking one permission from a role that still has others leaves a partially populated set cached for up to 300 s on warm instances. There is no runtime permission-administration API today — permissions change only through the seed/SQL — so the operational exposure is limited, but it is an owner decision (§6.8, Q-M4.5-c).
+**Important cache nuance (pinned by the new test):** the "empty set is not cached" guard applies only when a role has **zero** permissions. Revoking one permission from a role that still has others leaves a partially populated set cached for up to 300 s on warm instances. There is no runtime permission-administration API today — permissions change only through the seed/SQL — so the operational exposure is limited, but it is an owner decision (§7.6, Q-M4.5-c).
 
 ### 6.6 Worker and service boundaries
 
@@ -499,7 +499,7 @@ There are **82 route entries** in `router.rs` (some entries carry multiple metho
 | Role change does not revoke existing sessions/access tokens; old role remains valid ≤900 s (refresh heals) | **Q-M4.5-b** — keep bounded staleness vs revoke sessions on role change. Not changed |
 | Permission revocation is bounded by the 300 s RBAC cache on warm instances (partial sets are cached; only fully empty sets bypass) | **Q-M4.5-c** — keep 300 s vs shorten/invalidate. Not changed |
 | `/metrics` is unauthenticated (operational counters only, no PII) | **Q-M4.5-d** — keep public scrape vs protect. Not changed |
-| No last-owner guard: an owner can deactivate/demote the last `OWNER` (including self); CLI `--bootstrap-owner` is the recovery path | **Q-M4.5-e** — add a guard in a separate approved change vs accept CLI recovery. Not changed |
+| No last-owner guard: an owner can deactivate/demote the last `OWNER` (including self); CLI `--bootstrap-owner` is the recovery path | **Resolved (M4.6, Q-M4.5-e)** — transactional last-owner guard with `pg_advisory_xact_lock` on staff updates; recovery remains CLI/bootstrap (§7.1). |
 | Admin deactivation surfaces `401 REFRESH_TOKEN_REUSED` on refresh (revoked token hits reuse detection) instead of a distinct "session revoked" code | Cosmetic/error-semantics only; 401 is correct. Identified, not fixed |
 | `profile:manage` / `notifications:read_own` seeded but enforced by ownership scoping, not `require_permission` | Documented model (§6.2); no change (a profile check would break staff `/me`) |
 | Runtime role/permission administration API | **Q-M4.5-a** — deferred; seed + bootstrap only |
@@ -517,6 +517,70 @@ There are **82 route entries** in `router.rs` (some entries carry multiple metho
 | New `pg18_m45_role_change_staleness_revocation_and_cold_cache_authority` | Old token survives role downgrade ≤ TTL; refresh re-reads role; deactivation revokes immediately; warm-cache stale allow and cold-cache fail-closed pinned; restored permission observed by a fresh cache |
 
 **Existing tests relied on:** `pg18_auth_rbac_profile_and_addresses_matrix` (address IDOR 404, customer→KDS 403, KDS→owner dashboard 403, WS ticket, logout revocation), the M4.1 JWT matrix (unknown role `SUPERADMIN` rejected), and the M4.4 session/refresh suites. No production behavior was changed; the new tests are the only code added in M4.5.
+
+## 7. M4.6 — Rust API security boundaries, validation, and secrets (COMPLETED — Rust-only)
+
+**Scope (explicit).** Rust-only hardening of API security boundaries, request validation/trust boundaries, secret/config handling, fail-closed error behavior, and the approved **last-owner protection** follow-up (Q-M4.5-e). No Ktor/Kotlin/Android files were modified; no schema changes; no production data touched.
+
+### 7.1 Last-owner protection (Q-M4.5-e, IMPLEMENTED)
+
+- **Invariants.** The system must not allow any `PATCH /api/v1/owner/staff/{userId}` that would remove the last active OWNER (deactivate an active owner, or demote `OWNER`→`KITCHEN_STAFF`). Idempotent deactivation of an already-inactive owner and demotion while another active OWNER remains are allowed.
+- **Implementation.** `pizzora-db::UsersService::update_staff` serializes any update that may remove an owner with a transaction-scoped advisory lock (`pg_advisory_xact_lock(0x50495A5A4F52414F)`), runs inside a transaction with row locks on the target `staff`/`users`, then counts other active owners (`staff.is_active = TRUE`, `users.is_active = TRUE`, same OWNER role) and rejects with `409 LAST_OWNER_PROTECTED` if none remain.
+- **Concurrency.** The advisory lock prevents concurrent requests from both observing “another owner exists”; tests execute concurrent HTTP demotions/deactivations and assert at most one success and never zero active owners.
+- **Recovery.** CLI/bootstrap remains the trusted recovery path (`--bootstrap-owner`, `OWNER_EMAIL`/`OWNER_PASSWORD`, or `BOOTSTRAP_OWNER_*` auto-bootstrap in API). A simulated “no active owner” state is recovered in tests by calling the existing bootstrap flow. No HTTP bootstrap route exists.
+- **Bootstrap behavior (verified).** `BootstrapOwner::bootstrap` reactivates/updates an existing owner-linked user to `is_active = TRUE`, ensures staff row is `is_active = TRUE` with OWNER role, and returns success. This is the documented recovery mechanism.
+
+### 7.2 Rust API route security inventory (summary)
+
+- **Router coverage.** `router.rs` exposes ~82 route entries; `public_api_routes` and `owner_api_routes` subsets are enumerated for replay routing. Protected routes use `AuthPrincipal` extractor (JWT HS256 + issuer + expiry + UUID + non-empty `jti` + known role + DB session active + `users.is_active`) followed by `require_permission` for permissioned surfaces or explicit ownership checks (addresses, orders/payments ownership rules). Public GET surfaces include health, OpenAPI JSON, `/metrics`, public config/menu/categories/zones/slots; auth + Razorpay webhook are public by design (webhook HMAC). `NO_STORE` is applied to auth responses.
+- **Permissioned mutations.** 71 `require_permission` call sites across 20 distinct permission codes (owner domains + cart/checkout/orders/payments/KDS as applicable). Staff management requires `owner:staff_manage`. No protected route is reached without a valid principal except explicitly public paths.
+- **Authorization not delegated to clients.** Role-based UI (Android KDS gate) is advisory only; server enforces via RBAC and ownership queries.
+
+### 7.3 Request validation and trust boundaries (verified)
+
+- **Identifiers.** `parse_uuid_param` returns `400 INVALID_UUID` for malformed path/query IDs (execution-proven). Query deserialization failures from Axum reject with `400` (plain Bad Request in current behavior for malformed query types) — documented as contract-stable.
+- **JSON bodies.** `ValidatedJson` rejects malformed JSON / wrong `Content-Type` with `400 MALFORMED_REQUEST` or `415 UNSUPPORTED_MEDIA_TYPE` as implemented. Unknown fields are rejected by serde defaults only where structs do not allow extra keys implicitly; sensitive fields (role, is_active, email_verified, email) in profile updates are ignored because `UpdateProfileRequest` contains only `full_name`, `phone` (execution-proven). Staff updates use `UpdateStaffRequest` with explicit optional fields; `role` changes are whitelisted to `KITCHEN_STAFF`/`OWNER` in service logic.
+- **Limits (observed).** Body size limits via middleware (`MAX_JSON_BODY_BYTES`, `MAX_WEBHOOK_BODY_BYTES`); cart item limits (`MAX_CART_LINE_ITEMS`, `MAX_ITEM_QUANTITY`) enforced in core validation; checkout idempotency key length capped (128); various string length caps in services/DB (names, descriptions, device name truncation in auth, etc.). Pagination limits are clamped in DB/service layers (e.g., notifications/orders/ledger/audit patterns observed as clamped).
+- **SQL safety.** No dynamic SQL string formatting with user input observed in Rust query builders (`format!`/dynamic query concatenation not used for data-bearing queries in audited paths).
+- **Ownership checks.** Checkout delivery address must belong to the customer (`user_id == customer_id`, otherwise `403 FORBIDDEN`). Orders/payments/address/notification cross-user access returns the intended 403/404 outcomes per §6.4.
+
+### 7.4 Internal service and worker boundaries (verified)
+
+- **API → services/DB.** Handlers obtain principal via extractors and pass `user_id`/`role`/audit context; services/DB enforce ownership and state transitions.
+- **Workers.** `pizzora-workers` is a trusted background process (no public JWT auth surface beyond its own health/metrics endpoints as configured); it uses DB/outbox and does not expose user-controlled privileged HTTP mutation routes for staff/owner lifecycle except through the API. Realtime replay skips internal worker command events.
+- **Bootstrap.** Owner bootstrap is CLI-only in the API binary (`--bootstrap-owner`) and also supports guarded env-driven bootstrap on startup when configured; no HTTP route exposes bootstrap.
+
+### 7.5 Configuration and secret handling (verified)
+
+- **Config crate.** `AppConfig`/subconfigs use `Debug` implementations that redact secrets: `AuthConfig.jwt_secret` → `[REDACTED]`; `RazorpayConfig.key_secret`/`webhook_secret` → `***` when set; `SmtpConfig.password` shown as presence only (`password_present`); `StorageConfig.secret_key` → `***` when set; `NormalizedDatabaseUrl`/`Redis` URLs redact passwords/credentials in debug output; `OutboxEncryptionConfig` lists key IDs only (not raw keys).
+- **Production validation.** Fails fast when `JWT_SECRET` missing/too short/placeholder; rejects default DB password in production; S3/other placeholder checks enforced as in existing tests. Config parsing does not log secret values.
+- **Operational logging.** API/worker logs use structured fields; observed logs do not include secrets (passwords, JWTs, raw webhook signatures). Webhook handlers log/return generic gateway/auth errors; internal errors map to `INTERNAL_ERROR` without leaking internals.
+
+### 7.6 Error handling and fail-closed behavior (verified)
+
+- `AuthError`/`DbError`/`PaymentError` map to `ApiError` with stable codes (401/403/404/409/422/400 as appropriate). Unknown/internal failures map to `500 INTERNAL_ERROR` with generic message and correlation id.
+- Session inactive/deactivated → `401 SESSION_REVOKED` at extraction. Missing permission → `403 MISSING_PERMISSION`. Last-owner guard → `409 LAST_OWNER_PROTECTED`.
+- RBAC cache miss/unavailable falls back to DB lookups; permission sets are computed from DB (fail-closed on unknown role/empty set). Redis cache failures do not grant permissions.
+- Rate limiting uses cache with local fallback when cache unavailable (documented behavior); security-sensitive auth paths remain bounded by existing rate-limit configuration.
+
+### 7.7 Tests added / executed (M4.6)
+
+| Suite | Result |
+|---|---|
+| `cargo test -p pizzora-config` (including new production secret validation test) | 6 passed / 0 failed |
+| `pg18_m46_last_owner_deactivation_demotion_concurrency_and_recovery` (live PG 18.6) | passed (deactivation/demotion guard, idempotency, rollback-on-audit-failure, concurrent mutual demotion/deactivation, bootstrap recovery) |
+| `pg18_m46_request_validation_anonymous_and_internal_boundaries` (live PG 18.6) | passed (anonymous → 401 on protected routes, public routes OK, no HTTP bootstrap route, invalid UUIDs → 400, malformed JSON/unknown enum/missing required → 400, query type errors → 400, no profile mutation) |
+| Full live-PG matrix (`cargo test --workspace --no-fail-fast -- --ignored --test-threads=1`) | **36 passed / 0 failed / 0 ignored-executed-as-fail** (after a one-off transient unrelated `pg18_verify_concurrent_webhook_mismatch_late_capture_and_reconciliation` failure was observed once and isolated; subsequent full rerun passed 36/0; M4.6 new tests passed both times) |
+| Hermetic `cargo test --workspace` | as in §7.8 context (no new failures introduced) |
+
+**Note on the one-off transient:** the payments reconciliation test failed once in a full parallel-adjacent run context with an assertion on concurrent webhook/verify counts; re-running that single test and the full live matrix rerun passed cleanly. Recorded here for transparency; not attributed to M4.6 changes.
+
+### 7.8 Findings (not fixed) and deferred
+
+- **Query string deserialization errors** return plain `400 Bad Request` (Axum default) rather than a standardized `MALFORMED_REQUEST` envelope in some cases; behavior is stable but inconsistent in shape — low risk, defer to a broader API error-shape cleanup.
+- **Unknown JSON fields:** behavior depends on serde struct definitions; profile/staff DTOs are explicit and mass assignment is blocked for sensitive fields (verified). A repo-wide `deny_unknown_fields` audit is not required for M4.6 and is deferred.
+- **Rate-limit cache unavailability** falls back to local in-memory counters (bounded) — documented; does not change authz decisions.
+- **M4.7–M4.9** remain as planned (WebSocket lifecycle depth, full DB readiness audits beyond existing, full verification matrix).
 
 ## 7. M4.6 — Android and API compatibility (hardening workstream)
 
@@ -627,7 +691,7 @@ Withdrawn designs: Better Auth RS entity tables (`user/session/account/verificat
 | Q-M4.5-b | Role-change staleness: keep the JWT role until access expiry (≤900 s, refresh re-reads) vs revoke sessions immediately on role change | Keep current bounded staleness; no behavior change without approval |
 | Q-M4.5-c | RBAC permission-cache TTL (300 s): keep vs shorten/invalidate on permission edits | Keep 300 s; permissions change only via seed/SQL today |
 | Q-M4.5-d | `/metrics` exposure: public operational scrape vs protected | Keep public (no PII; operational counters only) |
-| Q-M4.5-e | Last-owner deactivation/demotion guard | Add a guard in a separate approved change; CLI bootstrap remains the recovery path |
+| Q-M4.5-e | Last-owner deactivation/demotion guard | **RESOLVED (M4.6.1): implemented** in `UsersService::update_staff` with transaction-scoped advisory lock + active-owner count → `409 LAST_OWNER_PROTECTED`; CLI/bootstrap recovery preserved |
 | Future | Independent RustAuth-based framework integration | Deferred; §11 criteria must all pass first |
 
 ## 15. What this task changed (M4.1–M4.5 to date)

@@ -824,6 +824,53 @@ mod tests {
     }
 
     #[test]
+    fn production_rejects_missing_short_and_placeholder_jwt_secret() {
+        let mut env = prod_env();
+        env.remove("JWT_SECRET");
+        let err = AppConfig::from_env_map(&env).expect_err("missing JWT_SECRET must fail");
+        assert!(matches!(err, ConfigError::Missing("JWT_SECRET")));
+
+        let mut short = prod_env();
+        short.insert("JWT_SECRET".to_owned(), "too-short".to_owned());
+        let err = AppConfig::from_env_map(&short).expect_err("short JWT_SECRET must fail");
+        assert!(matches!(
+            err,
+            ConfigError::InvalidValue {
+                var: "JWT_SECRET",
+                ..
+            }
+        ));
+
+        let mut placeholder = prod_env();
+        placeholder.insert("JWT_SECRET".to_owned(), DEV_DEFAULT_JWT_SECRET.to_owned());
+        let err = AppConfig::from_env_map(&placeholder)
+            .expect_err("development placeholder JWT_SECRET must fail");
+        assert!(matches!(
+            err,
+            ConfigError::InvalidValue {
+                var: "JWT_SECRET",
+                ..
+            }
+        ));
+
+        let mut default_db_password = prod_env();
+        default_db_password.insert(
+            "DATABASE_URL".to_owned(),
+            "postgresql://prod_u:pizzora_dev_password@pg.internal:5432/pizzora?sslmode=require"
+                .to_owned(),
+        );
+        let err = AppConfig::from_env_map(&default_db_password)
+            .expect_err("development default database password must fail");
+        assert!(matches!(
+            err,
+            ConfigError::InvalidValue {
+                var: "DATABASE_PASSWORD",
+                ..
+            }
+        ));
+    }
+
+    #[test]
     fn s3_enabled_validation_matches_ktor_contract() {
         let mut env = prod_env();
         let cfg = AppConfig::from_env_map(&env).expect("S3 omitted in prod -> disabled");

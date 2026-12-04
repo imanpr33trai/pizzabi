@@ -24,10 +24,11 @@ use pizzora_core::{
     FulfillmentType, OrderStatus, PaymentMethod, PaymentStatus, ScheduleType, UserRole,
 };
 use pizzora_db::{
-    new_uuid_v4, AddressDto, AuditLogsResponse, AvailableCouponsResponse, CouponDto,
-    MarkAllNotificationsReadResponse, MarkNotificationReadResponse, NotificationDeliveryStatus,
-    NotificationInboxResponse, NotificationPreferencesDto, OrderDetailDto, StaffMemberDto,
-    UpdateProfileRequest, UpdateStaffRequest, UpsertAddressRequest, UserProfileDto,
+    new_uuid_v4, AddressDto, AuditContext, AuditLogsResponse, AvailableCouponsResponse, CouponDto,
+    DbError, MarkAllNotificationsReadResponse, MarkNotificationReadResponse,
+    NotificationDeliveryStatus, NotificationInboxResponse, NotificationPreferencesDto,
+    OrderDetailDto, StaffMemberDto, UpdateProfileRequest, UpdateStaffRequest, UpsertAddressRequest,
+    UserProfileDto, UsersService,
 };
 use pizzora_payments::{
     compute_hmac_sha256_hex, FailPaymentAttemptRequest, OrderPaymentStatusResponse,
@@ -36,7 +37,7 @@ use pizzora_payments::{
 use reqwest::StatusCode;
 use serde_json::json;
 use sha2::Sha256;
-use sqlx::Row as _;
+use sqlx::{PgPool, Row as _};
 
 use common::{seed_full_storefront_via_owner_api, setup_pool, TestServer};
 
@@ -3473,4 +3474,576 @@ async fn pg18_m45_role_change_staleness_revocation_and_cold_cache_authority() {
         .unwrap();
     assert_eq!(resp.status(), StatusCode::OK);
     let _ = owner_id;
+}
+
+async fn create_and_login_owner_staff(
+    srv: &TestServer,
+    owner_token: &str,
+    prefix: &str,
+) -> (uuid::Uuid, AuthTokensResponse) {
+    let unique = new_uuid_v4();
+    let email = format!("{prefix}-{unique}@pizzora.test");
+    let password = "OwnerStaffPass!2026";
+    let create_resp = srv
+        .client
+        .post(srv.url("/api/v1/owner/staff"))
+        .bearer_auth(owner_token)
+        .json(&CreateStaffRequest {
+            email: email.clone(),
+            password: password.to_owned(),
+            full_name: "Owner Staff".to_owned(),
+            phone: "9800000001".to_owned(),
+            role: UserRole::Owner,
+            employee_code: format!("OWN-{}", &unique.simple().to_string()[..6]),
+        })
+        .send()
+        .await
+        .expect("create owner staff");
+    assert_eq!(create_resp.status(), StatusCode::CREATED);
+    let created: StaffMemberDto = create_resp.json().await.expect("owner staff dto");
+
+    let login_resp = srv
+        .client
+        .post(srv.url("/api/v1/auth/login"))
+        .json(&LoginRequest {
+            email,
+            password: password.to_owned(),
+            device_name: "OwnerStaffTest".to_owned(),
+        })
+        .send()
+        .await
+        .expect("owner staff login");
+    assert_eq!(login_resp.status(), StatusCode::OK);
+    let tokens: AuthTokensResponse = login_resp.json().await.expect("owner staff tokens");
+    (
+        uuid::Uuid::parse_str(&created.user_id).expect("owner user id"),
+        tokens,
+    )
+}
+
+async fn active_owner_count(pool: &PgPool) -> i64 {
+    sqlx::query_scalar(
+        r#"
+        SELECT COUNT(*)
+        FROM staff s
+        JOIN users u ON u.id = s.user_id
+        JOIN roles r ON r.id = s.role_id
+        WHERE r.code = 'OWNER' AND s.is_active = TRUE AND u.is_active = TRUE
+        "#,
+    )
+    .fetch_one(pool)
+    .await
+    .expect("count active owners")
+}
+
+async fn staff_and_user_active(pool: &PgPool, user_id: uuid::Uuid) -> (bool, bool) {
+    let row = sqlx::query(
+        r#"
+        SELECT s.is_active AS staff_active, u.is_active AS user_active
+        FROM staff s
+        JOIN users u ON u.id = s.user_id
+        WHERE s.user_id = $1
+        "#,
+    )
+    .bind(user_id)
+    .fetch_one(pool)
+    .await
+    .expect("staff and user active flags");
+    (
+        row.try_get("staff_active").expect("staff flag"),
+        row.try_get("user_active").expect("user flag"),
+    )
+}
+
+#[tokio::test]
+#[ignore = "Requires live PostgreSQL 18.6 at DATABASE_URL"]
+async fn pg18_m46_last_owner_deactivation_demotion_concurrency_and_recovery() {
+    let pool = setup_pool().await;
+    let srv = TestServer::spawn_default(pool).await;
+    let tag = &new_uuid_v4().simple().to_string()[..8];
+
+    // Live tests share one disposable database. Normalize the owner population
+    // first so "last active owner" is a global property, not a per-test one.
+    // The documented live matrix runs serially (`--test-threads=1`).
+    sqlx::query(
+        "UPDATE staff SET is_active = FALSE WHERE role_id = (SELECT id FROM roles WHERE code = 'OWNER')",
+    )
+    .execute(&srv.pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        r#"
+        UPDATE users SET is_active = FALSE
+        WHERE id IN (
+            SELECT s.user_id FROM staff s JOIN roles r ON r.id = s.role_id WHERE r.code = 'OWNER'
+        )
+        "#,
+    )
+    .execute(&srv.pool)
+    .await
+    .unwrap();
+    assert_eq!(active_owner_count(&srv.pool).await, 0);
+
+    let (owner0_id, owner0) = srv.bootstrap_and_login_owner(tag).await;
+    let (owner1_id, _owner1) =
+        create_and_login_owner_staff(&srv, &owner0.access_token, &format!("m46-a-{tag}")).await;
+    let (owner2_id, _owner2) =
+        create_and_login_owner_staff(&srv, &owner0.access_token, &format!("m46-b-{tag}")).await;
+    assert_eq!(active_owner_count(&srv.pool).await, 3);
+
+    // A non-final owner can be deactivated.
+    let resp = srv
+        .client
+        .patch(srv.url(&format!("/api/v1/owner/staff/{owner1_id}")))
+        .bearer_auth(&owner0.access_token)
+        .json(&UpdateStaffRequest {
+            is_active: Some(false),
+            ..Default::default()
+        })
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let deactivated: StaffMemberDto = resp.json().await.unwrap();
+    assert!(!deactivated.is_active);
+    assert_eq!(active_owner_count(&srv.pool).await, 2);
+
+    // Deactivating an already-inactive owner is idempotent and leaves both
+    // lifecycle flags consistent.
+    let resp = srv
+        .client
+        .patch(srv.url(&format!("/api/v1/owner/staff/{owner1_id}")))
+        .bearer_auth(&owner0.access_token)
+        .json(&UpdateStaffRequest {
+            is_active: Some(false),
+            ..Default::default()
+        })
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    assert_eq!(active_owner_count(&srv.pool).await, 2);
+    let (staff_active, user_active) = staff_and_user_active(&srv.pool, owner1_id).await;
+    assert!(!staff_active);
+    assert!(!user_active);
+
+    // Demoting an owner while another active owner exists succeeds.
+    let resp = srv
+        .client
+        .patch(srv.url(&format!("/api/v1/owner/staff/{owner2_id}")))
+        .bearer_auth(&owner0.access_token)
+        .json(&UpdateStaffRequest {
+            role: Some(UserRole::KitchenStaff),
+            ..Default::default()
+        })
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let demoted: StaffMemberDto = resp.json().await.unwrap();
+    assert_eq!(demoted.role, UserRole::KitchenStaff);
+    assert_eq!(active_owner_count(&srv.pool).await, 1);
+
+    // The final active owner cannot be deactivated...
+    let resp = srv
+        .client
+        .patch(srv.url(&format!("/api/v1/owner/staff/{owner0_id}")))
+        .bearer_auth(&owner0.access_token)
+        .json(&UpdateStaffRequest {
+            is_active: Some(false),
+            ..Default::default()
+        })
+        .send()
+        .await
+        .unwrap();
+    assert_api_error(resp, StatusCode::CONFLICT, "LAST_OWNER_PROTECTED").await;
+
+    // ...nor demoted, and the rejected attempts leave no partial state.
+    let resp = srv
+        .client
+        .patch(srv.url(&format!("/api/v1/owner/staff/{owner0_id}")))
+        .bearer_auth(&owner0.access_token)
+        .json(&UpdateStaffRequest {
+            role: Some(UserRole::KitchenStaff),
+            ..Default::default()
+        })
+        .send()
+        .await
+        .unwrap();
+    assert_api_error(resp, StatusCode::CONFLICT, "LAST_OWNER_PROTECTED").await;
+
+    let role_code: String = sqlx::query_scalar(
+        r#"
+        SELECT r.code FROM staff s JOIN roles r ON r.id = s.role_id WHERE s.user_id = $1
+        "#,
+    )
+    .bind(owner0_id)
+    .fetch_one(&srv.pool)
+    .await
+    .unwrap();
+    assert_eq!(role_code, "OWNER");
+    let (staff_active, user_active) = staff_and_user_active(&srv.pool, owner0_id).await;
+    assert!(staff_active);
+    assert!(user_active);
+    assert_eq!(active_owner_count(&srv.pool).await, 1);
+
+    // The surviving owner session remains usable after the rejections.
+    let resp = srv
+        .client
+        .get(srv.url("/api/v1/owner/dashboard"))
+        .bearer_auth(&owner0.access_token)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+
+    // An unauthorized caller cannot bypass the invariant.
+    let (_, _, customer_tokens) = srv
+        .register_and_verify_customer(&format!("m46-cust-{tag}"))
+        .await;
+    let resp = srv
+        .client
+        .patch(srv.url(&format!("/api/v1/owner/staff/{owner0_id}")))
+        .bearer_auth(&customer_tokens.access_token)
+        .json(&UpdateStaffRequest {
+            is_active: Some(false),
+            ..Default::default()
+        })
+        .send()
+        .await
+        .unwrap();
+    assert_api_error(resp, StatusCode::FORBIDDEN, "MISSING_PERMISSION").await;
+    assert_eq!(active_owner_count(&srv.pool).await, 1);
+
+    // A database failure after the writes (audit FK violation) rolls the whole
+    // operation back: the inactive owner must not be silently reactivated.
+    let users_service = UsersService::new(srv.pool.clone());
+    let err = users_service
+        .update_staff(
+            owner1_id,
+            &UpdateStaffRequest {
+                is_active: Some(true),
+                ..Default::default()
+            },
+            &AuditContext::new(
+                Some(new_uuid_v4()),
+                "OWNER",
+                format!("m46-rollback-{tag}"),
+                None,
+            ),
+        )
+        .await
+        .expect_err("the audit foreign-key failure must abort the update");
+    assert!(
+        matches!(&err, DbError::Sqlx(_)),
+        "expected DB error, got {err:?}"
+    );
+    let (staff_active, user_active) = staff_and_user_active(&srv.pool, owner1_id).await;
+    assert!(
+        !staff_active,
+        "failed update must roll back staff.is_active"
+    );
+    assert!(!user_active, "failed update must roll back users.is_active");
+
+    // --- Concurrency: exactly two active owners ---
+    let (owner3_id, owner3) =
+        create_and_login_owner_staff(&srv, &owner0.access_token, &format!("m46-c-{tag}")).await;
+    let (owner4_id, owner4) =
+        create_and_login_owner_staff(&srv, &owner0.access_token, &format!("m46-d-{tag}")).await;
+    assert_eq!(active_owner_count(&srv.pool).await, 3);
+
+    // Remove the bootstrap owner from the active set, leaving owner3 + owner4.
+    let resp = srv
+        .client
+        .patch(srv.url(&format!("/api/v1/owner/staff/{owner0_id}")))
+        .bearer_auth(&owner0.access_token)
+        .json(&UpdateStaffRequest {
+            is_active: Some(false),
+            ..Default::default()
+        })
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    assert_eq!(active_owner_count(&srv.pool).await, 2);
+
+    // Concurrent mutual demotion: the advisory lock serializes the guard, so
+    // exactly one succeeds and one owner remains.
+    let demote_4 = srv
+        .client
+        .patch(srv.url(&format!("/api/v1/owner/staff/{owner4_id}")))
+        .bearer_auth(&owner3.access_token)
+        .json(&UpdateStaffRequest {
+            role: Some(UserRole::KitchenStaff),
+            ..Default::default()
+        })
+        .send();
+    let demote_3 = srv
+        .client
+        .patch(srv.url(&format!("/api/v1/owner/staff/{owner3_id}")))
+        .bearer_auth(&owner4.access_token)
+        .json(&UpdateStaffRequest {
+            role: Some(UserRole::KitchenStaff),
+            ..Default::default()
+        })
+        .send();
+    let (resp_4, resp_3) = tokio::join!(demote_4, demote_3);
+    let resp_4 = resp_4.unwrap();
+    let resp_3 = resp_3.unwrap();
+    let status_4 = resp_4.status();
+    let status_3 = resp_3.status();
+    assert!(
+        status_4 == StatusCode::OK || status_3 == StatusCode::OK,
+        "one concurrent demotion must succeed (got {status_4} and {status_3})"
+    );
+    assert!(
+        status_4 != StatusCode::OK || status_3 != StatusCode::OK,
+        "both concurrent demotions must not succeed"
+    );
+    let (survivor_id, survivor_tokens, demoted_id, demoted_tokens) = if status_4 == StatusCode::OK {
+        (owner3_id, &owner3, owner4_id, &owner4)
+    } else {
+        (owner4_id, &owner4, owner3_id, &owner3)
+    };
+    if status_4 == StatusCode::OK {
+        assert_api_error(resp_3, StatusCode::CONFLICT, "LAST_OWNER_PROTECTED").await;
+    } else {
+        assert_api_error(resp_4, StatusCode::CONFLICT, "LAST_OWNER_PROTECTED").await;
+    }
+    assert_eq!(
+        active_owner_count(&srv.pool).await,
+        1,
+        "concurrent demotion must never leave zero active owners"
+    );
+
+    // Restore the second owner, then run concurrent mutual deactivation.
+    let resp = srv
+        .client
+        .patch(srv.url(&format!("/api/v1/owner/staff/{demoted_id}")))
+        .bearer_auth(&survivor_tokens.access_token)
+        .json(&UpdateStaffRequest {
+            role: Some(UserRole::Owner),
+            ..Default::default()
+        })
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let restored: StaffMemberDto = resp.json().await.unwrap();
+    assert_eq!(restored.role, UserRole::Owner);
+    assert_eq!(active_owner_count(&srv.pool).await, 2);
+
+    let deactivate_demoted = srv
+        .client
+        .patch(srv.url(&format!("/api/v1/owner/staff/{demoted_id}")))
+        .bearer_auth(&survivor_tokens.access_token)
+        .json(&UpdateStaffRequest {
+            is_active: Some(false),
+            ..Default::default()
+        })
+        .send();
+    let deactivate_survivor = srv
+        .client
+        .patch(srv.url(&format!("/api/v1/owner/staff/{survivor_id}")))
+        .bearer_auth(&demoted_tokens.access_token)
+        .json(&UpdateStaffRequest {
+            is_active: Some(false),
+            ..Default::default()
+        })
+        .send();
+    let (resp_a, resp_b) = tokio::join!(deactivate_demoted, deactivate_survivor);
+    let resp_a = resp_a.unwrap();
+    let resp_b = resp_b.unwrap();
+    let status_a = resp_a.status();
+    let status_b = resp_b.status();
+    assert!(
+        status_a == StatusCode::OK || status_b == StatusCode::OK,
+        "one concurrent deactivation must succeed (got {status_a} and {status_b})"
+    );
+    assert!(
+        status_a != StatusCode::OK || status_b != StatusCode::OK,
+        "both concurrent deactivations must not succeed"
+    );
+    let failed = if status_a != StatusCode::OK {
+        resp_a
+    } else {
+        resp_b
+    };
+    // The loser either hits the guard (still authenticated) or was already
+    // deactivated by the winner and is rejected at the session check.
+    if failed.status() == StatusCode::CONFLICT {
+        assert_api_error(failed, StatusCode::CONFLICT, "LAST_OWNER_PROTECTED").await;
+    } else {
+        assert_api_error(failed, StatusCode::UNAUTHORIZED, "SESSION_REVOKED").await;
+    }
+    assert_eq!(
+        active_owner_count(&srv.pool).await,
+        1,
+        "concurrent deactivation must never leave zero active owners"
+    );
+
+    // --- Trusted bootstrap recovery when no active owner is available ---
+    // Simulate an externally lost owner set (manual DB intervention, not an API
+    // path) and prove the documented CLI/bootstrap mechanism restores access.
+    sqlx::query(
+        r#"
+        UPDATE users SET is_active = FALSE
+        WHERE id IN (
+            SELECT s.user_id FROM staff s JOIN roles r ON r.id = s.role_id WHERE r.code = 'OWNER'
+        )
+        "#,
+    )
+    .execute(&srv.pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "UPDATE staff SET is_active = FALSE WHERE role_id = (SELECT id FROM roles WHERE code = 'OWNER')",
+    )
+    .execute(&srv.pool)
+    .await
+    .unwrap();
+    assert_eq!(active_owner_count(&srv.pool).await, 0);
+
+    let (recovered_id, recovered) = srv
+        .bootstrap_and_login_owner(&format!("m46-recovery-{tag}"))
+        .await;
+    assert_eq!(active_owner_count(&srv.pool).await, 1);
+    let resp = srv
+        .client
+        .get(srv.url("/api/v1/owner/dashboard"))
+        .bearer_auth(&recovered.access_token)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let _ = (owner0_id, owner2_id, recovered_id, survivor_id);
+}
+
+#[tokio::test]
+#[ignore = "Requires live PostgreSQL 18.6 at DATABASE_URL"]
+async fn pg18_m46_request_validation_anonymous_and_internal_boundaries() {
+    let pool = setup_pool().await;
+    let srv = TestServer::spawn_default(pool).await;
+    let tag = &new_uuid_v4().simple().to_string()[..8];
+
+    let (_, owner_tokens) = srv.bootstrap_and_login_owner(tag).await;
+    let (customer_id, _, customer_tokens) = srv
+        .register_and_verify_customer(&format!("m46-validation-{tag}"))
+        .await;
+
+    // Anonymous access is rejected uniformly on every protected surface.
+    for path in [
+        "/api/v1/me",
+        "/api/v1/orders",
+        "/api/v1/notifications",
+        "/api/v1/events/replay",
+        "/api/v1/kds/tickets",
+        "/api/v1/owner/dashboard",
+    ] {
+        let resp = srv.client.get(srv.url(path)).send().await.unwrap();
+        assert_api_error(resp, StatusCode::UNAUTHORIZED, "UNAUTHORIZED").await;
+    }
+
+    // Public boundaries stay public (operational discovery and storefront).
+    for path in [
+        "/api/v1/health/live",
+        "/api/v1/config/public",
+        "/api/v1/catalog/categories",
+        "/metrics",
+    ] {
+        let resp = srv.client.get(srv.url(path)).send().await.unwrap();
+        assert_eq!(
+            resp.status(),
+            StatusCode::OK,
+            "unexpected status for {path}"
+        );
+    }
+
+    // Bootstrap remains a CLI-only trusted operation; there is no HTTP route.
+    let resp = srv
+        .client
+        .post(srv.url("/api/v1/auth/bootstrap-owner"))
+        .json(&json!({}))
+        .send()
+        .await
+        .unwrap();
+    assert_api_error(resp, StatusCode::NOT_FOUND, "NOT_FOUND").await;
+
+    // Invalid path identifiers are rejected before any resource lookup.
+    let resp = srv
+        .client
+        .get(srv.url("/api/v1/orders/not-a-uuid"))
+        .bearer_auth(&customer_tokens.access_token)
+        .send()
+        .await
+        .unwrap();
+    assert_api_error(resp, StatusCode::BAD_REQUEST, "INVALID_UUID").await;
+
+    let resp = srv
+        .client
+        .patch(srv.url("/api/v1/owner/staff/not-a-uuid"))
+        .bearer_auth(&owner_tokens.access_token)
+        .json(&UpdateStaffRequest::default())
+        .send()
+        .await
+        .unwrap();
+    assert_api_error(resp, StatusCode::BAD_REQUEST, "INVALID_UUID").await;
+
+    // Malformed JSON, unknown enum values, and missing required fields are
+    // rejected as MALFORMED_REQUEST (never a 500 or a partial write).
+    let resp = srv
+        .client
+        .patch(srv.url("/api/v1/me"))
+        .bearer_auth(&customer_tokens.access_token)
+        .header("content-type", "application/json")
+        .body("{not-json")
+        .send()
+        .await
+        .unwrap();
+    assert_api_error(resp, StatusCode::BAD_REQUEST, "MALFORMED_REQUEST").await;
+
+    let resp = srv
+        .client
+        .patch(srv.url(&format!("/api/v1/owner/orders/{}/status", new_uuid_v4())))
+        .bearer_auth(&owner_tokens.access_token)
+        .json(&json!({ "to_status": "NOT_A_STATUS" }))
+        .send()
+        .await
+        .unwrap();
+    assert_api_error(resp, StatusCode::BAD_REQUEST, "MALFORMED_REQUEST").await;
+
+    let resp = srv
+        .client
+        .patch(srv.url("/api/v1/me"))
+        .bearer_auth(&customer_tokens.access_token)
+        .json(&json!({ "full_name": "Only A Name" }))
+        .send()
+        .await
+        .unwrap();
+    assert_api_error(resp, StatusCode::BAD_REQUEST, "MALFORMED_REQUEST").await;
+
+    // Query deserialization failures are rejected by Axum before the handler
+    // (plain 400; kept for contract stability, documented as a consistency note).
+    let resp = srv
+        .client
+        .get(srv.url("/api/v1/orders?limit=not-a-number"))
+        .bearer_auth(&customer_tokens.access_token)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+
+    // The customer record was not mutated by any rejected request.
+    let profile_resp = srv
+        .client
+        .get(srv.url("/api/v1/me"))
+        .bearer_auth(&customer_tokens.access_token)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(profile_resp.status(), StatusCode::OK);
+    let profile: UserProfileDto = profile_resp.json().await.unwrap();
+    assert_eq!(profile.id, customer_id.to_string());
+    assert!(profile.is_active);
+    assert_eq!(profile.role, UserRole::Customer);
 }
