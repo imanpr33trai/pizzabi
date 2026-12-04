@@ -74,7 +74,7 @@ Everything in this section is **verified against repository source at `b51c42e`*
 | G-7 | **Token cleanup**: expired `refresh_tokens`/verification/reset rows are not purged by any documented job (expiry indexed; retention policy undecided) | Operational gap | M4.3/M4.8 |
 | G-8 | **Ktor-created hashes vs Rust-created hashes**: same Argon2id family; Ktor parses embedded PHC params so cross-verification works — but parameter *defaults* between the two implementations must be confirmed identical during M4.2 testing (both observed m=65536/t=3/p=1 class) | Verification gap | M4.2 |
 | G-9 | **Rate limiting on auth routes** exists via router middleware (route groups, M0 §4) but per-endpoint auth-specific limits are not documented test-wise | Verification gap | M4.4 (closed — exact limits verified/pinned) |
-| G-10 | **WS ticket binding**: tickets carry `session_id` (FK) + `role_code`; connection revocation behavior on session revoke is not documented test-wise | Verification gap | M4.7 |
+| G-10 | **WS ticket binding**: tickets carry `session_id` (FK) + `role_code`; connection revocation behavior on session revoke is not documented test-wise | Verification gap | **Closed (M4.7)** — binding, revocation-at-consumption, and bounded live-connection revalidation execution-proven (§7b) |
 
 ### 1.4 Authentication flow map (backend + Android)
 
@@ -505,7 +505,7 @@ There are **82 route entries** in `router.rs` (some entries carry multiple metho
 | Admin deactivation surfaces `401 REFRESH_TOKEN_REUSED` on refresh (revoked token hits reuse detection) instead of a distinct "session revoked" code | Cosmetic/error-semantics only; 401 is correct. Identified, not fixed |
 | `profile:manage` / `notifications:read_own` seeded but enforced by ownership scoping, not `require_permission` | Documented model (§6.2); no change (a profile check would break staff `/me`) |
 | Runtime role/permission administration API | **Q-M4.5-a** — deferred; seed + bootstrap only |
-| Deeper WebSocket ticket lifecycle/replay tests | M4.7 (existing M4.5 matrix covers ticket issuance and session binding at the HTTP layer) |
+| Deeper WebSocket ticket lifecycle/replay tests | **Executed (M4.7, §7b)** — replay/concurrent/cross-instance consumption, revocation, RBAC rooms, and reconnect-heals proven; awaiting owner acceptance |
 
 ### 6.9 Test results
 
@@ -584,7 +584,112 @@ There are **82 route entries** in `router.rs` (some entries carry multiple metho
 - **Rate-limit cache unavailability** falls back to local in-memory counters (bounded) — documented; does not change authz decisions.
 - **M4.7–M4.9** remain as planned (WebSocket lifecycle depth, full DB readiness audits beyond existing, full verification matrix).
 
-## 7. M4.6 — Android and API compatibility (hardening workstream)
+## 7b. M4.7 — WebSocket security and lifecycle hardening (IMPLEMENTED — AWAITING OWNER ACCEPTANCE)
+
+**Scope (explicit).** Rust-only hardening of the WebSocket path: ticket lifecycle, replay prevention, session/account revocation on live connections, RBAC/authorization evidence, connection lifecycle, and multi-instance behavior. **No Ktor/Kotlin/Android files were modified; no schema or migration changes; no production data touched.** M4.1–M4.6 acceptance records are unchanged; this section reports evidence and **does not self-accept**.
+
+### 7b.1 Audit findings (Phase 0, at `c812f8a` + M4.6)
+
+| Area | Behavior found at audit start | Concern | M4.7 action |
+|---|---|---|---|
+| Ticket generation | 32-byte OsRng base64url (~256-bit) via `CryptoTokens::generate_opaque_token`; SHA-256-hashed; raw ticket never persisted; bound to user+session+role at mint (`ws_ticket.rs`) | None | Preserved; properties pinned by unit tests |
+| Ticket storage | **Redis-first** (`set_ex`); PostgreSQL `ws_tickets` INSERT only as Redis-outage fallback (`ws_tickets.rs:51-72` pre-M4.7) | **PostgreSQL not authoritative**: a Redis snapshot/restore or failover could resurrect consumed tickets (replay) or drop unconsumed ones; tests exercised only an in-memory stand-in, never the PG path | **Fixed** — PostgreSQL is the sole authoritative ticket store; the Redis ticket path was removed |
+| Ticket consumption | Redis `GETDEL`, or atomic PG `UPDATE ... WHERE consumed_at IS NULL AND expires_at > NOW()` with session/user joins | Two uncoordinated stores (split-brain risk) | **Fixed** — single atomic PG statement; exactly one concurrent consumer wins on any instance |
+| Replay prevention | consumed_at (PG) / GETDEL (Redis) | Resurrection risk via cache restore | **Fixed** + execution tests (replay, concurrent, cross-instance) |
+| Expiration | `WS_TICKET_TTL_SECONDS` default 30 s; PG checks `expires_at > NOW()`; Redis key TTL mirrored | Boundary semantics untested | Boundary tests (strict `>` proven; expired rows never consumed) |
+| Session validation | Consumption joins `user_sessions` (ownership + `revoked_at IS NULL`) and `users.is_active`; bearer path checked `is_session_active` at upgrade | Sound at connect | Preserved |
+| User deactivation / live revocation | **Once upgraded, the connection loop never revalidated the session** — a logged-out, revoked, or deactivated user kept receiving events until TCP close | **Unbounded post-authentication exposure** | **Fixed** — bounded DB-backed revalidation every heartbeat tick; fail-closed on DB error |
+| Permission checks | `authorized_rooms` derived server-side from the JWT role claim at connect; fan-out/replay filtered by server-computed room intersection; client-supplied IDs/roles never trusted | Role/permission changes mid-connection follow bounded staleness | Preserved (accepted M4.5 policy); reconnect-heals behavior execution-proven |
+| Concurrent connections | Per-connection task; hub `HashMap`; bounded `mpsc(128)` with `try_send` backpressure (frames drop, replay heals) | None | Preserved; hub cleanup on disconnect proven |
+| Reconnection | Client must re-mint; hub unregisters on disconnect | None | Execution-proven (fresh ticket required; consumed ticket never reusable) |
+| Multi-instance | Worked only because both stores were shared | Redis-first violated the PG-authoritative architecture constraint | **Fixed** + two-instance tests (mint on A → consume on B; cross-instance race; cross-instance replay) |
+| Error handling | 401 `INVALID_WS_TICKET`/`SESSION_REVOKED`/`UNAUTHORIZED`; no ticket/JWT material in logs or error bodies | None found | Preserved; new revalidation logs carry user/session IDs only, never credentials |
+
+**Files audited (no changes during audit):** `rust/crates/pizzora-auth/src/ws_ticket.rs`, `rust/crates/pizzora-db/src/ws_tickets.rs`, `rust/crates/pizzora-api/src/extractors.rs`, `rust/crates/pizzora-api/src/routes/realtime.rs`, `rust/crates/pizzora-api/src/services/realtime.rs`, `rust/crates/pizzora-api/src/routes/auth.rs`, `rust/crates/pizzora-api/src/router.rs`, `rust/crates/pizzora-api/src/rate_limit.rs`, `rust/crates/pizzora-api/src/state.rs`, `rust/crates/pizzora-db/migrations/0001_core_schema.sql` (`ws_tickets` DDL), `rust/crates/pizzora-auth/src/rbac.rs`, tests `pg18_realtime_ws.rs` + `common/mod.rs`.
+
+### 7b.2 Architecture preserved
+
+Rust 1.88 / Axum / Tokio / SQLx / existing custom auth, HS256 JWT, Argon2id, session+refresh model, RBAC, one-time-ticket WS design, config and error conventions. No new dependencies, no second auth system, no new roles/permissions, no ticket-format change (the existing format proved sufficient). The `ws_tickets` table (PK `ticket_hash`, FKs to `users`/`user_sessions`, `role_code` CHECK, `consumed_at`, partial unconsumed index) already provided every required guarantee — **no migration was needed**.
+
+### 7b.3 Implementation changes (files)
+
+| File | Change |
+|---|---|
+| `rust/crates/pizzora-db/src/ws_tickets.rs` | PostgreSQL made the **sole authoritative ticket store**: `store_hashed_ticket` always INSERTs into `ws_tickets`; `consume_hashed_ticket` always executes the single atomic conditional `UPDATE` (consumed_at/expires_at/session-ownership/session-revocation/user-active guards in one statement). The Redis read/write path and the `EphemeralCacheStore` dependency were removed. TTL clamp (≥1 s) retained. Added unit tests (TTL clamp, empty-hash short-circuit, role round-trip). |
+| `rust/crates/pizzora-api/src/state.rs` | `WsTicketRepository::new` call updated to the new `(pool, ttl)` signature (cache no longer involved in ticket state). |
+| `rust/crates/pizzora-api/src/routes/realtime.rs` | **Bounded revocation revalidation**: every heartbeat tick now re-checks `is_session_active(user_id, session_id)` against PostgreSQL. `Ok(false)` → server sends `Close` and unregisters; `Err(_)` (DB failure) → **fail closed** (close + unregister). Detection interval = the heartbeat interval (20 s default; `with_ws_heartbeat_interval` in tests), never unbounded polling; Redis is not involved. Logs carry user/session IDs only. |
+| `rust/crates/pizzora-auth/src/lib.rs` | Live integration test updated to the PG-authoritative repository (mint/consume/replay with the ephemeral cache forced unavailable — proving the cache is no longer consulted at all). |
+| `rust/crates/pizzora-auth/src/lib.rs` (unit) | New `ws_ticket_security` matrix: 256-bit URL-safe shape + 1 000-generation uniqueness, deterministic SHA-256 binding, no predictability from timestamps/ids, ≥16-byte entropy clamp. |
+| `rust/crates/pizzora-api/tests/pg18_realtime_ws.rs` | New M4.7 live-PG matrix (§7b.7). |
+
+**Database changes: none required** — the existing `0001_core_schema.sql` `ws_tickets` table already provides PK-based one-time consumption, FK session binding, role CHECK, expiry, and the partial unconsumed index. No migration was added; no destructive change was made.
+
+### 7b.4 Ticket lifecycle guarantees (post-M4.7)
+
+- **Generation**: raw ticket = 32 OsRng bytes (CSPRNG), base64url, ~256-bit entropy; issued only to a fully authenticated principal (`AuthPrincipal` on `POST /api/v1/auth/ws-ticket`, rate-limited 30/min/IP under the `auth_ws_ticket` group); mint is bound to the access token's user/session/role.
+- **Storage**: only `SHA-256(ticket)` is persisted, in PostgreSQL `ws_tickets` with FKs binding user+session and the seeded-role CHECK; raw material is returned once in the mint response and never stored or logged.
+- **Expiration**: backend-enforced (`expires_at > NOW()` in the consuming statement); TTL 30 s default (`WS_TICKET_TTL_SECONDS`); boundary execution-proven (`expires_at = NOW()` is already expired; rejected rows are never mutated).
+- **Consumption**: one atomic statement is the single serialization point. Concurrent consumers (same or different instances) race on `consumed_at IS NULL` — exactly one 101 upgrade, all others 401 (execution-proven with 8 same-instance and 4 cross-instance racers). A failed check never creates a connection and never mutates the row. Database errors propagate as 5xx (fail closed).
+- **Replay**: reuse after success, after disconnect, from another client, from another instance, and after concurrent consumption are all rejected with 401 `INVALID_WS_TICKET` (execution-proven in `pg18_ws_ticket_bearer_auth_single_use_and_revocation`, `pg18_ws_m47_concurrent_consumption_exactly_one_winner`, `pg18_ws_m47_multi_instance_shared_db_lifecycle`).
+- **Forgery resistance**: forged rows cannot bind user A to user B's session (ownership join), cannot reference a nonexistent session (FK), cannot carry an unknown role (CHECK), and die on revoked sessions or deactivated users (execution-proven in `pg18_ws_m47_expiration_boundary_malformed_and_forge_paths`).
+
+### 7b.5 Session and account lifecycle on live connections
+
+| Event | Behavior (now execution-proven) |
+|---|---|
+| Logout / session revoke | Server closes the live connection within one heartbeat interval (≤20 s default; 50 ms in the test) and unregisters hub state |
+| Administrator deactivation | Same bounded close; new logins → 403 `ACCOUNT_DISABLED` (established contract); ticket minting → 401 |
+| Refresh-reuse family revocation | Session revocation is visible to the revalidation query (same DB check as HTTP) |
+| Database failure during revalidation | **Fail closed** — connection is closed, never silently continued (execution-proven via pool shutdown) |
+| Role change mid-connection | Old connection keeps its connect-time role (bounded staleness per accepted M4.5 policy Q-M4.5-b); **reconnection after refresh carries the new DB role** (execution-proven: demoted KDS reconnects as CUSTOMER and no longer receives KDS-room events) |
+
+**Documented bound:** revocation detection on live connections is **not immediate**; it is bounded by the heartbeat interval (20 s default) plus query time. This is stated as a bound, not claimed as immediate revocation. PostgreSQL remains the sole authority; Redis is not consulted for ticket or session security state.
+
+### 7b.6 RBAC and authorization evidence
+
+- Authentication (ticket/bearer) and authorization (rooms/permissions) remain separate; identity always comes from server-side state (DB-validated ticket consumption or JWT + `is_session_active`).
+- `authorized_rooms` = own user room + role rooms (`KITCHEN_STAFF` → `kds:kitchen`; `OWNER` → `kds:kitchen` + `owner:dashboard`); fan-out and replay filter strictly by server-computed intersection. Execution-proven: KDS/owner-room event not delivered to a customer socket; private notification delivered only to the target user's socket and never to another customer's.
+- M4.5 accepted policies preserved: JWT role staleness ≤900 s (refresh re-reads DB role — WS reconnection heals, proven), RBAC cache 300 s, `/metrics` public, ownership-scoped enforcement. No new roles or permissions introduced.
+- Anonymous connections, invalid tickets, and deactivated users are rejected before any subscription is possible (proven in the M4.7 and pre-existing matrices).
+
+### 7b.7 Connection lifecycle, multi-instance, and error handling
+
+- **Lifecycle**: HTTP upgrade requires valid WS headers (`426` otherwise); auth precedes upgrade; oversized text/binary frames trigger a clean server close; ping/pong handled; heartbeats every 20 s (configurable); disconnect (clean, abnormal, or server-side close) always unregisters the hub session — no leaked tasks or unbounded state (proven by `wait_for_session_count` assertions after close, logout, and oversized frames).
+- **Reconnection**: requires a freshly minted one-time ticket; consumed tickets are never reusable; reconnection revalidates session/account state and re-derives RBAC rooms (proven).
+- **Multi-instance**: two `TestServer` instances over one PostgreSQL — mint on A consumed on B and vice versa; cross-instance replay rejected; cross-instance concurrent consumption yields exactly one winner; `consumed_at` persistence asserted in the DB. PostgreSQL transactions/constraints enforce every invariant; no process-local state is security-relevant.
+- **Error handling**: no raw tickets, ticket hashes, JWTs, session credentials, or internal DB errors are exposed in WS auth failures (stable 401 codes as before); revalidation warn-logs carry user/session IDs and error strings only; secrets never logged (verified by code review of the new paths; consistent with M4.1–M4.2 hygiene tests).
+
+### 7b.8 Test commands and results (Rust 1.88, `RUSTUP_TOOLCHAIN=1.88.0`)
+
+| Command | Environment | Result |
+|---|---|---|
+| `cargo fmt --all -- --check` | — | exit 0 |
+| `cargo clippy --workspace --all-targets` | — | 0 warnings |
+| `cargo test --workspace` (hermetic) | — | **111 passed / 0 failed / 41 ignored** (was 103/0/34 at M4.6; +7 M4.7 unit tests: 4 `pizzora-auth::ws_ticket_security`, 3 `pizzora-db::ws_tickets::tests`) |
+| `cargo test -p pizzora-api --test pg18_realtime_ws -- --ignored --test-threads=1` | live PG 18.6 (`DATABASE_URL`/`TEST_POSTGRES_URL` → disposable instance) | **8 passed / 0 failed** — 3 pre-existing WS suites (regression) + 5 new: `pg18_ws_m47_expiration_boundary_malformed_and_forge_paths`, `pg18_ws_m47_concurrent_consumption_exactly_one_winner`, `pg18_ws_m47_multi_instance_shared_db_lifecycle`, `pg18_ws_m47_active_connection_revocation_deactivation_and_fail_closed`, `pg18_ws_m47_rbac_room_isolation_role_heal_and_reconnection` |
+| `cargo test --workspace --no-fail-fast -- --ignored --test-threads=1` (full live matrix) | live PG 18.6 | **40 passed / 1 failed**; the single failure is the **pre-existing** `pg18_verify_concurrent_webhook_mismatch_late_capture_and_reconciliation` (pizzora-payments) — see note below. **All M4.7-relevant suites passed**: 5 new + 3 existing WS tests, `pg18_auth_rbac_outbox_and_ws_ticket_full_integration` (PG-authoritative ticket path), and every auth/RBAC/session suite. |
+| Isolated rerun: `cargo test -p pizzora-payments --test pg18_capture_webhook_reconciliation -- --ignored --test-threads=1` | live PG 18.6 | **1 passed / 0 failed** |
+
+**Pre-existing flake note (not M4.7, deferred to M4.9).** The payments reconciliation test asserts `gateway.created_orders().len() == 1` after claiming **all** pending payment outbox events from the **shared** `TEST_POSTGRES_URL` database; earlier suites in the workspace run order (e.g. `pg18_realtime_ws`'s Razorpay checkout in `pg18_events_replay...`) leave `PAYMENT_GATEWAY_ORDER_REQUESTED` rows in `PENDING` state, so in full-matrix runs the assertion observes leftovers + 1 (`left: 3, right: 1`) and fails; an isolated rerun passes. The identical failure (`left: 3, right: 1`) occurred in the M4.6 full-matrix run and was recorded there as an M4.9 test-isolation observation. M4.7's diff touches no payments or outbox code and its new tests perform no checkouts/outbox inserts (verified by diff); the pizzora-api suites use per-test isolated databases, so M4.7 tests cannot pollute the payments suite.
+
+### 7b.9 Known limitations and deferred items
+
+- Revocation detection on live connections is bounded (≤ heartbeat interval), not immediate — inherent to the chosen bounded-revalidation design (no unbounded polling, no Redis dependency); acceptable per the M4.7 mandate.
+- Expired/consumed `ws_tickets` rows are retained (same rationale as refresh tokens, G-7/Q-M4.3-a); the partial unconsumed index keeps hot lookups O(1); a cleanup policy is an owner decision deferred with Q-M4.3-a.
+- Heartbeat ticks perform one indexed session revalidation query per connection per interval — bounded, DB-indexed load; not amortized/batched (unnecessary at current scale).
+- Graceful server shutdown drain of live sockets remains covered by axum/tokio runtime teardown rather than an explicit drain routine (deferred; no security impact — connections die with the process and PostgreSQL state remains authoritative).
+- The payments-suite shared-DB isolation flaw remains an M4.9 item (§7b.8 note).
+- M4.8–M4.9 remain future work; not started here.
+
+### 7b.10 Commits (local only)
+
+- M4.7 implementation + unit/live-test adaptations: see `fix(m4.7): ...` (hash recorded in the final report)
+- M4.7 live WS matrix: see `test(m4.7): ...`
+- M4.7 documentation: see `docs(m4.7): ...`
+
+**Owner acceptance:** not claimed. This section reports implementation and execution evidence; M4.7 awaits explicit owner review per the task instruction.
+
+## 8. M4.6 — Android and API compatibility (hardening workstream)
 
 **Verified current state** (§1.1 row 12; §1.3 G-5): Keystore AES-GCM storage, single-flight refresh, session-transition clearing, unverified-email refresh block.
 
@@ -593,9 +698,9 @@ There are **82 route entries** in `router.rs` (some entries carry multiple metho
 2. Refresh edge cases: 401-on-revoked-session handling, unverified-email navigation (G-5), concurrent refresh on device.
 3. Storage tests: Keystore encryption, no-token-logging assertions.
 
-## 8. M4.7 — WebSocket authentication (hardening workstream)
+## 8. M4.7 — WebSocket authentication (hardening workstream — EXECUTED, see §7b)
 
-**Verified current state** (§1.1 row 7; §1.3 G-10): single-use `ticket_hash` PK tickets with `role_code` CHECK, session binding, expiry + consumption, partial unconsumed index.
+**Verified current state** (§1.1 row 7; §1.3 G-10 — now closed by §7b): single-use `ticket_hash` PK tickets with `role_code` CHECK, session binding, expiry + consumption, partial unconsumed index.
 
 **Planned work:**
 1. Reuse test: replayed ticket rejected (consumption is single-use by PK).
