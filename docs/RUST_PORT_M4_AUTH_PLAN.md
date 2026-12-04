@@ -6,7 +6,7 @@
 | Date | 2026-12-03 (revision 4) |
 | Branch | `rust-m4-auth` @ base `0b0190c407e02efbc29621b694cece9fea6f9ce3` (merged tip of `ui-ux-changes`, including M3 PR #43 and CI-repair PR #44) |
 | Deliverables | This retargeted plan + the verified authentication schema (`docs/RUST_PORT_M4_AUTH_SCHEMA.md`, revision 4) |
-| Status | **PLANNING + AUDIT — documentation only.** No authentication behavior changed; no implementation performed in this task. Implementation of the M4.1–M4.9 hardening workstreams is the next owner-approved task. |
+| Status | **M4.1–M4.5 COMPLETE — OWNER ACCEPTED (Rust).** Evidence and implementation notes preserved in §2–§6; M4.6 recorded in §7 (separate commits). M4.7–M4.9 remain planned and not started in this closure task. |
 | Companion schema document | `docs/RUST_PORT_M4_AUTH_SCHEMA.md` (existing auth schema verified against SQLx migrations `0001`–`0011`; hardening proposals explicitly unexecuted) |
 
 ---
@@ -28,6 +28,8 @@
 | D-11 | **Current task scope: documentation only** (plan + schema revision). Implementation of the hardening workstreams requires a separate owner-approved task. |
 
 **Supersession note:** revisions 1–3 of this plan explored external TypeScript Better Auth (Path A), ratified-custom-auth (Path B), Better Auth RS + SeaORM (revision 2), and RustAuth + SQLx-only adoption (revision 3). All four framings are **superseded** by D-1…D-11; they are retained below and in the schema document only as clearly marked historical/deferred research. The schema document's revision-3 RustAuth target tables are **withdrawn** — the authoritative schema is the existing Pizzora schema (revision 4).
+
+**M4.1–M4.5 closure note (2026-12-04).** M4.1–M4.5 are formally closed as **COMPLETE — OWNER ACCEPTED**. All phase implementation commits, test matrices, documented invariants, owner decisions, and deferred-work notes below remain authoritative and are preserved verbatim. Deferred items (Q-M4.1-a/b, Q-M4.2-a, Q-M4.3-a, Q-M4.5-a–d, Ktor parity backlog, optional rehash-on-login, expired-row cleanup, deeper WS lifecycle, and M4.7–M4.9 work) are **accepted follow-up scope**, not incomplete acceptance gates for M4.1–M4.5. Q-M4.4-a and OD-15 are resolved; Q-M4.5-e was accepted as M4.6.1 last-owner protection (§7.1). M4.6 and later phases are tracked separately; M4.7 is not started by this closure update.
 
 ---
 
@@ -86,7 +88,7 @@ Everything in this section is **verified against repository source at `b51c42e`*
 - **WebSocket**: `POST /api/v1/auth/ws-ticket` → one-time `ws_tickets` row → `GET /ws/v1/events?ticket=…` upgrade → consumption.
 - **Android**: Keystore-encrypted storage; single-flight refresh on 401; session-transition clearing on user scope change.
 
-## 2. M4.1 — JWT and session security (COMPLETED — implemented and tested)
+## 2. M4.1 — JWT and session security (COMPLETE — OWNER ACCEPTED)
 
 **Implemented in this task** (commit on `rust-m4-auth`; all changes test-only — zero production-code changes were required):
 
@@ -133,7 +135,7 @@ Valid-token round-trip · different-secret signature rejection · **algorithm su
 - **Resolved by M4.1:** JWT validation matrix fully tested (was untested); algorithm substitution proven rejected; claim-type/value hardening proven; error/Debug leakage proven absent; signing-key guards proven; boundary semantics documented from observation.
 - **Remaining (deferred):** G-2 cross-runtime *live* continuity (the claim-shape test covers structure; a captured Kotlin-signed fixture would strengthen it — recommended addition to `tools/golden-vectors/`); G-3 audience decision (owner); leeway policy (owner); key rotation (owner); stale-role refresh semantics (M4.5).
 
-## 3. M4.2 — Password security (COMPLETED — implemented and tested)
+## 3. M4.2 — Password security (COMPLETE — OWNER ACCEPTED)
 
 **Implemented in this task** (commit on `rust-m4-auth`; changes limited to `pizzora-auth` — `password.rs`, `service.rs`, `lib.rs` tests):
 
@@ -213,7 +215,7 @@ Registration hashes correctly (min 8 enforced); login verifies; reset and change
 | `cargo test --workspace` (hermetic) | **103 passed / 0 failed / 22 ignored** |
 | Live-PG suites (owner-authorized disposable instance) | **22 passed / 0 failed** (full ignored matrix, fresh database) |
 
-## 4. M4.3 — Refresh-token lifecycle (COMPLETED — audited, tested, no defects requiring code change)
+## 4. M4.3 — Refresh-token lifecycle (COMPLETE — OWNER ACCEPTED)
 
 **Implemented in this task** (commit on `rust-m4-auth`; changes limited to `pizzora-api/tests/pg18_http_contracts.rs` — 3 live-PG integration tests — plus this documentation; **zero production code changes**: the existing implementation passed the full audit).
 
@@ -304,7 +306,7 @@ Invalid tokens return the generic `INVALID_REFRESH_TOKEN` without disclosing use
 | New `pg18_refresh_failed_rotation_rolls_back_and_preserves_old_token` | lock-timeout failure injection: 5xx, rollback, old token still valid, retry rotates exactly once |
 | New `pg18_refresh_ktor_sql_contract_consumes_rust_issued_tokens` | Ktor SQL contract replayed verbatim on Rust-issued rows; Rust HTTP consumes the Ktor-written token (200); Ktor-executed session revocation enforced by Rust validation (401) |
 
-## 5. M4.4 — Account recovery and verification (COMPLETED — audited, tested, owner-accepted; no production behavior change)
+## 5. M4.4 — Account recovery and verification (COMPLETE — OWNER ACCEPTED; no production behavior change)
 
 **Owner acceptance:** M4.4 is accepted. OD-15 resolved (Rust sealed outbox ratified; no Ktor cutover) and Q-M4.4-a resolved (keep multiple active verification/reset tokens, bounded by TTL + rate limits).
 
@@ -417,7 +419,7 @@ Verification consumes the token and sets `email_verified_at` in one transaction;
 | New `pg18_password_reset_one_time_concurrent_and_revokes_sessions_without_verifying` | 3-way concurrent consume (1 winner), old/new password, access+refresh revocation, reset-stays-unverified |
 | New `pg18_rate_limiting_enforced_on_credential_and_email_routes` | exact 15/20/10/10 thresholds + 429 `RATE_LIMITED` on all four routes |
 
-## 6. M4.5 — Authorization and RBAC (COMPLETED — audited, tested, no production behavior change)
+## 6. M4.5 — Authorization and RBAC (COMPLETE — OWNER ACCEPTED; no production behavior change)
 
 **Scope and result.** Full audit of the existing custom RBAC and authorization path plus three new live-PG security matrices (privilege escalation/staff lifecycle, cross-user IDOR, role/permission staleness and revocation). No production authorization defect requiring a code change was found; **no production source, schema, migration, Ktor, or Android change was made**. The work pins the current model and records the remaining policy decisions for the owner. Ktor remains frozen; its authorization code was audited for parity only.
 
@@ -670,8 +672,8 @@ Withdrawn designs: Better Auth RS entity tables (`user/session/account/verificat
 | Milestone | Scope | Acceptance criteria | Exit |
 |---|---|---|---|
 | M4.A (M4.0) | Audit (this document + schema doc) | Every claim source-verified; gaps G-1…G-10 recorded | Owner accepts the audit |
-| M4.B (M4.1–M4.2) | JWT/session + password hardening | §2/§3 test matrices green on the disposable PG instance; no client breakage | Owner review |
-| M4.C (M4.3–M4.5) | Refresh + recovery/verification + RBAC hardening | §4/§5/§6 matrices green; enumeration/rate-limit verification recorded | Owner review |
+| M4.B (M4.1–M4.2) | JWT/session + password hardening | §2/§3 test matrices green on the disposable PG instance; no client breakage | **COMPLETE — OWNER ACCEPTED** (§2/§3; commits `eae3c69`, `0154f2c`, docs `448eb26`) |
+| M4.C (M4.3–M4.5) | Refresh + recovery/verification + RBAC hardening | §4/§5/§6 matrices green; enumeration/rate-limit verification recorded | **COMPLETE — OWNER ACCEPTED** (§4/§5/§6; commits `91f4d95`, `48357f4`, `ea1b059`, docs `a2bf0e3`, `9709afa`, `6ef3e9a`) |
 | M4.D (M4.6–M4.7) | Android + WebSocket compatibility | §7/§8 matrices green; contract diffs documented | Owner review |
 | M4.E (M4.8–M4.9) | Database readiness + full verification | §10 plan executed; full matrix green incl. live-PG suite | Owner declares M4 complete |
 
@@ -694,7 +696,21 @@ Withdrawn designs: Better Auth RS entity tables (`user/session/account/verificat
 | Q-M4.5-e | Last-owner deactivation/demotion guard | **RESOLVED (M4.6.1): implemented** in `UsersService::update_staff` with transaction-scoped advisory lock + active-owner count → `409 LAST_OWNER_PROTECTED`; CLI/bootstrap recovery preserved |
 | Future | Independent RustAuth-based framework integration | Deferred; §11 criteria must all pass first |
 
-## 15. What this task changed (M4.1–M4.5 to date)
+## 15. M4.1–M4.5 completion record and acceptance evidence
+
+All five phases are formally closed. No contradictory evidence was found; no production code was reopened or changed for this closure. Phase headings above now read **COMPLETE — OWNER ACCEPTED** and the original evidence sections remain intact.
+
+| Phase | Status | Owner decisions / acceptance | Implementation commit | Supporting docs / evidence |
+|---|---|---|---|---|
+| M4.1 | **COMPLETE — OWNER ACCEPTED** | D-1/D-4/D-5/D-6/D-9 architecture retained; no-audience, leeway=0, key rotation, and role/RBAC staleness decisions recorded as accepted policy/deferred follow-ups (§2.4) | `eae3c69` (`test(auth): M4.1 JWT and session security audit and verification matrix`) | §2.1–§2.5; 11 new JWT/session tests; `cargo test -p pizzora-auth --lib` 17/0/1; live-PG 22/0 |
+| M4.2 | **COMPLETE — OWNER ACCEPTED** | D-3 Argon2id retained; PHC bounds and dummy-hash timing fix accepted; Ktor parity backlog, rehash-on-login, and optional length cap are accepted deferred items (§3.2, §3.6–§3.7) | `0154f2c` (`feat(auth): M4.2 password security hardening`) | §3.1–§3.9; docs `448eb26`; 8 new tests; `cargo test -p pizzora-auth --lib` 25/0/1; live-PG 22/0; Ktor Argon2id fixtures |
+| M4.3 | **COMPLETE — OWNER ACCEPTED** | D-5 refresh/session design retained; cleanup/retention deferred with G-7/Q-M4.3-a; Ktor SQL contract execution-proven on shared PG | `91f4d95` (`test(auth): M4.3 refresh-token lifecycle live integration matrix`) | §4.1–§4.11; docs `c39b19e`, `a2bf0e3`; 6 new live tests; hermetic 103/0/28; live-PG 28/0 |
+| M4.4 | **COMPLETE — OWNER ACCEPTED** | **OD-15 resolved** (Rust sealed outbox ratified, Ktor frozen); **Q-M4.4-a resolved** (keep multiple active verification/reset tokens, bounded by TTL + rate limits); registration 409 and small timing deltas accepted (§5.10) | `48357f4` (`test(auth): M4.4 recovery, verification and rate-limit live matrix`) | §5.1–§5.11; docs `9709afa`, `6ef3e9a`; 3 new live tests; hermetic 103/0/31; live-PG 31/0 |
+| M4.5 | **COMPLETE — OWNER ACCEPTED** | D-6 RBAC retained; Q-M4.5-a–d recorded policy/deferred items; Q-M4.5-e accepted and implemented separately in M4.6.1; admin refresh error semantics documented as cosmetic (§6.8) | `ea1b059` (`test(m4.5): add authorization, IDOR and role-staleness matrices`) | §6.1–§6.9; docs `6ef3e9a`; 3 new live tests; hermetic 103/0/34; live-PG 34/0 |
+
+**Acceptance gate verification.** §13 exit criteria for M4.B and M4.C are satisfied and marked accepted above. §14 unresolved decisions are **accepted deferred work** for closed phases where the documented default is explicitly retained; they are not blocking acceptance gates. OD-15, Q-M4.4-a, and Q-M4.5-e are resolved; Q-M4.5-a–d are retained policies with no code change required. M4.6 is a separate tracked phase; M4.7–M4.9 remain future work and were not started here.
+
+## 16. What this task changed (M4.1–M4.5 to date)
 
 - `docs/RUST_PORT_M4_AUTH_PLAN.md` — retargeted M4 record, updated after each milestone with source/execution evidence.
 - `docs/RUST_PORT_M4_AUTH_SCHEMA.md` — documents the **existing** verified schema; hardening proposals remain unexecuted.
