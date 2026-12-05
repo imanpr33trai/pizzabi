@@ -6,7 +6,7 @@
 | Date | 2026-12-03 (revision 4) |
 | Branch | `rust-m4-auth` @ base `0b0190c407e02efbc29621b694cece9fea6f9ce3` (merged tip of `ui-ux-changes`, including M3 PR #43 and CI-repair PR #44) |
 | Deliverables | This retargeted plan + the verified authentication schema (`docs/RUST_PORT_M4_AUTH_SCHEMA.md`, revision 4) |
-| Status | **M4.1–M4.5 COMPLETE — OWNER ACCEPTED (Rust).** Evidence and implementation notes preserved in §2–§6; M4.6 recorded in §7 (separate commits). M4.7–M4.9 remain planned and not started in this closure task. |
+| Status | **M4.1–M4.5 COMPLETE — OWNER ACCEPTED (Rust).** M4.6–M4.8 complete and reported (M4.7/M4.8 reports record "AWAITING OWNER ACCEPTANCE"; the M4.9 brief treats M4.1–M4.8 as previously accepted). **M4.9 COMPLETE — AWAITING OWNER ACCEPTANCE** (§10b). Evidence and historical acceptance records preserved across §2–§10b. |
 | Companion schema document | `docs/RUST_PORT_M4_AUTH_SCHEMA.md` (existing auth schema verified against SQLx migrations `0001`–`0011`; hardening proposals explicitly unexecuted) |
 
 ---
@@ -670,16 +670,16 @@ Rust 1.88 / Axum / Tokio / SQLx / existing custom auth, HS256 JWT, Argon2id, ses
 | `cargo test --workspace --no-fail-fast -- --ignored --test-threads=1` (full live matrix) | live PG 18.6 | **40 passed / 1 failed**; the single failure is the **pre-existing** `pg18_verify_concurrent_webhook_mismatch_late_capture_and_reconciliation` (pizzora-payments) — see note below. **All M4.7-relevant suites passed**: 5 new + 3 existing WS tests, `pg18_auth_rbac_outbox_and_ws_ticket_full_integration` (PG-authoritative ticket path), and every auth/RBAC/session suite. |
 | Isolated rerun: `cargo test -p pizzora-payments --test pg18_capture_webhook_reconciliation -- --ignored --test-threads=1` | live PG 18.6 | **1 passed / 0 failed** |
 
-**Pre-existing flake note (not M4.7, deferred to M4.9).** The payments reconciliation test asserts `gateway.created_orders().len() == 1` after claiming **all** pending payment outbox events from the **shared** `TEST_POSTGRES_URL` database; earlier suites in the workspace run order (e.g. `pg18_realtime_ws`'s Razorpay checkout in `pg18_events_replay...`) leave `PAYMENT_GATEWAY_ORDER_REQUESTED` rows in `PENDING` state, so in full-matrix runs the assertion observes leftovers + 1 (`left: 3, right: 1`) and fails; an isolated rerun passes. The identical failure (`left: 3, right: 1`) occurred in the M4.6 full-matrix run and was recorded there as an M4.9 test-isolation observation. M4.7's diff touches no payments or outbox code and its new tests perform no checkouts/outbox inserts (verified by diff); the pizzora-api suites use per-test isolated databases, so M4.7 tests cannot pollute the payments suite.
+**Pre-existing flake note (not M4.7, deferred to M4.9).** The payments reconciliation test asserts `gateway.created_orders().len() == 1` after claiming **all** pending payment outbox events from the **shared** `TEST_POSTGRES_URL` database; earlier suites in the workspace run order (e.g. `pg18_realtime_ws`'s Razorpay checkout in `pg18_events_replay...`) leave `PAYMENT_GATEWAY_ORDER_REQUESTED` rows in `PENDING` state, so in full-matrix runs the assertion observes leftovers + 1 (`left: 3, right: 1`) and fails; an isolated rerun passes. The identical failure (`left: 3, right: 1`) occurred in the M4.6 full-matrix run and was recorded there as an M4.9 test-isolation observation. M4.7's diff touches no payments or outbox code and its new tests perform no checkouts/outbox inserts (verified by diff); the pizzora-api suites use per-test isolated databases, so M4.7 tests cannot pollute the payments suite. **M4.9 correction:** the failure was reproduced and the attribution to cross-suite API rows was disproved — the pollution is intra-payments (the retry test leaves two PENDING gateway events for the capture test's global claim). See §10b.3 and `docs/RUST_PORT_M4_9_FINAL_SECURITY_REPORT.md` §C.
 
 ### 7b.9 Known limitations and deferred items
 
 - Revocation detection on live connections is bounded (≤ heartbeat interval), not immediate — inherent to the chosen bounded-revalidation design (no unbounded polling, no Redis dependency); acceptable per the M4.7 mandate.
 - Expired/consumed `ws_tickets` rows are retained (same rationale as refresh tokens, G-7/Q-M4.3-a); the partial unconsumed index keeps hot lookups O(1); a cleanup policy is an owner decision deferred with Q-M4.3-a.
 - Heartbeat ticks perform one indexed session revalidation query per connection per interval — bounded, DB-indexed load; not amortized/batched (unnecessary at current scale).
-- Graceful server shutdown drain of live sockets remains covered by axum/tokio runtime teardown rather than an explicit drain routine (deferred; no security impact — connections die with the process and PostgreSQL state remains authoritative).
-- The payments-suite shared-DB isolation flaw remains an M4.9 item (§7b.8 note).
-- M4.8–M4.9 remain future work; not started here.
+- Graceful server shutdown drain of live sockets remains covered by axum/tokio runtime teardown rather than an explicit drain routine (deferred; no security impact — connections die with the process and PostgreSQL state remains authoritative); M4.9 re-audited this as an ops follow-up, not a security blocker (§10b.7).
+- The payments-suite shared-DB isolation flaw was root-caused and fixed in M4.9 (§10b.3); the earlier cross-suite attribution in §7b.8 was incorrect.
+- M4.8–M4.9 were completed after this section was written; see §9 and §10b.
 
 ### 7b.10 Commits, report and acceptance status
 
@@ -729,7 +729,7 @@ Rust 1.88 / Axum / Tokio / SQLx / existing custom auth, HS256 JWT, Argon2id, ses
 
 **Full milestone report:** `docs/RUST_PORT_M4_8_REPORT.md`. **Commits:** `test(m4.8)` and `docs(m4)` (hashes in the combined final report). No production source changed in M4.8 (audit found no defect requiring one).
 
-## 10. M4.9 — Security and compatibility verification (test plan)
+## 10. M4.9 — Security and compatibility verification (COMPLETE — AWAITING OWNER ACCEPTANCE)
 
 | Area | Tests (unit + integration + regression + security) |
 |---|---|
@@ -747,6 +747,93 @@ Rust 1.88 / Axum / Tokio / SQLx / existing custom auth, HS256 JWT, Argon2id, ses
 | Database | Transaction rollback on refresh failure; V-series integrity checks (schema doc §11) |
 
 Environment: disposable PostgreSQL 18.6 (owner-authorized Docker procedure, schema doc §13 of rev 3 / UD06 guide §4). **Ignored tests are reported as executed-only-when-run; never claimed as passed without execution.**
+
+## 10b. M4.9 execution record (2026-12-05)
+
+**Status: COMPLETE — AWAITING OWNER ACCEPTANCE.** Full report: `docs/RUST_PORT_M4_9_FINAL_SECURITY_REPORT.md`. Strict scope: Rust backend only; no Ktor/Kotlin/Android/client work, no cross-runtime tests added, no deployment, no production data changes.
+
+### 10b.1 Security matrix result
+
+All Rust-backend areas were executed and classified:
+
+- **PASS (execution-proven):** JWT/session validation and revocation; password/Argon2id handling; refresh rotation, reuse/family revocation, concurrency and rollback; account recovery/verification/outbox; RBAC, last-owner protection, IDOR and role staleness; API-boundary validation and error disclosure; WebSocket ticket/revocation/RBAC/multi-instance; database integrity (V1–V8, index plans, migration shape); payments idempotency/reconciliation.
+- **FAIL:** none.
+- **NOT VERIFIED:** none within Rust backend scope.
+- **DEFERRED:** expired-token retention job (Q-M4.3-a, owner decision); bounded (≤ heartbeat) live-WS revocation (accepted M4.7 design); WebSocket graceful-shutdown drain (ops follow-up, not a security blocker); Ktor/Android/cross-runtime compatibility (out of strict M4.9 scope; historical records preserved).
+
+### 10b.2 New M4.9 cross-cutting tests (3/3 pass)
+
+`rust/crates/pizzora-api/tests/pg18_m49_cross_cutting.rs`:
+
+1. `pg18_m49_database_failure_fails_closed_and_recovers` — database outage during bearer authentication, refresh rotation, and RBAC authorization returns generic `500 INTERNAL_ERROR` (no SQL/schema disclosure); all paths recover; a failed rotation does not consume the refresh token.
+2. `pg18_m49_logout_revocation_enforced_across_http_refresh_and_ws` — one logout revokes protected HTTP (`SESSION_REVOKED`), refresh, and the live WebSocket within the bounded heartbeat window; hub state returns to baseline.
+3. `pg18_m49_password_reset_revokes_http_refresh_and_live_ws` — password reset revokes old HTTP session, refresh token, and live socket; old password rejected; new password accepted.
+
+### 10b.3 Payments test isolation — root cause and fix
+
+- **Symptom reproduced:** first full payments-suite run passed; an immediate second run failed with the exact historical `left: 3, right: 1` at `gateway.created_orders().len() == 1`.
+- **Root cause:** `pg18_concurrent_retry_receipt_idempotency_and_conflicts` seeds two PENDING `PAYMENT_GATEWAY_ORDER_REQUESTED` outbox events and never dispatches them; `pg18_verify_concurrent_webhook_mismatch_late_capture_and_reconciliation` claims **all** pending payment events via `claim_payment_events(20, 30)`, so the next run dispatches the two leftovers plus its own event (3 instead of 1). The earlier cross-suite/API attribution was incorrect.
+- **Fix:** `rust/crates/pizzora-payments/tests/common/mod.rs` now creates a disposable `pizzora_pay_it_<12 hex>` database per live test and runs the locked migration handoff, mirroring the API/worker isolation pattern. No production payment behavior changed; no test disabled, ignored, weakened, delayed, or error-suppressed.
+- **Evidence:** 10 consecutive full payments-suite runs, 20/20 test executions passed, 0 failed.
+
+### 10b.4 Verification evidence (Rust 1.88)
+
+| Command | Result |
+|---|---|
+| `cargo fmt --all -- --check` | exit 0 |
+| `cargo clippy --workspace --all-targets` | 0 warnings / 0 errors |
+| `cargo test --workspace` (hermetic) | **111 passed / 0 failed / 47 ignored** |
+| `cargo test --workspace --no-fail-fast -- --ignored --test-threads=1` (full live PG 18.6 matrix) | **47 passed / 0 failed** |
+| `pg18_http_contracts` | 17/0 |
+| `pg18_realtime_ws` | 8/0 |
+| `pg18_m48_database_integrity` | 3/0 |
+| `pg18_m49_cross_cutting` | 3/0 |
+| `pg18_phase8_reorder` | 6/0 |
+| `pizzora-auth` live integration | 1/0 |
+| `pizzora-db` ignored unit tests | 3/0 |
+| `pizzora-payments` (capture + retry, 10 repeated full runs) | 20/20 executions, 0 failed |
+| `pizzora-workers` | 4/0 |
+
+### 10b.5 Database and production changes
+
+**None.** No migration, schema, index, constraint, seed, or production-data change. All live tests used disposable isolated PostgreSQL 18.6 databases created from the ratified migrations. M4.8's decision not to add unnecessary indexes/migrations is preserved.
+
+### 10b.6 Files changed and commits
+
+- `rust/crates/pizzora-payments/tests/common/mod.rs` — per-test payments database isolation.
+- `rust/crates/pizzora-api/tests/pg18_m49_cross_cutting.rs` — new 3-test cross-cutting matrix.
+- `docs/RUST_PORT_M4_9_FINAL_SECURITY_REPORT.md` — final report.
+- `docs/RUST_PORT_M4_AUTH_PLAN.md` — this record.
+- No production source file changed.
+
+Commits:
+
+| Commit | Subject |
+|---|---|
+| `84d8c30` | `test(m4.9): isolate payments suites in disposable databases` |
+| `1e9355b` | `test(m4.9): add cross-cutting database outage and revocation regressions` |
+| pending at report time | `docs(m4.9): add final security report and update master plan` (exact hash in the final execution report) |
+
+### 10b.7 Reliability and operational boundary audit
+
+- Fail-closed behaviour is execution-proven for HTTP authentication, RBAC authorization, refresh rotation, WS revalidation, and payments transaction failure paths.
+- Rate-limit Redis outage falls back to bounded local counters (unit-proven); RBAC cache miss/outage falls back to PostgreSQL; database errors never grant access.
+- Outbox delivery boundaries (sealed email, post-SMTP crash window, key rotation, dead-letter/scrub) and worker shutdown are covered by the worker suite (4/0); payments outbox claims are now isolated per test.
+- WebSocket task cleanup and hub unregistration are proven after clean/abnormal close, logout, reset, and revoked-session close.
+- WebSocket graceful-shutdown drain remains an explicit ops follow-up: axum graceful shutdown drains HTTP, but live sockets have no explicit shutdown broadcast; process teardown remains the bound. This is **not** a security/correctness blocker (PostgreSQL is authoritative and sockets die with the process), so it is documented rather than expanded in M4.9.
+- No secret/token material is exposed in the audited error/log paths; new outage responses assert the generic `INTERNAL_ERROR` envelope with no schema/SQL disclosure.
+
+### 10b.8 Final M4 status
+
+| Milestone | Recorded status |
+|---|---|
+| M4.1–M4.5 | **COMPLETE — OWNER ACCEPTED** (historical records unchanged) |
+| M4.6 | Implementation/reporting complete; historical section status unchanged |
+| M4.7 | **COMPLETE — AWAITING OWNER ACCEPTANCE** (report; task brief treats M4.1–M4.8 as previously accepted, but this record is not rewritten) |
+| M4.8 | **COMPLETE — AWAITING OWNER ACCEPTANCE** (report; same note) |
+| M4.9 | **COMPLETE — AWAITING OWNER ACCEPTANCE** |
+
+M4.9 does not self-accept and does not start M5.
 
 ## 11. Future integration boundary — independent RustAuth-based framework (deferred)
 
@@ -790,8 +877,8 @@ Withdrawn designs: Better Auth RS entity tables (`user/session/account/verificat
 | M4.A (M4.0) | Audit (this document + schema doc) | Every claim source-verified; gaps G-1…G-10 recorded | Owner accepts the audit |
 | M4.B (M4.1–M4.2) | JWT/session + password hardening | §2/§3 test matrices green on the disposable PG instance; no client breakage | **COMPLETE — OWNER ACCEPTED** (§2/§3; commits `eae3c69`, `0154f2c`, docs `448eb26`) |
 | M4.C (M4.3–M4.5) | Refresh + recovery/verification + RBAC hardening | §4/§5/§6 matrices green; enumeration/rate-limit verification recorded | **COMPLETE — OWNER ACCEPTED** (§4/§5/§6; commits `91f4d95`, `48357f4`, `ea1b059`, docs `a2bf0e3`, `9709afa`, `6ef3e9a`) |
-| M4.D (M4.6–M4.7) | Android + WebSocket compatibility | §7/§8 matrices green; contract diffs documented | Owner review |
-| M4.E (M4.8–M4.9) | Database readiness + full verification | §10 plan executed; full matrix green incl. live-PG suite | Owner declares M4 complete |
+| M4.D (M4.6–M4.7) | Android + WebSocket compatibility | §7/§8 matrices green; contract diffs documented; WebSocket hardening executed §7b | Implementation complete — M4.6/M4.7 owner acceptance per their records (M4.7 report: AWAITING) |
+| M4.E (M4.8–M4.9) | Database readiness + full verification | §10 plan executed; full live-PG matrix **47/0**; payments isolation fixed; M4.9 report recorded | Implementation complete — M4.8/M4.9 **AWAITING OWNER ACCEPTANCE** |
 
 **M4 exit criteria:** all hardening tests green at an exact HEAD; the two implementations' documented divergences either closed or owner-accepted; no client breakage; security review recorded; CI green on the M4 branch.
 
@@ -824,9 +911,9 @@ All five phases are formally closed. No contradictory evidence was found; no pro
 | M4.4 | **COMPLETE — OWNER ACCEPTED** | **OD-15 resolved** (Rust sealed outbox ratified, Ktor frozen); **Q-M4.4-a resolved** (keep multiple active verification/reset tokens, bounded by TTL + rate limits); registration 409 and small timing deltas accepted (§5.10) | `48357f4` (`test(auth): M4.4 recovery, verification and rate-limit live matrix`) | §5.1–§5.11; docs `9709afa`, `6ef3e9a`; 3 new live tests; hermetic 103/0/31; live-PG 31/0 |
 | M4.5 | **COMPLETE — OWNER ACCEPTED** | D-6 RBAC retained; Q-M4.5-a–d recorded policy/deferred items; Q-M4.5-e accepted and implemented separately in M4.6.1; admin refresh error semantics documented as cosmetic (§6.8) | `ea1b059` (`test(m4.5): add authorization, IDOR and role-staleness matrices`) | §6.1–§6.9; docs `6ef3e9a`; 3 new live tests; hermetic 103/0/34; live-PG 34/0 |
 
-**Acceptance gate verification.** §13 exit criteria for M4.B and M4.C are satisfied and marked accepted above. §14 unresolved decisions are **accepted deferred work** for closed phases where the documented default is explicitly retained; they are not blocking acceptance gates. OD-15, Q-M4.4-a, and Q-M4.5-e are resolved; Q-M4.5-a–d are retained policies with no code change required. M4.6 is a separate tracked phase; M4.7–M4.9 remain future work and were not started here.
+**Acceptance gate verification.** §13 exit criteria for M4.B and M4.C are satisfied and marked accepted above. §14 unresolved decisions are **accepted deferred work** for closed phases where the documented default is explicitly retained; they are not blocking acceptance gates. OD-15, Q-M4.4-a, and Q-M4.5-e are resolved; Q-M4.5-a–d are retained policies with no code change required. M4.6–M4.9 are tracked in §§7–10b; their reports record acceptance status explicitly. M4.9 is complete and awaiting owner acceptance.
 
-## 16. What this task changed (M4.1–M4.5 to date)
+## 16. What this task changed (M4.1–M4.9 to date)
 
 - `docs/RUST_PORT_M4_AUTH_PLAN.md` — retargeted M4 record, updated after each milestone with source/execution evidence.
 - `docs/RUST_PORT_M4_AUTH_SCHEMA.md` — documents the **existing** verified schema; hardening proposals remain unexecuted.
@@ -835,4 +922,6 @@ All five phases are formally closed. No contradictory evidence was found; no pro
 - M4.3: `pizzora-api/tests/pg18_http_contracts.rs` — refresh lifecycle live matrix (tests only; no production change).
 - M4.4: `pizzora-api/tests/pg18_http_contracts.rs` — verification/reset/rate-limit live matrix; `rate_limit.rs`/`unit_tests.rs` — explanatory comment + pinned exclusion invariant (no behavior change). Owner-accepted; OD-15 and Q-M4.4-a resolved.
 - M4.5: `pizzora-api/tests/pg18_http_contracts.rs` — privilege-escalation/staff-lifecycle, cross-user IDOR, and role/permission staleness live matrices (tests only; **no production authorization change**).
+- M4.6–M4.8: production hardening, test matrices, WebSocket PG-authoritative tickets, database-integrity verification, and reports as recorded in §§7–9 and `docs/RUST_PORT_M4_7_WEBSOCKET_SECURITY_REPORT.md` / `docs/RUST_PORT_M4_8_REPORT.md`.
+- M4.9: `pizzora-payments/tests/common/mod.rs` — per-test disposable database isolation (test-only fix for the reproduced outbox-claim flake); `pizzora-api/tests/pg18_m49_cross_cutting.rs` — database-outage fail-closed/recovery and cross-channel logout/reset revocation tests; final report `docs/RUST_PORT_M4_9_FINAL_SECURITY_REPORT.md`. **No production source change.**
 - No migration, database schema, CI, Android, Ktor, RustAuth, or SeaORM change. Nothing pushed.
