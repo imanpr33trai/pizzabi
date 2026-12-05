@@ -1,10 +1,10 @@
-use pizzora_config::{AppConfig, RazorpayConfig};
+use pizzora_config::{AppConfig, DatabaseConfig, NormalizedDatabaseUrl, RazorpayConfig};
 use pizzora_db::{
     connect_pg_pool, new_uuid_v4, run_locked_handoff, OutboxRepository,
     EVENT_PAYMENT_GATEWAY_ORDER_REQUESTED,
 };
 use pizzora_payments::{format_razorpay_receipt, RazorpayReconciliationService};
-use sqlx::PgPool;
+use sqlx::{PgPool, Row as _};
 use uuid::Uuid;
 
 pub fn test_razorpay_config() -> RazorpayConfig {
@@ -16,12 +16,84 @@ pub fn test_razorpay_config() -> RazorpayConfig {
     )
 }
 
+/// Isolated test-database strategy for the payments suites.
+///
+/// The two payments integration tests previously shared the configured
+/// `DATABASE_URL` database. `seed_pending_razorpay_order` inserts a PENDING
+/// `PAYMENT_GATEWAY_ORDER_REQUESTED` outbox event, and both suites dispatch
+/// with an unscoped `claim_payment_events`/reconciler pass. A second full-suite
+/// run therefore claimed the two pending events left behind by
+/// `pg18_concurrent_retry_receipt_idempotency_and_conflicts` on top of its own,
+/// making `created_orders().len()` equal 3 instead of 1. Distinct row IDs never
+/// helped because claims and reconciliation are intentionally global.
+///
+/// Each ignored test now gets a disposable `pizzora_pay_it_<12 hex>` database,
+/// mirroring `pizzora-api` and `pizzora-workers`. Leftover databases from
+/// earlier runs are terminated and dropped first. This is safe because live
+/// integration suites run with `--test-threads=1` and cargo executes test
+/// binaries sequentially.
 pub async fn setup_pool() -> PgPool {
     let cfg = AppConfig::from_env().expect("env config for PG 18.6 test");
-    let pool = connect_pg_pool(&cfg.database)
+
+    let admin_pool = connect_pg_pool(&cfg.database)
         .await
-        .expect("connect PG 18.6");
-    run_locked_handoff(&pool).await.expect("handoff migrations");
+        .expect("connect admin pool for isolated test-database management");
+    sqlx::query(
+        "SELECT pg_terminate_backend(pid) FROM pg_stat_activity \
+         WHERE datname LIKE 'pizzora_pay_it_%' AND pid <> pg_backend_pid()",
+    )
+    .execute(&admin_pool)
+    .await
+    .expect("terminate leftover isolated test-database connections");
+    let leftover_dbs: Vec<String> = sqlx::query(
+        "SELECT datname FROM pg_database WHERE datname LIKE 'pizzora_pay_it_%' AND datname <> current_database()",
+    )
+    .fetch_all(&admin_pool)
+    .await
+    .expect("list leftover isolated test databases")
+    .into_iter()
+    .map(|row| row.get::<String, _>("datname"))
+    .collect();
+    // DROP DATABASE cannot run inside a transaction block, so each drop is a
+    // standalone autocommit statement.
+    for db in leftover_dbs {
+        sqlx::query(&format!("DROP DATABASE \"{db}\""))
+            .execute(&admin_pool)
+            .await
+            .unwrap_or_else(|err| panic!("drop leftover isolated test database {db}: {err}"));
+    }
+
+    let db_name = format!(
+        "pizzora_pay_it_{}",
+        &new_uuid_v4().simple().to_string()[..12]
+    );
+    sqlx::query(&format!("CREATE DATABASE \"{db_name}\""))
+        .execute(&admin_pool)
+        .await
+        .expect("create isolated test database");
+    admin_pool.close().await;
+
+    let base_url = cfg.database.url.normalized_postgres_url();
+    let base_str = base_url.as_str();
+    let db_start = base_str
+        .rfind('/')
+        .expect("normalized PostgreSQL URL has a database segment");
+    let test_url = format!("{}/{}", &base_str[..db_start], db_name);
+    let test_cfg = DatabaseConfig {
+        url: NormalizedDatabaseUrl::parse(&test_url, None, None)
+            .expect("isolated test database URL parses"),
+        max_pool_size: cfg.database.max_pool_size,
+        min_connections: cfg.database.min_connections,
+        connect_timeout_ms: cfg.database.connect_timeout_ms,
+        run_migrations_on_startup: cfg.database.run_migrations_on_startup,
+    };
+
+    let pool = connect_pg_pool(&test_cfg)
+        .await
+        .expect("connect to isolated PG 18.6 test database");
+    run_locked_handoff(&pool)
+        .await
+        .expect("run Flyway->SQLx handoff migrations in the isolated test database");
     pool
 }
 
