@@ -1,9 +1,9 @@
 # PIZZORA — Database Ownership & Migration Specification (`M1-07`)
 
-> **Status:** `OWNER_DECISION_REQUIRED` *(Documentation Complete; M2 Execution & Shared-Environment Handoff Gated on `UD-05` & `UD-06`)*  
+> **Status:** `COMPLETED` *(Policy Requirement Closed via `M1-09`: `UD-05` Option A `APPROVED` & `UD-06` Option B `APPROVED` for disposable PG 18.6 only; actual shared/prod DBA history attestation remains **`OWNER_EVIDENCE_REQUIRED`** prior to `M11`/`M12`; `M2`–`M12` runtime tests **`NOT_EXECUTED`** per `BL-01`)*  
 > **Task:** `M1-07` (Resolve and document database ownership)  
-> **Architecture Basis:** [`docs/adr/0001-rust-backend-and-custom-authentication.md`](adr/0001-rust-backend-and-custom-authentication.md) (`AD-01`, `AD-05`, `AD-06`), [`docs/RUST_PORT_BASELINE.md`](RUST_PORT_BASELINE.md) §7, [`/PROGRESS.md`](/PROGRESS.md)  
-> **Last Verified Against Code:** `2026-12-08` *(Documentation-only closure; zero live PostgreSQL/Cargo executions — runtime tests marked `NOT_EXECUTED` per `BL-01`)*
+> **Architecture Basis:** [`docs/adr/0001-rust-backend-and-custom-authentication.md`](adr/0001-rust-backend-and-custom-authentication.md) (`AD-01`, `AD-05`, `AD-06`), [`docs/RUST_PORT_BASELINE.md`](RUST_PORT_BASELINE.md) §7, [`docs/RUST_PORT_OWNER_DECISION_REGISTER.md`](RUST_PORT_OWNER_DECISION_REGISTER.md), [`/PROGRESS.md`](/PROGRESS.md)  
+> **Last Verified Against Code:** `2026-12-08` *(Policy synchronized `2026-12-08`; zero live PostgreSQL/Cargo executions — runtime tests marked `NOT_EXECUTED` per `BL-01`)*
 
 ---
 
@@ -185,18 +185,18 @@ All **51 application tables** (`46` from `0001_core_schema.sql` + `5` from `0004
 
 ---
 
-## 6. Database Lineage & Unresolved Decisions (`UD-05`, `UD-06`)
+## 6. Database Lineage & Owner Policy Dispositions (`UD-05`, `UD-06`)
 
-Per `/PROGRESS.md` Section F and strict repository evidence rules, **`M1-07` documentation is complete while the milestone gate remains `OWNER_DECISION_REQUIRED`** until the owner resolves the following dependencies:
+Per the `2026-12-08` **M1-09 Owner Decision Responses** ([`docs/RUST_PORT_OWNER_DECISION_REGISTER.md`](RUST_PORT_OWNER_DECISION_REGISTER.md)), the **policy requirement for `M1-07` is closed (`APPROVED`)** cleanly for disposable `M2` testing, while external DBA evidence and implementation/runtime verification remain explicitly gated below:
 
-| ID | Status | Exact Unresolved Question | Options & Required Owner Decision |
+| ID | Policy Status (`2026-12-08`) | Owner Selection & Binding Conditions | Remaining Evidence / Implementation Gate |
 |---|---|---|---|
-| **`UD-05`** | **`OWNER_DECISION_REQUIRED`** | **Confirm `0001`–`0011` migration lineage permanence vs. competing proposals & `RUNBOOK.md` baseline drift.** Although `docs/RUST_PORT_ARCHITECTURE.md` §6.2 claims `UD-05` was closed in M2, `docs/RUST_PORT_M2_REPORT.md` is absent (`BL-02`) and `infra/RUNBOOK.md` §12.2 still expects `[1, 2, 3]` instead of `0001`–`0011`. | **(A — Recommended):** Formally ratify SQLx `0001`–`0011` on `ui-ux-changes` as the sole permanent migration baseline, keep `0020`–`0027`/`V12`–`V19`/nightly `0004_custom_pizza_builder.sql` permanently rejected, and update `infra/RUNBOOK.md` + `BL-03` (`migrator.rs` named constraint list). **(B):** Supply a written owner amendment specifying any different schema target before M2. |
-| **`UD-06` (`B-04`)** | **`OWNER_DECISION_REQUIRED`** | **Shared/production/staging applied migration history attestation.** Repository inspection cannot prove what migrations are currently applied on live Railway (`bubbly-peace`) or shared staging PostgreSQL instances. | Supply read-only DBA output from `flyway_schema_history` and `_sqlx_migrations` (plus row/table check) for every shared environment before any staging or production preflight/handoff runs (**AD-06**). Local/CI tests run exclusively against disposable isolated PostgreSQL 18.6 containers. |
-| **`OD-ARCH-01`** | **`OWNER_DECISION_REQUIRED`** | **API + Worker topology (`2 services` vs `1 unified binary`).** `.railway/railway.ts` & Docker Compose run 2 processes sharing one DB; Phase 9 `D9-05`/`D9-07` merges workers into `pizzora-api` with `api_pool` + `worker_pool` + `0012_worker_lease_fencing.sql`. | Decide before `M7` / `M10` whether production keeps `pizzabi` + `pizzabi-worker` (fixing `BL-10` supervision in `pizzora-workers`) or implements Phase 9 single-service consolidation + `0012`. |
-| **`OD-15` (`B-06`)** | **`OWNER_DECISION_REQUIRED`** | **Auth email delivery mode.** Ktor sends synchronously in HTTP handlers; Rust inserts `EMAIL_DELIVERY_REQUESTED` with AES-GCM `sealed_envelope` into `outbox_events` and purges/scrubs via `ExpirySweepWorker`. | Confirm whether to keep Rust's encrypted async outbox + retention policy (`WORKER_OUTBOX_RETENTION_DAYS`) or restore synchronous SMTP parity for auth routes. |
-| **`UD-01`..`UD-04`** | **`OWNER_DECISION_REQUIRED`** | **Phase 8 Pizza Builder & Inventory/Recipe policies.** | Confirm freezing `ui-ux-changes` Phase 8 modifier schema (`0004`–`0011`) and existing inventory/recipe semantics permanently. |
-| **`B-17` / `UD-13`** | **`OWNER_DECISION_REQUIRED`** | **Fresh staging vs. production cutover, protected identity/payment/outbox data disposition, R1 vs. R2 rollback data policy, and separate Ktor retirement (`AD-05`).** | Explicit separate written approvals required prior to `M11` (staging), `M12-01` (prod cutover + data/R1 policy), and `M12-11` (Ktor retirement). |
+| **`UD-05`** | **`APPROVED`** *(Option A)* | Ratify SQLx `0001`–`0011` (`51` tables, `25` indexes) permanently; preserve `V1`–`V3`/`0001`–`0003` immutability; reject `0020`–`0027`/`V12`–`V19`/nightly builder; future changes strictly `0012+`; preserve Ktor rollback compatibility. | Update `migrator.rs` (`BL-03`) & `infra/RUNBOOK.md` (`BL-12`) in `M2`/`M10` (`NOT_IMPLEMENTED`). |
+| **`UD-06` (`B-04`)** | **`APPROVED`** *(Option B — Disposable M2 Only)* | Restrict `M2` strictly to disposable empty PostgreSQL 18.6 local/CI containers; zero shared staging or production DB access/mutations during `M2`. Closes `M1-07` policy gate cleanly. | Actual read-only DBA history (`flyway_schema_history`, `_sqlx_migrations`, active sessions) remains **`OWNER_EVIDENCE_REQUIRED`** prior to `M11`/`M12` shared/prod work. |
+| **`OD-ARCH-01`** | **`APPROVED`** *(Option A)* | Retain two separate services (`pizzora-api` `:8080` + `pizzora-workers` `:8081`); preserve Railway/Compose/Dockerfile topology; implement panic supervision & concurrency (`BL-10`), `/metrics` protection (`BL-11`), and reconcile `D9-05`/`D9-07`. | Remediation in `M7`/`M10` (`NOT_IMPLEMENTED`). |
+| **`OD-15` (`B-06`)** | **`APPROVED`** *(Option A + Export-and-Retain)* | Retain encrypted async outbox (`EMAIL_DELIVERY_REQUESTED`) + worker SMTP with key rotation & fail-fast SMTP config; prevent Ktor/Rust worker coexistence (`BL-09`); **never auto-purge `DEAD_LETTER` without checksum-verified export** (`fix expiry_sweep.rs`). | `BL-09` quarantine & `expiry_sweep.rs` fix in `M4`/`M7`/`M10` (`NOT_IMPLEMENTED`). |
+| **`UD-01`..`UD-04`** | **`APPROVED`** *(Option A across all 4)* | Permanently freeze `ui-ux-changes` Phase 8 builder/modifier schema (`0004`–`0011`), remove Rust-only `ensure_half_and_half_config_matches` (`BL-08`), keep cutover parity only (`51` tables, `ERR-07` Ktor `400 DUPLICATE_RECIPE_INGREDIENT`), and preserve zero-credit removal (`U8-01`..`U8-06`). | `M3` golden run (`NOT_EXECUTED`), `BL-08` & `ERR-07` fixes (`NOT_IMPLEMENTED`). |
+| **`B-17` / `UD-13`** | **`APPROVED`** / **`CONDITIONALLY_APPROVED`** | Enforce all `G-01`..`G-12` gates (`B-17` `APPROVED`); empty isolated staging (`APPROVED`); production continuity `C-1` `AdoptExistingFlyway` + additive expand-and-contract (`CONDITIONALLY_APPROVED` on `UD-06` & `BL-09`); off-host checksum export before purge/scrub (`APPROVED`); `14-day` soak (`CONDITIONALLY_APPROVED` — numerical 5xx threshold **`OWNER_EVIDENCE_REQUIRED`**). | `M12-01` production cutover & `M12-11` Ktor retirement remain **NOT AUTHORIZED**. |
 
 **Open Database Blockers Queued for `M2` / `M10`:**
 - `BL-02`: Prior `RUST_PORT_M1_REPORT.md` / `RUST_PORT_M2_REPORT.md` missing from repository.
@@ -231,15 +231,16 @@ An isolated disposable PostgreSQL 18.6 database **must** be used for all M2 live
 
 ## 8. Migration Verification Plan
 
-> **Current Execution Status:** Static file/hash/code verification completed (`PASS`). **All live PostgreSQL 18.6, Cargo, Docker, and backup/restore tests are `NOT_EXECUTED` (`BL-01` — `cargo`/`rustc` absent in container; no live PostgreSQL instance provisioned here).**
+> **Current Execution Status:** Static file/hash/code and Flyway `11.3.4` CRC32 oracle verification completed (`PASS` for `M2-01`). **All live PostgreSQL 18.6, Cargo (`cargo test -p pizzora-db --locked`), Gradle/EmbeddedPostgres, Docker, and backup/restore tests are `NOT_EXECUTED` (`BL-01` — `cargo`/`rustc` absent in container; no live PostgreSQL 18.6 instance provisioned here).**
 
-### 8.1 Static Checks (Completed in `M0` / `M1-07`)
+### 8.1 Static & Oracle Checksum Verification (Completed in `M0`, `M1-07`, and `M2-01`)
 
 | Check | Result | Verified Evidence |
 |---|---|---|
-| SHA-256 byte-identity of `V1`–`V3` vs `0001`–`0003` | `PASS` | `sha256sum` exact match (`2e0390...`, `a2f365...`, `673409...`); sizes `23204`, `3203`, `1655` B. |
-| Presence & hashes of `0004`–`0011` and absence of `0020`–`0027` / `V12`–`V19` | `PASS` | `11` SQL files in `rust/crates/pizzora-db/migrations/`, `3` in `backend/.../db/migration/`, `0` conflicting `0020+`/`V12+` files. |
-| Flyway `11.3.4` oracle checksum alignment (`tools/golden-vectors/flyway_11_3_4_checksums.json`) | `PASS` *(static code/JSON compare; `cargo test` `NOT_EXECUTED`)* | CRC32 constants match `-1549990012`, `-1701246598`, `-1177665950` in `migrator.rs:895-897`. |
+| Byte-for-byte & SHA-256 identity of Flyway `V1`–`V3` vs SQLx `0001`–`0003` (`M2-01`) | `PASS` | `cmp -s` + `sha256sum` exact match (`2e0390fe9fba97d8fc51fbabe3e6979b67cc55de8da67390a0aea66854392ce9`, `a2f365973bc6f38632173271bc5a6c23fc60f73e2618c225f452faf4eb662f4c`, `673409d1d2021f3390d5b2a744a5e98f58021692021bdd01b2d214322766b21a`); exact byte lengths `23204`, `3203`, `1655`; LF-only valid UTF-8 with zero BOM; strictly `3` files in `backend/src/main/resources/db/migration/`. |
+| Flyway `11.3.4` IEEE CRC32 checksum oracle verification (`tools/golden-vectors/flyway_11_3_4_checksums.json`, `M2-01`) | `PASS` *(independent Python oracle check; `cargo test` & Gradle `NOT_EXECUTED`)* | Computed Flyway `11.3.4` line-by-line CRC32 matches all `3` canonical migrations (`-1549990012`, `-1701246598`, `-1177665950`), all `5` synthetic fixtures (`lf_only` `2027193767`, `crlf_line_endings` `166026996`, `utf8_multibyte` `-683103230`, `utf8_leading_bom` `1730716617`, `no_trailing_newline` `-1061589932`), and `migrator.rs` literals (`lines 895–897`, `937–943`). |
+| V1–V3 schema baseline parity vs `migrator.rs` (`M2-01`) | `PASS` *(static SQL/code check)* | `V1` defines the exact `46` `EXPECTED_BASELINE_TABLES`, `V2` seeds `3` roles + `22` permissions + `restaurant_settings (id=1)` + `event_stream_cursor (id=1)`, and `V3` defines the exact `13` `EXPECTED_V3_INDEXES`. |
+| Presence of `0004`–`0011` and absence of `0020`–`0027` / `V12`–`V19` | `PASS` | `11` SQL files in `rust/crates/pizzora-db/migrations/`, `3` in `backend/.../db/migration/`, `0` conflicting `0020+`/`V12+` files. |
 
 ### 8.2 Live PostgreSQL 18.6 & CLI Execution Plan (Target: `M2` & `M11` — `NOT_EXECUTED`)
 
