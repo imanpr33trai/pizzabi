@@ -1,0 +1,103 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@font-face {
+  font-family: "Fraunces";
+  src: url("/assets/fonts/fraunces.ttf") format("truetype");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Plus Jakarta Sans";
+  src: url("/assets/fonts/plus_jakarta_sans.ttf") format("truetype");
+  font-weight: 200 800;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("/assets/fonts/jetbrains_mono.ttf") format("truetype");
+  font-weight: 100 800;
+  font-style: normal;
+  font-display: swap;
+}
+
+@theme {
+  --font-display: "Fraunces", Georgia, serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+:root {
+  --bg-canvas: #FFF9F3;
+  --bg-surface: #FFFFFF;
+  --bg-surface-variant: #F5EBE0;
+  --bg-selected: #FDF0EC;
+  --text-primary: #1E1916;
+  --text-muted: #6B5E54;
+  --accent-primary: #C83E2B;
+  --accent-primary-hover: #B03221;
+  --accent-primary-container: #FFDAD3;
+  --accent-on-primary-container: #5B160C;
+  --accent-secondary: #2D6A4F;
+  --accent-secondary-container: #D6F0E0;
+  --accent-on-secondary-container: #0E3A25;
+  --accent-tertiary: #D97706;
+  --accent-tertiary-container: #FEF3C7;
+  --accent-on-tertiary-container: #78350F;
+  --border-subtle: #DFD3C5;
+  --border-interactive: #85766A;
+  --error-fg: #B91C1C;
+  --error-bg: #FDE8E8;
+  --error-on-bg: #7F1D1D;
+}
+
+.dark {
+  --bg-canvas: #121110;
+  --bg-surface: #1D1A18;
+  --bg-surface-variant: #2A2522;
+  --bg-selected: #311F1C;
+  --text-primary: #F7F2EC;
+  --text-muted: #C4B7AA;
+  --accent-primary: #EF644F;
+  --accent-primary-hover: #F27B69;
+  --accent-primary-container: #5C1F16;
+  --accent-on-primary-container: #FFDAD3;
+  --accent-secondary: #52B788;
+  --accent-secondary-container: #143A28;
+  --accent-on-secondary-container: #D6F0E0;
+  --accent-tertiary: #FBBF24;
+  --accent-tertiary-container: #452809;
+  --accent-on-tertiary-container: #FEF3C7;
+  --border-subtle: #3F3732;
+  --border-interactive: #6E6158;
+  --error-fg: #F87171;
+  --error-bg: #451212;
+  --error-on-bg: #FECACA;
+}
+
+@layer base {
+  html,
+  body {
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  h1,
+  h2,
+  .font-display {
+    font-family: var(--font-display);
+  }
+
+  .font-mono-tabular {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+}
