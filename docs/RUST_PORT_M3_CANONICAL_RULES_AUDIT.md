@@ -85,7 +85,7 @@
   - `PERCENT`: `bps_of(subtotal, discount_bps)` capped to `min(discount, max_discount_paise)` (if set), capped to `subtotal`.
   - `FLAT`: `min(flat_paise, subtotal)` capped to `min(..., max_discount_paise)` (if set), floored at `0`.
   - Below `min_order_paise`: `0`.
-- **Proportional taxable discount & GST split (`PricingEngine.calculateQuoteTotals` / `pricing.rs:517-621`):**
+- **Proportional taxable discount & GST split (`PricingEngine.calculateQuote` (`PricingEngine.kt:55-111`) / `PricingEngine::calculate_quote` (`pricing.rs:168-241`)):**
   - `gst_bps` valid range `0..=2800`.
   - `taxable_discount = (discount * taxable_subtotal + subtotal / 2) / subtotal` (`0` if `subtotal == 0` or `taxable_subtotal == 0` or `discount == 0`).
   - `taxable_base = taxable_subtotal - taxable_discount`.
@@ -98,12 +98,12 @@
 
 | Rule / Calculation | Kotlin Canonical | Rust `pizzora-core` | Status |
 |---|---|---|---|
-| Base linear unit price | `PricingEngine.calculateUnitPricePaise` (`PricingEngine.kt:12-23`) | `PricingEngine::calculate_base_unit_price_paise` (`pricing.rs:205-236`) | `ALIGNED` |
-| Standard toppings extra | `ModifierEvaluation.unitPricePaise` (`Phase8Modifiers.kt:136-141`) | `PricingEngine::calculate_standard_toppings_extra_paise` (`pricing.rs:246-265`) | `ALIGNED` |
-| Half-and-half unit price (`HALF_UP`) | `ModifierEvaluation.unitPricePaise` (`Phase8Modifiers.kt:593-613`) | `PricingEngine::calculate_half_and_half_unit_price_paise` (`pricing.rs:344-410`) & `calculate_unit_price_paise` (`pricing.rs:274-334`) | `ALIGNED` |
-| Line total | `PricingEngine.calculateLineTotalPaise` (`PricingEngine.kt:25-32`) | `PricingEngine::calculate_line_total_paise` (`pricing.rs:412-432`) | `ALIGNED` |
-| Bps & currency formatting | `PricingEngine.kt:34-46, 102-112` | `money.rs:11-38` | `ALIGNED` |
-| Coupon & quote totals | `PricingEngine.kt:48-100` | `pricing.rs:442-637` | `ALIGNED` |
+| Base linear unit price | `ModifierEvaluation.unitPricePaise` (`Phase8Modifiers.kt:127-173`) | `PricingEngine::calculate_unit_price_paise` (`pricing.rs:271-402`) & `calculate_unit_price_with_breakdown` (`pricing.rs:405-470`) | `ALIGNED` |
+| Standard toppings extra | `Phase8Modifiers.kt:136-141` (`!isDefault && !isRemoved`) | `PricingEngine::calculate_standard_toppings_extra_paise` (`pricing.rs:246-265`) | `ALIGNED` |
+| Half-and-half unit price (`HALF_UP`) | `Phase8Modifiers.kt:593-613` (`(left + right + 1) / 2`) | `PricingEngine::calculate_unit_price_paise` (`pricing.rs:330-400`) & `calculate_unit_price_with_breakdown` (`pricing.rs:424-464`) | `ALIGNED` |
+| Line total | `PricingEngine.calculateLineTotalPaise` (`PricingEngine.kt:24-28`) | `PricingEngine::calculate_line_total_paise` (`pricing.rs:93-108`) | `ALIGNED` |
+| Bps & currency formatting | `Money.bpsOf` & `Money.formatInr` (`Money.kt:10-26`) | `Money::bps_of` & `Money::format_inr` (`money.rs:11-38`) | `ALIGNED` |
+| Coupon discount & quote totals | `PricingEngine.calculateDiscountPaise` (`PricingEngine.kt:30-53`), `calculateQuote` (`PricingEngine.kt:55-111`), `CouponService.kt:372-404, 578-718` | `PricingEngine::calculate_discount_paise` (`pricing.rs:110-166`), `calculate_quote` (`pricing.rs:168-241`), `CouponEvaluator` (`pricing.rs:499-726`) | `ALIGNED` |
 | Soft cart & modifier evaluation | `CartService.kt:452-645` + `Phase8Modifiers.kt:405-637` | `CartValidation::evaluate_cart` (`cart_validation.rs:475-1143`) | `ALIGNED` |
 | Cart config identity & merge | `CartService.kt:190-226, 679-685` | `CartValidation::prepare_inputs` + `merge_duplicate_inputs` (`cart_validation.rs:357-466`) | `ALIGNED` |
 | Cart sync state machine | Android `CartSyncPlanner` / `OrderSyncWorker` invariants | `CartSyncPlanner` (`cart_sync.rs:47-97`) | `ALIGNED` |
