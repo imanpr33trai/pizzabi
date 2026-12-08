@@ -2,7 +2,8 @@
 
 > **Audit Date:** 2026-12-08  
 > **Milestone Scope:** `M0` — Repository and Baseline Verification (`M0-01` .. `M0-14`)  
-> **Modification Scope:** Documentation only (`PROGRESS.md`, `docs/RUST_PORT_BASELINE.md`). Zero code, SQL, Kotlin, Rust, or infrastructure files modified; zero Git/GitHub commands executed; zero databases/external services contacted.
+> **Modification Scope:** Documentation only (`PROGRESS.md`, `docs/RUST_PORT_BASELINE.md`). Zero code, SQL, Kotlin, Rust, or infrastructure files modified; zero Git/GitHub commands executed; zero databases/external services contacted.  
+> **Post-M0 Synchronization Note (2026-12-08):** This historical M0 baseline snapshot captured `UD-09 / B-01` (Better Auth vs Custom JWT) while it was `OWNER_DECISION_REQUIRED`. Subsequent owner decisions (`AD-01`..`AD-07`) registered in [`/PROGRESS.md`](/PROGRESS.md) and [`/docs/adr/0001-rust-backend-and-custom-authentication.md`](adr/0001-rust-backend-and-custom-authentication.md) formally **`RESOLVED` `UD-09 / B-01`** in favor of **Custom Rust authentication (`pizzora-auth`)** and **`REJECTED` Better Auth**.
 
 ---
 

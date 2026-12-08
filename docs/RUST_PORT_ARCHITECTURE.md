@@ -307,3 +307,20 @@ validation, order/payment state machines) and closed the §10 UniFFI preconditio
   alters hard-write rejection codes. Both are `pizzora-api` (M5) surface decisions.
 
 `pizzora-core` continues to own no I/O, HTTP, DB, or env access; the crate map in §4 is unchanged.
+
+---
+
+## 16. Owner Decision Closure & Rust-Only Correction Addendum (2026-12-08)
+
+| Field | Value |
+|---|---|
+| Correction scope | Rust-Only Backend Boundary, TypeScript Cleanup Audit, & Custom Authentication (`UD-09` Resolution) |
+| Audit record | `docs/RUST_PORT_AUTH_AND_CLEANUP_AUDIT.md` |
+| Decisions finalized | `UD-09` (`M1-05`) **RESOLVED — Path B (Custom Rust Auth)**; Better Auth **NOT USED**; Rust-only backend boundary (**zero** TypeScript backend services) |
+
+The owner has explicitly resolved `UD-09` (reconciling §7.2 and §14 above):
+
+1. **Rust-only backend boundary:** All backend HTTP/WS routes, middleware, auth, payments, DB repositories, and background workers live exclusively in the existing 8 Rust crates (`rust/crates/*`, with Ktor `backend/` retained read-only until M12 cutover approval). TypeScript/Node.js backend code is prohibited. Only pre-existing Railway IaC files (`/.railway/*.ts` and `/.railway/package.json`) exist on disk as `.ts` files and are retained as `PRE_EXISTING_INFRASTRUCTURE`.
+2. **Custom Rust authentication (`pizzora-auth`) is the sole target identity authority:** Better Auth (`D9-11`) is formally **rejected / not used**. `pizzora-auth` (HS256 JWT `iss = "pizzora-api"`, Argon2id PHC hashing, 32-byte SHA-256 opaque refresh tokens with single-use rotation and reuse family revocation, 30s single-use WS tickets, 3-role DB RBAC, AES-256-GCM outbox email sealing) preserves wire compatibility with Ktor and Android (`TokenManager.kt`, `SessionTransitionCoordinator.kt`, `AuthRepository.kt`, `PizzoraApiClient.kt`, `shared/contracts/AuthDto.kt`).
+3. **Auth hardening items tracked for `M4` (`BL-14`, `BL-11`):** While Better Auth is closed, M4 verification must add explicit `aud` validation, per-account failed-login lockout/cooldown, user-initiated logout-all-devices (`POST /api/v1/auth/logout-all`), `audit_logs` instrumentation for auth events, trusted-proxy guards around `extract_client_ip` (`X-Forwarded-For`), immediate session revocation or DB role re-check on staff role updates, constant-time Argon2id handling on unknown emails, and removal of startup `BOOTSTRAP_OWNER_*` auto-execution.
+4. **Formal ADR Synchronization (`ADR-0001` / `/PROGRESS.md`):** Owner decisions `AD-01` through `AD-07` are formally registered in [`/docs/adr/0001-rust-backend-and-custom-authentication.md`](adr/0001-rust-backend-and-custom-authentication.md) and synchronized in [`/PROGRESS.md`](/PROGRESS.md) (`UD-09 / B-01` -> `RESOLVED`, `AD-02` Custom Rust Auth `APPROVED`, Better Auth `REJECTED`, Android Kotlin boundary `AD-04`, Ktor transition `AD-05`, DB integrity `AD-06`). Note that `§6.2` above cites an absent `docs/RUST_PORT_M2_REPORT.md` claiming `UD-05` closure and `EXPECTED_PHASE8_CONSTRAINTS` presence; per verified repository evidence (`BL-02`, `BL-03`), `UD-05` and `UD-06` remain `OWNER_DECISION_REQUIRED` in `/PROGRESS.md`, alongside `OD-ARCH-01`, `OD-15`, `UD-01`..`UD-04`, `UD-07`, `B-09`/`UD-10`/`UD-11`, and `B-17`/`UD-13`. Seven legacy client-side React/Vite rewrite `.ts`/`.tsx` files currently on disk (`/vite.config.ts` and `/src/*`) are audited individually under `BL-15` in `/PROGRESS.md` (zero TypeScript backend services; `/.railway/*.ts` retained).

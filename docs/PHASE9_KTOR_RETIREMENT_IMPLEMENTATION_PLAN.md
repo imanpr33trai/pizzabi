@@ -1,5 +1,7 @@
 # PIZZORA Phase 9 — Ktor Retirement and Rust-Only Backend Implementation Plan
 
+> **Historical Record & Supersession Note (2026-12-08):** This Phase 9 planning document is preserved intact as a historical artifact (`2026-11-27`). By subsequent owner decision registered in [`/PROGRESS.md`](/PROGRESS.md) and [`/docs/adr/0001-rust-backend-and-custom-authentication.md`](adr/0001-rust-backend-and-custom-authentication.md) (`ADR-0001`), **`AD-02` (`UD-09 / B-01`) is `RESOLVED`**: **Custom Rust authentication (`pizzora-auth`) is `APPROVED`** and **Better Auth (`D9-11`) is formally `REJECTED`**. Single-service vs two-service topology (`D9-05`/`D9-07`) remains `OWNER_DECISION_REQUIRED` under `OD-ARCH-01`, and Ktor retirement remains gated by full verification and separate owner cutover/retirement approvals (`AD-05`).
+
 **Document type:** Authoritative Phase 9 implementation planning artifact
 **Date:** 2026-11-27
 **Branch:** `ui-ux-changes`

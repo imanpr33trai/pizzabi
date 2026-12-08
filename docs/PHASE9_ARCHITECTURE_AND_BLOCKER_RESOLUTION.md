@@ -1,5 +1,7 @@
 # Phase 9 Architecture and Blocker Resolution Report
 
+> **Historical Record & Supersession Note (2026-12-08):** This Phase 9 report is preserved intact as a historical planning record (`2026-11`). By explicit owner decision registered in [`/PROGRESS.md`](/PROGRESS.md) and [`/docs/adr/0001-rust-backend-and-custom-authentication.md`](adr/0001-rust-backend-and-custom-authentication.md) (`ADR-0001`), **`AD-02` (`UD-09 / B-01`) is `RESOLVED`**: **Custom Rust authentication (`pizzora-auth`) is `APPROVED`** and **Better Auth (`D9-11` / `P9-AR-11` Path A) is formally `REJECTED`**. Service topology (`D9-05`/`D9-07` vs two-service topology) remains `OWNER_DECISION_REQUIRED` as `OD-ARCH-01` in `/PROGRESS.md`.
+
 ## 1. Document control and authority
 
 | Field | Value |
