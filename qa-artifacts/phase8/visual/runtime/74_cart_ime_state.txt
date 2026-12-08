@@ -1,2 +1,0 @@
-      mImeWindowVis=3
-      mInputShown=true
