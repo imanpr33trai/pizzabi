@@ -4,6 +4,7 @@
 **Final combined verification:** 2026-12-09
 **Branch:** `rust-m4-auth`
 **Base integration commit:** `55a92c6582762ec7c6cdda62b78c7a83ed74c355`
+**Cycle integration commit:** `b9f92f7c70efefd97326bc5deb8a62dfe6267193`
 **Task status:** **IN_PROGRESS** — CHK-01/02/04/05 independently ACCEPT; CHK-03/06 and Q-3/B-20 parity remain open. Owner acceptance is not separately recorded.
 
 ## Implementation ownership

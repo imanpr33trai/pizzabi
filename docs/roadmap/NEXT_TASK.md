@@ -100,7 +100,7 @@ Cleanup evidence: leftover `pizzora_it_0731dbecc0d7` dropped by exact name; fina
 
 ## Repository state at handoff
 
-- Branch `rust-m4-auth`; base integration commit `55a92c6582762ec7c6cdda62b78c7a83ed74c355` (pushed to `origin/rust-m4-auth`).
+- Branch `rust-m4-auth`; M5-T07 cycle-1 integration commit `b9f92f7c70efefd97326bc5deb8a62dfe6267193` (parent/base integration commit `55a92c6582762ec7c6cdda62b78c7a83ed74c355`).
 - Current working tree contains the reviewed M5-T07 cycle-1 suites/reports, the stable-toolchain selection, and the bounded stable-Clippy compatibility correction. They are ready for the next reviewed integration commit.
 - The unrelated `app/schemas/com.example.core.database.PizzoraDatabase/4.json` remains untracked and is not part of this work.
 - No production/shared database state was changed; all disposable test databases were cleaned.

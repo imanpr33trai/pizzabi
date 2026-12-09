@@ -15,7 +15,7 @@ Snapshot type: **M5-T07 CHK-01/02/04/05 acceptance on disposable PostgreSQL 18.7
 | Field | Current value |
 |---|---|
 | Branch | `rust-m4-auth` |
-| HEAD | `55a92c6582762ec7c6cdda62b78c7a83ed74c355` (integration base for the pending T07 cycle-1 commit) |
+| HEAD | `b9f92f7c70efefd97326bc5deb8a62dfe6267193` (M5-T07 cycle-1 integration commit) |
 | HEAD subject | `docs(m4.9): add final security report and update master plan` |
 | Upstream at inspection | `origin/rust-m4-auth` at the same HEAD |
 | Accepted M4 commit | `920f9418af5453ace2178dab0d1dd2b742071b71` |
