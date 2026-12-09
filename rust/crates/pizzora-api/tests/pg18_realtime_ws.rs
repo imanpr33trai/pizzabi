@@ -1292,3 +1292,163 @@ async fn pg18_ws_m47_rbac_room_isolation_role_heal_and_reconnection() {
     let _ = ws_kds.send_close().await;
     let _ = ws_healed.send_close().await;
 }
+
+/// Seed a synthetic notification backlog through the test-only SQL path.
+/// `a_predicate` is a test-authored SQL boolean expression over the series
+/// column `i`; matching rows address `user_a`'s room, all others `user_b`.
+/// `created_at` strictly increases with `i`, so `sequence_unsequenced_outbox`
+/// assigns `stream_seq = baseline + i` deterministically.
+async fn seed_notification_backlog(
+    pool: &PgPool,
+    total: i32,
+    a_predicate: &str,
+    user_a: Uuid,
+    user_b: Uuid,
+) {
+    let sql = format!(
+        r#"
+        INSERT INTO outbox_events (
+            id, aggregate_type, aggregate_id, aggregate_version, event_type,
+            payload_json, stream_seq, sequenced_at, dispatch_status, published_at, created_at
+        )
+        SELECT
+            gen_random_uuid(), 'NOTIFICATION', gen_random_uuid(), 1, 'NOTIFICATION_CREATED',
+            jsonb_build_object('user_id', CASE WHEN {a_predicate} THEN $1 ELSE $2 END),
+            NULL, NULL, 'PENDING', NULL,
+            NOW() + i * INTERVAL '1 microsecond'
+        FROM generate_series(1, $3) AS i
+        "#
+    );
+    sqlx::query(&sql)
+        .bind(user_a.to_string())
+        .bind(user_b.to_string())
+        .bind(total)
+        .execute(pool)
+        .await
+        .expect("seed notification backlog");
+}
+
+/// Collect replayed `stream_seq`s until the backlog through `target_seq` has
+/// been sent. Fails fast on the RT-01 silent-truncation signature (session
+/// registered as live while backlog remains) and on the socket closing before
+/// the replay completes.
+async fn collect_replay_seqs_until(
+    srv: &TestServer,
+    ws: &mut TestWsClient,
+    target_seq: i64,
+) -> Vec<i64> {
+    let mut seqs = Vec::new();
+    let mut last_high_water = -1i64;
+    tokio::time::timeout(Duration::from_secs(90), async {
+        while last_high_water < target_seq {
+            assert_eq!(
+                srv.state.realtime_hub.connected_session_count(),
+                0,
+                "RT-01: session registered as live at high-water {last_high_water} \
+                 with backlog through {target_seq} still unreplayed"
+            );
+            let text = ws
+                .next_text_frame()
+                .await
+                .expect("socket closed before the backlog replay completed");
+            let frame: WsEventsFrame = serde_json::from_str(&text).expect("parse WsEventsFrame");
+            match frame.frame_type.as_str() {
+                "EVENTS" => {
+                    assert!(
+                        frame.server_high_water_seq > last_high_water,
+                        "replay made no cursor progress: {frame:?}"
+                    );
+                    last_high_water = frame.server_high_water_seq;
+                    seqs.extend(frame.events.iter().map(|e| e.stream_seq));
+                }
+                "HEARTBEAT" => {}
+                other => panic!("unexpected frame type {other} during replay"),
+            }
+        }
+    })
+    .await
+    .expect("timed out waiting for the complete backlog replay");
+    seqs
+}
+
+#[tokio::test]
+#[ignore = "Requires live PostgreSQL 18.6 at DATABASE_URL"]
+async fn pg18_ws_replay_beyond_legacy_ten_page_limit_delivers_entire_backlog() {
+    let pool = setup_pool().await;
+    let srv = TestServer::spawn_default(pool).await;
+    let uid = new_uuid_v4();
+    let tag = &uid.simple().to_string()[..8];
+    let (cust_a_id, _, cust_a_tokens) =
+        srv.register_and_verify_customer(&format!("ra-{tag}")).await;
+    let baseline = sequence_unsequenced_outbox(&srv.pool).await;
+
+    // 1,150 authorized events need twelve 100-event pages. The legacy handler
+    // stopped after ten pages (1,000 events) and went live, silently dropping
+    // the remaining 150 (RT-01).
+    const TOTAL: i32 = 1_150;
+    seed_notification_backlog(&srv.pool, TOTAL, "TRUE", cust_a_id, cust_a_id).await;
+    let final_seq = sequence_unsequenced_outbox(&srv.pool).await;
+    assert_eq!(final_seq, baseline + i64::from(TOTAL));
+
+    let mut ws_a = TestWsClient::connect(
+        srv.addr,
+        &format!("/ws/v1/events?since_seq={baseline}"),
+        Some(&cust_a_tokens.access_token),
+    )
+    .await
+    .unwrap();
+
+    let seqs = collect_replay_seqs_until(&srv, &mut ws_a, final_seq).await;
+    let expected: Vec<i64> = (baseline + 1..=final_seq).collect();
+    assert_eq!(seqs, expected, "every backlog event exactly once, in order");
+    // Fully caught up, the session must register as live rather than close.
+    wait_for_session_count(&srv, 1).await;
+    let _ = ws_a.send_close().await;
+}
+
+#[tokio::test]
+#[ignore = "Requires live PostgreSQL 18.6 at DATABASE_URL"]
+async fn pg18_ws_replay_sparse_authorized_backlog_scans_beyond_ten_thousand_rows() {
+    let pool = setup_pool().await;
+    let srv = TestServer::spawn_default(pool).await;
+    let uid = new_uuid_v4();
+    let tag = &uid.simple().to_string()[..8];
+    let (cust_a_id, _, cust_a_tokens) =
+        srv.register_and_verify_customer(&format!("sa-{tag}")).await;
+    let (cust_b_id, _, _) = srv.register_and_verify_customer(&format!("sb-{tag}")).await;
+    let baseline = sequence_unsequenced_outbox(&srv.pool).await;
+
+    // 10,050 rows of which only twelve are authorized for Customer A: one per
+    // 900 rows plus the final row. Each replay page scans at most 1,000 rows,
+    // so the legacy ten-page handshake stopped at row 10,000 and went live,
+    // permanently skipping the authorized event in the last 50 rows (RT-01).
+    const TOTAL: i32 = 10_050;
+    seed_notification_backlog(
+        &srv.pool,
+        TOTAL,
+        "i % 900 = 0 OR i = 10050",
+        cust_a_id,
+        cust_b_id,
+    )
+    .await;
+    let final_seq = sequence_unsequenced_outbox(&srv.pool).await;
+    assert_eq!(final_seq, baseline + i64::from(TOTAL));
+
+    let mut ws_a = TestWsClient::connect(
+        srv.addr,
+        &format!("/ws/v1/events?since_seq={baseline}"),
+        Some(&cust_a_tokens.access_token),
+    )
+    .await
+    .unwrap();
+
+    let seqs = collect_replay_seqs_until(&srv, &mut ws_a, final_seq).await;
+    let mut expected: Vec<i64> = (1..=11i64).map(|k| baseline + k * 900).collect();
+    expected.push(final_seq);
+    assert_eq!(
+        seqs, expected,
+        "exactly the twelve authorized events, including the one past row 10,000"
+    );
+    wait_for_session_count(&srv, 1).await;
+    let _ = ws_a.send_close().await;
+}

@@ -320,7 +320,10 @@ pub fn build_router(state: AppState) -> Router {
             state.clone(),
             security_headers_middleware,
         ))
-        .layer(axum_mw::from_fn(correlation_id_middleware))
+        .layer(axum_mw::from_fn_with_state(
+            state.clone(),
+            correlation_id_middleware,
+        ))
         .layer(cors)
         .with_state(state)
 }

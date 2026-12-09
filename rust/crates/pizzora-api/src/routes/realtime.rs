@@ -1,6 +1,6 @@
 use std::sync::atomic::Ordering;
 
-use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
+use axum::extract::ws::{close_code, CloseFrame, Message, WebSocket, WebSocketUpgrade};
 use axum::extract::{FromRequestParts, Query, Request, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
@@ -12,6 +12,41 @@ use crate::dto::{EventsReplayResponse, WsEventsFrame};
 use crate::error::{now_iso8601, ApiError};
 use crate::extractors::{authenticate_ws_parts, AuthPrincipal};
 use crate::state::AppState;
+
+/// Maximum number of replay pages fetched during a single WebSocket handshake.
+///
+/// Each page streams at most 100 authorized events (scanning at most 1,000
+/// outbox rows) directly to the socket, so memory stays bounded regardless of
+/// backlog size; the bound only caps handshake duration and database work. It
+/// is not a truncation license: if backlog remains after this many pages, the
+/// connection is closed with a resumable cursor instead of being registered as
+/// live (RT-01).
+pub(crate) const MAX_WS_REPLAY_PAGES: u32 = 100;
+
+/// What the WebSocket handshake does after a replay page (RT-01 paging policy).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum WsReplayAction {
+    /// Backlog remains and the page budget is not exhausted: fetch the next
+    /// page from the returned cursor.
+    Continue,
+    /// `has_more == false`: the backlog is fully replayed, so the session may
+    /// be registered as live at the final cursor.
+    CaughtUp,
+    /// The page budget is exhausted while backlog remains. Never register as
+    /// live: close so the client reconnects with `since_seq` and resumes from
+    /// the last frame it received.
+    Truncated,
+}
+
+pub(crate) fn ws_replay_action(pages_fetched: u32, has_more: bool) -> WsReplayAction {
+    if !has_more {
+        WsReplayAction::CaughtUp
+    } else if pages_fetched >= MAX_WS_REPLAY_PAGES {
+        WsReplayAction::Truncated
+    } else {
+        WsReplayAction::Continue
+    }
+}
 
 #[derive(Debug, Deserialize, Default)]
 pub struct ReplayQuery {
@@ -86,7 +121,11 @@ async fn handle_ws_connection(
     if let Some(since_seq) = since_seq_param.filter(|v| *v >= 0) {
         let mut page_since = since_seq;
         let mut sent_any_replay_frame = false;
-        for page_idx in 0..10 {
+        let mut pages_fetched = 0u32;
+        // Page until the backlog is fully replayed (`has_more == false`). Every
+        // page with `has_more == true` strictly advances the scan cursor, so the
+        // loop terminates; the budget only bounds pathological handshakes.
+        let truncated = loop {
             let Ok(replay) = state
                 .realtime_event_service
                 .replay_events(&principal, page_since, 100)
@@ -95,6 +134,7 @@ async fn handle_ws_connection(
                 let _ = socket.send(Message::Close(None)).await;
                 return;
             };
+            pages_fetched += 1;
             cursor_seq = cursor_seq.max(replay.server_high_water_seq);
             if !replay.events.is_empty() || !sent_any_replay_frame {
                 let frame = WsEventsFrame {
@@ -106,7 +146,7 @@ async fn handle_ws_connection(
                     events: replay.events,
                     server_high_water_seq: replay.server_high_water_seq,
                     server_now: replay.server_now,
-                    resumed_from_seq: (page_idx == 0).then_some(since_seq),
+                    resumed_from_seq: (pages_fetched == 1).then_some(since_seq),
                 };
                 if let Ok(encoded) = serde_json::to_string(&frame) {
                     if socket.send(Message::Text(encoded.into())).await.is_err() {
@@ -116,9 +156,34 @@ async fn handle_ws_connection(
                 }
             }
             page_since = replay.server_high_water_seq;
-            if !replay.has_more {
-                break;
+            match ws_replay_action(pages_fetched, replay.has_more) {
+                WsReplayAction::Continue => {}
+                WsReplayAction::CaughtUp => break false,
+                WsReplayAction::Truncated => break true,
             }
+        };
+        if truncated {
+            // RT-01: a truncated replay must never register as caught up. The
+            // client resumes from the highest `server_high_water_seq` it
+            // received through the existing `since_seq` contract; every attempt
+            // advances the cursor, so reconnecting converges instead of
+            // silently dropping the remaining historical events.
+            warn!(
+                user_id = %principal.user_id,
+                since_seq,
+                cursor_seq,
+                pages_fetched,
+                "ws replay page budget exhausted with backlog remaining; closing for resumable reconnect"
+            );
+            let _ = socket
+                .send(Message::Close(Some(CloseFrame {
+                    code: close_code::POLICY,
+                    reason:
+                        "replay backlog exceeds page budget; reconnect with since_seq to resume"
+                            .into(),
+                })))
+                .await;
+            return;
         }
     } else {
         cursor_seq = state

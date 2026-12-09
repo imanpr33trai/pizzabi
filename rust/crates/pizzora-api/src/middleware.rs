@@ -1,4 +1,4 @@
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 use std::time::Instant;
 
 use axum::body::{to_bytes, Body};
@@ -6,6 +6,7 @@ use axum::extract::{ConnectInfo, MatchedPath, Request, State};
 use axum::http::{header, HeaderName, HeaderValue, Method, StatusCode};
 use axum::middleware::Next;
 use axum::response::Response;
+use pizzora_config::TrustedProxy;
 use pizzora_db::new_uuid_v4;
 use tracing::{info, warn};
 
@@ -27,7 +28,11 @@ pub fn current_request_correlation_id() -> Option<String> {
     REQUEST_CORRELATION_ID.try_with(Clone::clone).ok()
 }
 
-pub async fn correlation_id_middleware(mut req: Request, next: Next) -> Response {
+pub async fn correlation_id_middleware(
+    State(state): State<AppState>,
+    mut req: Request,
+    next: Next,
+) -> Response {
     let incoming = req
         .headers()
         .get("x-request-id")
@@ -37,7 +42,7 @@ pub async fn correlation_id_middleware(mut req: Request, next: Next) -> Response
         .map(str::to_owned);
 
     let cid = incoming.unwrap_or_else(|| new_uuid_v4().to_string());
-    let client_ip = extract_client_ip(&req);
+    let client_ip = extract_client_ip(&req, &state.config.security.trusted_proxies);
 
     req.extensions_mut().insert(CorrelationId(cid.clone()));
     req.extensions_mut().insert(ClientIp(client_ip));
@@ -221,8 +226,8 @@ pub async fn metrics_and_logging_middleware(
     let matched_route = req
         .extensions()
         .get::<MatchedPath>()
-        .map(|m| m.as_str().to_owned())
-        .unwrap_or_else(|| req.uri().path().to_owned());
+        .map(|m| m.as_str().to_owned());
+    let request_path = req.uri().path().to_owned();
     let cid = correlation_id_from_req(&req);
 
     let resp = next.run(req).await;
@@ -230,15 +235,20 @@ pub async fn metrics_and_logging_middleware(
     let elapsed_secs = started.elapsed().as_secs_f64();
 
     state.metrics.dec_in_flight();
+    // API-01: unmatched paths are attacker-controlled, high-cardinality input.
+    // Record them under one fixed label instead of the raw path so the metric
+    // key maps stay bounded; logs still carry the concrete request path.
+    let metric_route = matched_route.as_deref().unwrap_or("{unmatched}");
     state
         .metrics
-        .record_request(&method, &matched_route, status, elapsed_secs);
+        .record_request(&method, metric_route, status, elapsed_secs);
 
-    if matched_route != "/api/v1/health/live" {
+    let log_route = matched_route.as_deref().unwrap_or(request_path.as_str());
+    if log_route != "/api/v1/health/live" {
         info!(
             correlation_id = %cid,
             method = %method,
-            route = %matched_route,
+            route = %log_route,
             status = status,
             duration_ms = (elapsed_secs * 1000.0) as u64,
             "HTTP request completed"
@@ -255,19 +265,46 @@ pub fn correlation_id_from_req(req: &Request) -> String {
         .unwrap_or_else(|| new_uuid_v4().to_string())
 }
 
-pub fn extract_client_ip(req: &Request) -> String {
+pub fn extract_client_ip(req: &Request, trusted_proxies: &[TrustedProxy]) -> String {
+    let peer_ip = req
+        .extensions()
+        .get::<ConnectInfo<SocketAddr>>()
+        .map(|ConnectInfo(addr)| addr.ip());
+    let Some(peer_ip) = peer_ip else {
+        return "unknown".to_owned();
+    };
+
+    // API-02: forwarding headers are only meaningful when the immediate peer
+    // is a configured trusted reverse proxy. A directly connected client can
+    // forge them to rotate per-IP rate-limit keys, so they are ignored and the
+    // socket address identifies the client.
+    if !trusted_proxies.iter().any(|proxy| proxy.contains(peer_ip)) {
+        return peer_ip.to_string();
+    }
+
+    // Rightmost-untrusted-hop: walk the chain from the trusted peer outward,
+    // skipping trusted proxy hops. The first untrusted hop is the client (or
+    // closest untrusted downstream proxy); entries a client prepends to the
+    // left of the chain are never selected. Unparsable hops are untrusted by
+    // definition and terminate the walk.
     if let Some(fwd) = req
         .headers()
         .get("x-forwarded-for")
         .and_then(|v| v.to_str().ok())
     {
-        if let Some(first) = fwd
+        let hops: Vec<&str> = fwd
             .split(',')
-            .next()
             .map(str::trim)
             .filter(|s| !s.is_empty())
-        {
-            return first.to_owned();
+            .collect();
+        for hop in hops.iter().rev() {
+            let hop_is_trusted = hop
+                .parse::<IpAddr>()
+                .ok()
+                .is_some_and(|ip| trusted_proxies.iter().any(|proxy| proxy.contains(ip)));
+            if !hop_is_trusted {
+                return (*hop).to_owned();
+            }
         }
     }
     if let Some(real_ip) = req
@@ -279,10 +316,7 @@ pub fn extract_client_ip(req: &Request) -> String {
     {
         return real_ip.to_owned();
     }
-    if let Some(ConnectInfo(addr)) = req.extensions().get::<ConnectInfo<SocketAddr>>() {
-        return addr.ip().to_string();
-    }
-    "unknown".to_owned()
+    peer_ip.to_string()
 }
 
 pub fn is_valid_request_id(candidate: &str) -> bool {

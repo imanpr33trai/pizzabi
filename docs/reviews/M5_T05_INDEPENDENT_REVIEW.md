@@ -1,0 +1,61 @@
+# Independent Review — M5-T05 Live Continuation (Session 1 deliverable)
+
+- **Reviewer:** Session 2 (w1:p2), sole independent reviewer for this deliverable
+- **Review date:** 2026-12-08 (source/diff review + hermetic reproduction + live verification on the exclusive reviewer DB slot)
+- **Repository:** `/workspace/pizzabi`, branch `rust-m4-auth`, HEAD `920f9418af5453ace2178dab0d1dd2b742071b71` (unchanged; reviewer made no commits)
+- **Subject under review:** `rust/crates/pizzora-api/tests/pg18_m5_coupons.rs` (4 live `#[ignore]`d tests, untracked), `docs/reviews/M5_T05_IMPLEMENTATION_REPORT.md`, the M5-T05-related roadmap updates, and the actual coupon/quote/checkout services and SQL they assert against.
+- **Prior verdicts preserved:** M5-T01 ACCEPT; RT-01/API-01/API-02 remediation ACCEPT; M5-T06 ACCEPT (scoped); the earlier M5-T05 hermetic-slice verdict ACCEPT WITH LIMITATIONS. No roadmap task started; no implementation or roadmap file modified by this review.
+
+## Verdict
+
+**ACCEPT (scoped to the reviewed deliverable: CPN-01, CPN-02, CPN-03, and CPN-04).** All four live tests were independently executed twice by this reviewer (4/0 both runs), the image/catalog regression passed 1/0, all hermetic checks passed (including a fresh full workspace run), and every asserted behavior was verified line-by-line against the production services — including the final-global-use race, whose exactly-one-winner outcome comes from a real `FOR UPDATE` coupon-row lock in the reservation path, not from timing or test-side expected-value duplication. No defects found.
+
+**This verdict does not complete M5-T05.** The task must remain `IN_PROGRESS`: **CPN-05** (pending reservation, commit-on-success, failure/expiry/cancel release, usage-increment-only-on-commit) remains **M5-T07-gated**, and **Q-1** (quote delivery-minimum parity) remains **open and untouched** (`BLOCKED.md`: `OPEN — PROPOSED FIX NOT APPLIED`; UD-10/UD-11 and the B-20/M5-plan-review gates are likewise untouched). Independent review acceptance ≠ owner acceptance (pending with the orchestrator).
+
+## Commands and results (all executed by this reviewer; hermetic runs touched no database)
+
+| Command | Result |
+|---|---|
+| `cargo test -p pizzora-api --test m5_coupons_contracts --all-features --locked` | **3 passed / 0 failed / 0 ignored** — hermetic negatives preserved |
+| `cargo fmt --all -- --check` | exit 0 |
+| `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings` | exit 0 |
+| `cargo test --workspace --all-features --locked` | **155 passed / 0 failed / 63 ignored across 39 groups**, exit 0 (reviewer tallied: 39 result groups; passes sum to 155; ignored sum to 63 = 59 prior + 4 new coupon live tests, none executed hermetically) |
+| `git diff --check` | exit 0 |
+| Live 1: `DATABASE_URL='postgres://pizzora_it_admin:pizzora_it_local_disposable@127.0.0.1:5432/pizzora_admin' cargo test -p pizzora-api --test pg18_m5_coupons --all-features --locked -- --ignored --test-threads=1` | **4 passed / 0 failed / 0 ignored**, exit 0, 4.14s — all four tests individually `ok` |
+| Live regression: `... cargo test -p pizzora-api --test pg18_http_contracts pg18_catalog_zones_slots_images_and_disabled_storage --all-features --locked -- --ignored --test-threads=1` | **1 passed / 0 failed** (16 filtered), exit 0, 0.84s |
+| Live 2 (repeat for race flake evidence): same command as Live 1 | **4 passed / 0 failed / 0 ignored**, exit 0, 2.12s — race green again; two independent green runs |
+
+Environment identity captured live: **PostgreSQL 18.7 (Ubuntu 18.7-1.pgdg24.04+5), 127.0.0.1:5432**, role `pizzora_it_admin` (SUPERUSER), admin DB `pizzora_admin`. Pre-flight confirmed the granted DB baseline: zero `pizzora_it_%` databases, no other session on `pizzora_admin`/`pizzora_it_%`. HEAD `920f9418` unchanged.
+
+## Item-by-item verification (each independently executed live and source-checked)
+
+1. **CPN-01** (`pg18_m5_cpn01_available_listing_reasons_remaining_and_normalization`): available-list SQL filters `is_active = TRUE AND starts_at <= NOW() AND ends_at > NOW()` and orders `min_order_paise ASC, code ASC` (`pizzora-db/src/coupons.rs:449-457`) — matching the not-started/expired/inactive exclusions and the eligible-first ordering. Eligibility, remaining global/user counts, and estimates come from the real `CouponEvaluator::evaluate_listing` with actual redemption/reservation counts (`:460-540`): eligible coupon at subtotal 80,000 shows `is_eligible=true`, `remaining_global_uses=5`, `remaining_user_uses=2`, `estimated_discount_paise=10000`; the 90,000-min coupon shows `is_eligible=false` with a top-up reason beginning "Add " naming the minimum and estimate 0; without a subtotal both are eligible with estimate 0. Lowercase code at the real quote redeems the uppercase stored coupon and echoes it normalized — `load_coupon_by_code` normalizes with `trim().to_ascii_uppercase()` and matches `WHERE UPPER(code) = $1` (`:665-712`). **VERIFIED.**
+2. **CPN-02** (`pg18_m5_cpn02_eligibility_negative_matrix`): inactive/not-started/expired/min-order → 422 with `COUPON_INACTIVE`/`COUPON_NOT_STARTED`/`COUPON_EXPIRED`/`COUPON_MIN_ORDER_NOT_MET` (`pizzora-core/src/pricing.rs:588-610`). Unknown code at quote → **422 `COUPON_NOT_FOUND`** via `DbError::Unprocessable` (`coupons.rs:707-712`), correctly distinguished from owner-CRUD by-id **404** `COUPON_NOT_FOUND` via `DbError::NotFound` (update path, `:247-251`) — asserted in CPN-03. Sequential second checkout after one COD redemption → **422 `COUPON_USAGE_LIMIT_REACHED`** at `validate_coupon_for_quote` (`use_conflict_on_limit=false`, `coupons.rs:553-560`); per-user second checkout → **422 `COUPON_USER_LIMIT_REACHED`**. **VERIFIED.**
+3. **CPN-03** (`pg18_m5_cpn03_owner_crud_usage_limits_and_delete_semantics`): create normalizes lowercase to uppercase at persistence (`CouponEvaluator::normalize_code`); duplicate code → 409 `COUPON_CODE_EXISTS` (unique-violation mapping, `coupons.rs:202-206`); unknown id → 404; malformed timestamp → 400 `INVALID_TIMESTAMP` (pre-DB `parse_rfc3339`); after one real redemption, PATCH `max_uses=0` → 400 `INVALID_MAX_USES` (below current usage_count) while `max_uses=1` (== usage) is allowed (update-path usage guard). DELETE used → 204 with the row retained `is_active=false` (soft-deactivate via `delete_or_deactivate_coupon`'s reference check), excluded from the customer available list, and rejected at quote with 422 `COUPON_INACTIVE`; DELETE unused → 204 with the row hard-deleted and absent from the owner list. **VERIFIED.**
+4. **CPN-04** (`pg18_m5_cpn04_concurrent_final_global_use`): three independent `max_uses=1` races, each two checkouts released through `tokio::sync::Barrier(2)` with **distinct idempotency keys**; exactly one 201 and one 409 `COUPON_USAGE_LIMIT_REACHED` per race; per-coupon DB invariants `usage_count=1`, exactly one `coupon_redemptions` row, exactly one `coupon_reservations` row. **Determinism is real:** `reserve_coupon_for_order` loads the coupon with `FOR UPDATE` (`load_coupon_by_code(..., lock_for_update=true)`, `coupons.rs:564-575,680-690`), re-evaluates the limit under that lock, and on the COD path inserts the reservation with status `COMMITTED` and records redemption + increments usage in the same transaction. The loser blocks on the row lock until the winner commits, then observes `usage_count=1` and fails with 409. Assertions compare live HTTP statuses and actual DB rows, not duplicated constants. **VERIFIED twice.**
+5. **Sequential 422 vs concurrent 409 distinction:** verified in source (`pizzora-core/src/pricing.rs:622-660`: `use_conflict_on_limit` selects `DomainError::Unprocessable` (422) vs `DomainError::Conflict` (409) for the same limit codes) and in live behavior (CPN-02 sequential second attempt → 422; CPN-04 race loser → 409). The sequential attempt is rejected at `validate_coupon_for_quote` before the reserve stage; the race loser passes validate (both read `usage_count=0` before either commits) and fails at `reserve_coupon_for_order` under the lock. **VERIFIED.**
+6. **Scope/gates:** CPN-05 lifecycle is not claimed anywhere — `commit_reserved_coupon`/`release_reserved_coupon` exist in production but are not exercised; the suite's DB assertions cover over-redemption counts only, never reservation status semantics. Q-1, UD-10/UD-11, and the B-20/M5-plan-review gates are untouched. Fixtures are deterministic (pincode `560001`, fixed paise values, per-user/global caps; time windows derived from `Utc::now()` only for active/expiry semantics; wall-clock response fields not asserted exactly). Relationship with `tests/m5_coupons_contracts.rs` (3 hermetic tests) is complementary; both pass. **VERIFIED.**
+
+## Findings
+
+| ID | Severity | Finding | Evidence |
+|---|---|---|---|
+| T05-LIVE-F01 | P3 | Race-test flake vector (test-design note, not a production defect): the CPN-04 loser's expected 409 assumes it reaches `reserve_coupon_for_order`. Because the earlier `validate_coupon_for_quote` stage does **not** lock (`lock_for_update=false`), if the winner's whole transaction commits before the loser executes that earlier validate stage, the loser would instead receive **422** at validate — equally correct limit enforcement, but the test would fail spuriously. The `Barrier(2)` synchronizes only request start, so this interleaving is possible under adverse scheduling though not observed (green in both of this reviewer's runs and both of Session 1's runs). Optional hardening (not required): accept either 422 or 409 for the loser, or document the assumption explicitly in the test. | `pg18_m5_coupons.rs:833-923`; `coupons.rs:553-575`; `checkout.rs` validate-then-reserve order |
+| T05-LIVE-F02 | P3 | Inherited harness observations (pre-existing `tests/common/mod.rs`, unchanged by this task): no in-code loopback/disposable guard on `DATABASE_URL` (procedural boundary + `pizzora_it_%` pattern only), serial `--test-threads=1` required but not code-enforced, and lazy teardown leaves the final test's DB until the next run or explicit cleanup. Same substance as T01-R-F01..F03 and T06-R-F01 in the earlier reviews; not introduced or worsened by this suite. | `tests/common/mod.rs:153-216`; this run's cleanup below |
+| T05-LIVE-F03 | info | Pre-flight process listing showed an unrelated `/workspace/signet` `cargo test -p signet-core` process (different project). `pg_stat_activity` verified it held no session on the Pizzora cluster and the `pizzora_it_%` baseline was empty, so the exclusive DB slot was unaffected and the live runs proceeded. Recorded for transparency. | pre-flight `pgrep`/`psql` output |
+
+No P0/P1/P2 findings; no required fixes. Session 1 does not need to change anything for this deliverable.
+
+## Roadmap consistency (read, not modified)
+
+`tasks/M5-T05.md` (status `IN_PROGRESS`, §15 entry dated 2026-12-08 with exact counts and the sandbox-reset/BLOCKED-resume history), `NEXT_TASK.md` (next = M5-T02/T03 live), `TASK_INDEX.md`, `PROJECT_STATUS.md`, `BLOCKED.md` (M5-LIVE-PG `PARTIALLY RESOLVED`; Q-1 still `OPEN — PROPOSED FIX NOT APPLIED`), and `milestones/M5.md` are mutually consistent with the implementation report and with this review's independent results. The provenance arithmetic is accurate: this suite adds exactly +4 ignored live tests and +1 group over the 155/0/59/38 state measured for the M5-T06 review, yielding 155/0/63/39; hermetic pass count unchanged at 155.
+
+## Cleanup evidence (exact names, no broad cleanup, no role changes)
+
+- After the three live invocations, the only leftover `pizzora_it_%` database was **`pizzora_it_49f7199ac2c4`** (created by this review's runs).
+- Dropped by exact name: `DROP DATABASE "pizzora_it_49f7199ac2c4"` (0 backends terminated). No other database was touched.
+- Final inventory: `pg_database` = `pizzora_admin`, `postgres`, `template0`, `template1`; leftover `pizzora_it_%` count = **0**; `pizzora_it_admin` present, `rolsuper=t`.
+
+## Acceptance layers
+
+Implementation completion (Session 1, `M5_T05_IMPLEMENTATION_REPORT.md`) ≠ independent review acceptance (this document) ≠ owner acceptance (pending with the orchestrator). M5-T05 remains `IN_PROGRESS` with CPN-05 and Q-1 visibly pending, exactly as its task document records.

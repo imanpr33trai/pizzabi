@@ -2,9 +2,11 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::net::SocketAddr;
 use std::sync::Arc;
 
+use axum::body::Body;
+use axum::extract::{ConnectInfo, Request};
 use chrono::{TimeZone, Utc};
 use pizzora_auth::{PasswordHasher, PizzoraPrincipal};
-use pizzora_config::{AppConfig, StorageConfig};
+use pizzora_config::{AppConfig, StorageConfig, TrustedProxy};
 use pizzora_core::{
     FulfillmentType, OrderStatus, PaymentMethod, PaymentStatus, ScheduleType, SizeCode,
     StorageKeyValidator, UserRole,
@@ -26,9 +28,11 @@ use crate::dto::{
 };
 use crate::error::ApiErrorEnvelope;
 use crate::listener::HttpValidationListener;
+use crate::middleware::extract_client_ip;
 use crate::openapi::build_openapi_document;
 use crate::rate_limit::{RateLimitDecision, ResilientRateLimiter};
 use crate::router::build_router;
+use crate::routes::realtime::{ws_replay_action, WsReplayAction, MAX_WS_REPLAY_PAGES};
 use crate::services::realtime::{
     authorized_rooms, is_internal_worker_command, resolve_target_rooms, to_wire_event_type,
     user_room, RealtimeHub, RedisRealtimePubSubMessage, ROOM_KDS_KITCHEN, ROOM_OWNER_DASHBOARD,
@@ -1005,4 +1009,308 @@ async fn http_body_size_limits_chunked_overflow_and_rate_limit_429() {
         }
     }
     assert!(hit_429, "Expected 429 RATE_LIMITED within 85 requests");
+}
+
+#[test]
+fn ws_replay_policy_reports_caught_up_only_when_no_backlog_remains() {
+    assert_eq!(ws_replay_action(1, false), WsReplayAction::CaughtUp);
+    assert_eq!(
+        ws_replay_action(MAX_WS_REPLAY_PAGES, false),
+        WsReplayAction::CaughtUp
+    );
+    assert_eq!(
+        ws_replay_action(MAX_WS_REPLAY_PAGES + 1, false),
+        WsReplayAction::CaughtUp
+    );
+    // RT-01 regression: the legacy fixed ten-page loop registered the session
+    // as live even with `has_more == true`. No page count may report CaughtUp
+    // while backlog remains.
+    for pages in [1, 10, MAX_WS_REPLAY_PAGES - 1, MAX_WS_REPLAY_PAGES] {
+        assert_ne!(ws_replay_action(pages, true), WsReplayAction::CaughtUp);
+    }
+}
+
+#[test]
+fn ws_replay_policy_continues_while_page_budget_remains() {
+    assert_eq!(ws_replay_action(1, true), WsReplayAction::Continue);
+    assert_eq!(ws_replay_action(10, true), WsReplayAction::Continue);
+    assert_eq!(
+        ws_replay_action(MAX_WS_REPLAY_PAGES - 1, true),
+        WsReplayAction::Continue
+    );
+}
+
+#[test]
+fn ws_replay_policy_truncates_only_when_budget_exhausted_with_backlog() {
+    assert_eq!(
+        ws_replay_action(MAX_WS_REPLAY_PAGES, true),
+        WsReplayAction::Truncated
+    );
+    assert_eq!(
+        ws_replay_action(MAX_WS_REPLAY_PAGES + 1, true),
+        WsReplayAction::Truncated
+    );
+}
+
+#[test]
+fn ws_replay_policy_pages_beyond_legacy_ten_page_limit_until_caught_up() {
+    // Simulates a backlog needing twelve pages: the handshake must keep paging
+    // past the legacy ten-page bound and finish caught up, not truncated.
+    let total_pages = 12u32;
+    let mut pages_fetched = 0u32;
+    let action = loop {
+        pages_fetched += 1;
+        let has_more = pages_fetched < total_pages;
+        match ws_replay_action(pages_fetched, has_more) {
+            WsReplayAction::Continue => continue,
+            other => break other,
+        }
+    };
+    assert_eq!(pages_fetched, total_pages);
+    assert_eq!(action, WsReplayAction::CaughtUp);
+}
+
+#[tokio::test]
+async fn http_metrics_unmatched_paths_collapse_to_one_bounded_label() {
+    let config = build_offline_config(&[]);
+    let pool = connect_pg_pool_lazy(&config.database).expect("lazy pg pool");
+    let redis_store = Arc::new(RedisStore::new("redis://127.0.0.1:0", 200));
+    let cache_override: Arc<dyn pizzora_db::EphemeralCacheStore> =
+        Arc::new(InMemoryCacheStore::new());
+    let hasher = PasswordHasher::new(4096, 1, 1, 32);
+    let state = AppState::build_with_cache(
+        config,
+        pool.clone(),
+        redis_store,
+        Some(cache_override),
+        Some(hasher),
+        None,
+        None,
+    )
+    .expect("AppState builds offline");
+
+    let is_production = state.config.is_production();
+    let listener = TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind ephemeral port");
+    let addr = listener.local_addr().expect("local_addr");
+    let validated_listener = HttpValidationListener::new(listener, is_production);
+    let app = build_router(state.clone()).into_make_service_with_connect_info::<SocketAddr>();
+    tokio::spawn(async move {
+        let _ = axum::serve(validated_listener.into_serve_listener(), app).await;
+    });
+
+    let client = reqwest::Client::new();
+    // API-01 regression: thirty distinct attacker-controlled 404 paths must
+    // produce one bounded metric series, not thirty raw-path series.
+    for i in 0..30 {
+        let resp = client
+            .get(format!("http://{addr}/api/v1/no-such-route-{i}"))
+            .send()
+            .await
+            .expect("unmatched request");
+        assert_eq!(resp.status(), reqwest::StatusCode::NOT_FOUND);
+    }
+    for _ in 0..2 {
+        let resp = client
+            .get(format!("http://{addr}/api/v1/health/live"))
+            .send()
+            .await
+            .expect("health request");
+        assert_eq!(resp.status(), reqwest::StatusCode::OK);
+    }
+
+    let rendered = state.metrics.render_prometheus(&pool, 0, 0).await;
+    assert!(
+        !rendered.contains("no-such-route"),
+        "raw unmatched path leaked into metric labels: {rendered}"
+    );
+    let route_series: Vec<&str> = rendered
+        .lines()
+        .filter(|line| line.starts_with("pizzora_http_route_requests_total{"))
+        .collect();
+    assert_eq!(
+        route_series.len(),
+        2,
+        "expected exactly the health series plus one fixed unmatched series: {route_series:?}"
+    );
+    assert!(
+        route_series
+            .iter()
+            .any(|line| line.contains("route=\"{unmatched}\",status=\"404\"")
+                && line.ends_with(" 30")),
+        "all thirty 404s must aggregate under the fixed unmatched label: {route_series:?}"
+    );
+    assert!(
+        route_series.iter().any(|line| line
+            .contains("route=\"/api/v1/health/live\",status=\"200\"")
+            && line.ends_with(" 2")),
+        "matched routes keep their template label: {route_series:?}"
+    );
+}
+
+fn request_with_peer(peer: &str, xff: Option<&str>, real_ip: Option<&str>) -> Request {
+    let mut builder = Request::builder().method("GET").uri("/api/v1/health/live");
+    if let Some(xff) = xff {
+        builder = builder.header("x-forwarded-for", xff);
+    }
+    if let Some(real_ip) = real_ip {
+        builder = builder.header("x-real-ip", real_ip);
+    }
+    let mut req = builder.body(Body::empty()).expect("client-IP test request");
+    req.extensions_mut().insert(ConnectInfo(
+        peer.parse::<SocketAddr>()
+            .expect("test peer socket address"),
+    ));
+    req
+}
+
+#[test]
+fn client_ip_config_defaults_to_no_trusted_proxies_and_wires_env() {
+    assert!(build_offline_config(&[])
+        .security
+        .trusted_proxies
+        .is_empty());
+
+    let config = build_offline_config(&[("TRUSTED_PROXY_IPS", "127.0.0.1, 10.0.0.0/8, fd00::/8")]);
+    assert_eq!(config.security.trusted_proxies.len(), 3);
+    assert!(config
+        .security
+        .trusted_proxies
+        .iter()
+        .any(|proxy| proxy.contains("127.0.0.1".parse().unwrap())));
+}
+
+#[test]
+fn client_ip_ignores_forwarding_headers_from_untrusted_direct_peers() {
+    let trusted = vec![TrustedProxy::parse("10.0.0.0/8").expect("trusted proxy")];
+
+    // API-02: a direct client cannot rotate forged forwarding headers to evade
+    // per-IP rate limits; the socket address is authoritative.
+    let req = request_with_peer("192.0.2.10:5555", Some("203.0.113.1"), Some("203.0.113.2"));
+    assert_eq!(extract_client_ip(&req, &trusted), "192.0.2.10");
+
+    let req = request_with_peer("192.0.2.10:5555", None, None);
+    assert_eq!(extract_client_ip(&req, &trusted), "192.0.2.10");
+
+    // The default empty trusted set ignores headers even from an address that
+    // would be trusted if the deployment explicitly configured it.
+    let req = request_with_peer("10.0.0.4:5555", Some("203.0.113.1"), None);
+    assert_eq!(extract_client_ip(&req, &[]), "10.0.0.4");
+}
+
+#[test]
+fn client_ip_uses_rightmost_untrusted_hop_and_documented_fallbacks() {
+    let trusted = vec![TrustedProxy::parse("10.0.0.0/8").expect("trusted proxy")];
+
+    let req = request_with_peer("10.0.0.4:5555", Some("203.0.113.7"), None);
+    assert_eq!(extract_client_ip(&req, &trusted), "203.0.113.7");
+
+    // The rightmost untrusted hop is selected; a client cannot prepend a
+    // forged address and have it accepted as the source.
+    let req = request_with_peer(
+        "10.0.0.4:5555",
+        Some("198.51.100.9, 203.0.113.7, 10.0.0.5"),
+        None,
+    );
+    assert_eq!(extract_client_ip(&req, &trusted), "203.0.113.7");
+
+    // X-Real-IP is used only behind a trusted peer when XFF yields no
+    // untrusted hop; without either header the socket address is the fallback.
+    let req = request_with_peer("10.0.0.4:5555", None, Some("203.0.113.9"));
+    assert_eq!(extract_client_ip(&req, &trusted), "203.0.113.9");
+    let req = request_with_peer("10.0.0.4:5555", Some("10.0.0.5"), Some("203.0.113.9"));
+    assert_eq!(extract_client_ip(&req, &trusted), "203.0.113.9");
+    let req = request_with_peer("10.0.0.4:5555", Some("10.0.0.5"), None);
+    assert_eq!(extract_client_ip(&req, &trusted), "10.0.0.4");
+}
+
+#[test]
+fn client_ip_missing_connect_info_and_unparsable_hops() {
+    let req = Request::builder()
+        .header("x-forwarded-for", "203.0.113.1")
+        .body(Body::empty())
+        .expect("request without connect info");
+    assert_eq!(extract_client_ip(&req, &[]), "unknown");
+
+    let trusted = vec![TrustedProxy::parse("10.0.0.0/8").expect("trusted proxy")];
+    let req = Request::builder()
+        .header("x-forwarded-for", "203.0.113.1")
+        .body(Body::empty())
+        .expect("request without connect info");
+    assert_eq!(extract_client_ip(&req, &trusted), "unknown");
+
+    // An unparsable hop is untrusted by definition and terminates the walk.
+    let req = request_with_peer("10.0.0.4:5555", Some("garbage, 10.0.0.5"), None);
+    assert_eq!(extract_client_ip(&req, &trusted), "garbage");
+}
+
+#[tokio::test]
+async fn http_client_ip_spoofing_router_integration_and_state_initialization() {
+    let client = reqwest::Client::new();
+
+    // Stateful correlation middleware initializes through the real router and
+    // preserves its existing request-ID behavior.
+    let direct_addr = spawn_offline_server(&[]).await;
+    let health = client
+        .get(format!("http://{direct_addr}/api/v1/health/live"))
+        .header("x-request-id", "api02-router-test")
+        .send()
+        .await
+        .expect("health request through stateful correlation middleware");
+    assert_eq!(health.status(), reqwest::StatusCode::OK);
+    assert_eq!(
+        health
+            .headers()
+            .get("x-request-id")
+            .and_then(|value| value.to_str().ok()),
+        Some("api02-router-test")
+    );
+
+    // Default empty trusted-proxy configuration: eighty-five different forged
+    // XFF values still share the direct socket-IP quota and produce a 429.
+    let mut direct_hit_429 = false;
+    for i in 1..=85 {
+        let resp = client
+            .post(format!("http://{direct_addr}/api/v1/checkout"))
+            .header("x-forwarded-for", format!("203.0.113.{i}"))
+            .header("content-type", "application/json")
+            .body("{}")
+            .send()
+            .await
+            .expect("direct-client spoofing request");
+        if resp.status() == reqwest::StatusCode::TOO_MANY_REQUESTS {
+            direct_hit_429 = true;
+            break;
+        }
+    }
+    assert!(
+        direct_hit_429,
+        "forged forwarding headers must not evade the direct peer's rate limit"
+    );
+
+    // Explicitly trusting the loopback peer restores forwarding-header support:
+    // each distinct untrusted XFF hop receives its own quota, so the same burst
+    // does not produce a shared-IP 429.
+    let trusted_addr = spawn_offline_server(&[("TRUSTED_PROXY_IPS", "127.0.0.1")]).await;
+    for i in 1..=85 {
+        let resp = client
+            .post(format!("http://{trusted_addr}/api/v1/checkout"))
+            .header("x-forwarded-for", format!("203.0.113.{i}"))
+            .header("content-type", "application/json")
+            .body("{}")
+            .send()
+            .await
+            .expect("trusted-proxy request");
+        assert_ne!(
+            resp.status(),
+            reqwest::StatusCode::TOO_MANY_REQUESTS,
+            "distinct client hops behind a trusted proxy must not share one quota"
+        );
+        assert!(
+            resp.status().is_client_error(),
+            "unauthenticated checkout must still fail normally, got {}",
+            resp.status()
+        );
+    }
 }

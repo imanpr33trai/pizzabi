@@ -6,6 +6,7 @@ pub mod storage;
 
 use std::collections::HashMap;
 use std::fmt;
+use std::net::IpAddr;
 
 use thiserror::Error;
 use url::{Host, Url};
@@ -243,6 +244,7 @@ impl AppConfig {
         };
 
         let security = SecurityConfig {
+            trusted_proxies: parse_trusted_proxies(env)?,
             max_json_body_bytes: parse_u64_positive(env, "MAX_JSON_BODY_BYTES", 262_144)?,
             max_webhook_body_bytes: parse_u64_positive(env, "MAX_WEBHOOK_BODY_BYTES", 524_288)?,
             max_ws_frame_bytes: parse_u64_positive(env, "MAX_WS_FRAME_BYTES", 65_536)?,
@@ -546,6 +548,7 @@ impl Drop for RazorpayConfig {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SecurityConfig {
+    pub trusted_proxies: Vec<TrustedProxy>,
     pub max_json_body_bytes: u64,
     pub max_webhook_body_bytes: u64,
     pub max_ws_frame_bytes: u64,
@@ -559,6 +562,96 @@ pub struct SecurityConfig {
     pub ops_per_minute: u32,
     pub public_per_minute: u32,
     pub api_default_per_minute: u32,
+}
+
+/// A trusted reverse-proxy address or CIDR range (API-02).
+///
+/// Forwarding headers (`X-Forwarded-For`, `X-Real-IP`) are honored only when
+/// the immediate peer belongs to one of these ranges. Parsed from the
+/// comma-separated `TRUSTED_PROXY_IPS` variable; each entry is an exact IP
+/// (`10.0.0.4`, `fd00::1`) or a CIDR range (`10.0.0.0/8`, `fd00::/8`). The
+/// default is empty: no peer is trusted, so forwarding headers are ignored and
+/// the socket address keys client identity.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TrustedProxy {
+    network: IpAddr,
+    prefix_len: u8,
+}
+
+impl TrustedProxy {
+    pub fn parse(raw: &str) -> Result<Self, ConfigError> {
+        let trimmed = raw.trim();
+        let invalid = || {
+            ConfigError::InvalidValue {
+            var: "TRUSTED_PROXY_IPS",
+            reason: format!(
+                "entry '{trimmed}' must be an IP address or CIDR range (e.g. 10.0.0.4 or 10.0.0.0/8)"
+            ),
+        }
+        };
+        let (ip_part, prefix_part) = match trimmed.split_once('/') {
+            Some((ip, prefix)) => (ip, Some(prefix)),
+            None => (trimmed, None),
+        };
+        let network = ip_part.trim().parse::<IpAddr>().map_err(|_| invalid())?;
+        let max_prefix: u8 = if network.is_ipv4() { 32 } else { 128 };
+        let prefix_len = match prefix_part {
+            Some(prefix) => {
+                let parsed = prefix.trim().parse::<u8>().map_err(|_| invalid())?;
+                if parsed > max_prefix {
+                    return Err(invalid());
+                }
+                parsed
+            }
+            None => max_prefix,
+        };
+        Ok(Self {
+            network,
+            prefix_len,
+        })
+    }
+
+    /// Whether `addr` belongs to this exact address or CIDR range.
+    pub fn contains(&self, addr: IpAddr) -> bool {
+        match (self.network, addr) {
+            (IpAddr::V4(network), IpAddr::V4(addr)) => {
+                let mask = ipv4_mask(self.prefix_len);
+                u32::from(network) & mask == u32::from(addr) & mask
+            }
+            (IpAddr::V6(network), IpAddr::V6(addr)) => {
+                let mask = ipv6_mask(self.prefix_len);
+                u128::from(network) & mask == u128::from(addr) & mask
+            }
+            _ => false,
+        }
+    }
+}
+
+fn ipv4_mask(prefix_len: u8) -> u32 {
+    if prefix_len == 0 {
+        0
+    } else {
+        u32::MAX << (32 - prefix_len)
+    }
+}
+
+fn ipv6_mask(prefix_len: u8) -> u128 {
+    if prefix_len == 0 {
+        0
+    } else {
+        u128::MAX << (128 - prefix_len)
+    }
+}
+
+fn parse_trusted_proxies(env: &HashMap<String, String>) -> Result<Vec<TrustedProxy>, ConfigError> {
+    let Some(raw) = env.get("TRUSTED_PROXY_IPS") else {
+        return Ok(Vec::new());
+    };
+    raw.split(',')
+        .map(str::trim)
+        .filter(|entry| !entry.is_empty())
+        .map(TrustedProxy::parse)
+        .collect()
 }
 
 fn parse_port(
@@ -884,5 +977,95 @@ mod tests {
         env.insert("S3_BUCKET".to_owned(), "<replace-me>".to_owned());
         let err = AppConfig::from_env_map(&env).expect_err("placeholder bucket rejected");
         assert!(err.to_string().contains("S3_BUCKET"));
+    }
+}
+
+#[cfg(test)]
+mod trusted_proxy_tests {
+    use super::*;
+
+    #[test]
+    fn trusted_proxy_parses_exact_addresses_and_cidr_ranges() {
+        let exact = TrustedProxy::parse("10.0.0.4").expect("exact IPv4");
+        assert!(exact.contains("10.0.0.4".parse().unwrap()));
+        assert!(!exact.contains("10.0.0.5".parse().unwrap()));
+
+        let v4_cidr = TrustedProxy::parse("10.0.0.0/8").expect("IPv4 CIDR");
+        assert!(v4_cidr.contains("10.200.3.4".parse().unwrap()));
+        assert!(!v4_cidr.contains("11.0.0.1".parse().unwrap()));
+
+        let v6_cidr = TrustedProxy::parse("fd00::/8").expect("IPv6 CIDR");
+        assert!(v6_cidr.contains("fd12:3456::1".parse().unwrap()));
+        assert!(!v6_cidr.contains("fe80::1".parse().unwrap()));
+
+        let v6_exact = TrustedProxy::parse("::1").expect("exact IPv6");
+        assert!(v6_exact.contains("::1".parse().unwrap()));
+        assert!(!v6_exact.contains("::2".parse().unwrap()));
+
+        // Address families never intersect, even for a catch-all range.
+        assert!(!v4_cidr.contains("fd00::1".parse().unwrap()));
+        assert!(!v6_cidr.contains("10.0.0.1".parse().unwrap()));
+    }
+
+    #[test]
+    fn trusted_proxy_zero_prefix_matches_only_its_own_family() {
+        let v4_all = TrustedProxy::parse("0.0.0.0/0").expect("IPv4 catch-all");
+        assert!(v4_all.contains("203.0.113.9".parse().unwrap()));
+        assert!(!v4_all.contains("::1".parse().unwrap()));
+
+        let v6_all = TrustedProxy::parse("::/0").expect("IPv6 catch-all");
+        assert!(v6_all.contains("fd00::1".parse().unwrap()));
+        assert!(!v6_all.contains("127.0.0.1".parse().unwrap()));
+    }
+
+    #[test]
+    fn trusted_proxy_rejects_invalid_entries() {
+        for raw in [
+            "not-an-ip",
+            "10.0.0.0/33",
+            "fd00::/129",
+            "10.0.0.0/x",
+            "10.0.0.0/8/4",
+            "/8",
+            "10.0.0.0/-1",
+        ] {
+            assert!(
+                TrustedProxy::parse(raw).is_err(),
+                "entry {raw} must be rejected"
+            );
+        }
+    }
+
+    #[test]
+    fn trusted_proxy_env_list_defaults_empty_and_parses_csv() {
+        assert!(parse_trusted_proxies(&HashMap::new())
+            .expect("default trusted proxy list")
+            .is_empty());
+
+        let env = HashMap::from([(
+            "TRUSTED_PROXY_IPS".to_owned(),
+            " 10.0.0.0/8, 192.168.1.10 ,,fd00::/8 ".to_owned(),
+        )]);
+        let proxies = parse_trusted_proxies(&env).expect("valid CSV proxy list");
+        assert_eq!(proxies.len(), 3);
+        assert!(proxies
+            .iter()
+            .any(|proxy| proxy.contains("10.1.2.3".parse().unwrap())));
+        assert!(proxies
+            .iter()
+            .any(|proxy| proxy.contains("192.168.1.10".parse().unwrap())));
+        assert!(proxies
+            .iter()
+            .any(|proxy| proxy.contains("fd00::99".parse().unwrap())));
+
+        let bad = HashMap::from([("TRUSTED_PROXY_IPS".to_owned(), "10.0.0.0/33".to_owned())]);
+        assert!(parse_trusted_proxies(&bad).is_err());
+        assert!(matches!(
+            AppConfig::from_env_map(&bad),
+            Err(ConfigError::InvalidValue {
+                var: "TRUSTED_PROXY_IPS",
+                ..
+            })
+        ));
     }
 }

@@ -1,0 +1,189 @@
+# Central Task Index
+
+Last synchronized: **2026-12-08**
+Next recommended task: **[M5-T07 — Checkout and order creation](tasks/M5-T07.md)** (live continuation on the provisioned disposable PostgreSQL environment — see [NEXT_TASK.md](NEXT_TASK.md)). [M5-T04](tasks/M5-T04.md) QUOTE-01–03 are independently **ACCEPT** with final combined verification passed; Q dispositions, VAL-05, and UD-10 remain gated, so the task stays `IN_PROGRESS`. [M5-T02](tasks/M5-T02.md) is **COMPLETED for the current contract only** with independent review ACCEPT and final combined verification passed; UD-11 remains open. [M5-T05](tasks/M5-T05.md) and [M5-T06](tasks/M5-T06.md) reviewed live scopes are independently **ACCEPT**; their T07-dependent lifecycles remain open and both tasks stay `IN_PROGRESS`.
+
+Status meanings and update rules are defined in [README.md](README.md). Existing implementation does not prove task completion. The M5 surface is largely implemented but remains unverified at the required contract depth.
+
+## Status counts
+
+| Status | Count |
+|---|---:|
+| `UNKNOWN` | 0 |
+| `PLANNED` | 7 |
+| `READY` | 0 |
+| `IN_PROGRESS` | 5 |
+| `BLOCKED` | 4 |
+| `COMPLETED` | 39 |
+| `DEFERRED` | 0 |
+| `CANCELLED` | 8 |
+| **Total registered task records** | **64** |
+
+The eight cancelled records are seven explicitly superseded legacy M4 IDs plus M1-T06, whose Better Auth direction was removed by accepted D-1/D-10. They remain visible for traceability. Numbered M5 verification scenarios and M5.0–M5.7 implementation checkpoints are indexed separately below and are not double-counted as project tasks.
+
+## Milestone progress
+
+| Milestone | Completed | Ready | Planned | Blocked | Cancelled | Other | Summary |
+|---|---:|---:|---:|---:|---:|---:|---|
+| [M1](milestones/M1.md) | 7 / 11 | 0 | 1 | 2 | 1 | 0 | Accepted with legacy owner/shared-environment gates still visible |
+| [M2](milestones/M2.md) | 11 / 11 | 0 | 0 | 0 | 0 | 0 | Completed with UD-06 shared-environment boundary preserved separately |
+| [M3](milestones/M3.md) | 9 / 9 | 0 | 0 | 0 | 0 | 0 | Core implementation and historical verification complete |
+| [M4](milestones/M4.md) | 9 / 9 current | 0 | 0 | 0 | 7 legacy | 0 | Accepted and closed under the current owner baseline |
+| [M5](milestones/M5.md) | 3 / 17 | 0 | 7 | 2 | 0 | 5 | Active commerce milestone: T08.1, T01, and T02 (current contract) completed and independently accepted; T06/T05 reviewed live scopes independently ACCEPT with lifecycles open; T03 live next |
+
+## M1 — Architecture and contract closure
+
+| Task ID | Milestone | Task name | Status | Priority | Dependencies | Task document |
+|---|---|---|---|---|---|---|
+| M1-T01 | M1 | Complete route responsibility matrix | COMPLETED | HIGH | M0 baseline; owner M1 acceptance recorded by M2 report | [M1-T01](tasks/M1-T01.md) |
+| M1-T02 | M1 | Define Rust API contracts and DTOs | COMPLETED | HIGH | Accepted contracts and architecture precedence | [M1-T02](tasks/M1-T02.md) |
+| M1-T03 | M1 | Define error response and HTTP status contracts / OpenAPI expansion | PLANNED | MEDIUM | Envelope recorded; full OpenAPI expansion not done; later route-specific work does not close global scope | [M1-T03](tasks/M1-T03.md) |
+| M1-T04 | M1 | Define authentication and authorization boundaries | COMPLETED | HIGH | Accepted custom-auth boundary; later M4 D-1–D-11 | [M1-T04](tasks/M1-T04.md) |
+| M1-T05 | M1 | Document preserved client integration requirements | COMPLETED | MEDIUM | Historical architecture documentation only; no client execution in this roadmap | [M1-T05](tasks/M1-T05.md) |
+| M1-T06 | M1 | Resolve Better Auth architecture | CANCELLED | HIGH | Superseded by accepted M4 D-1/D-10; custom auth retained and Better Auth RS not adopted | [M1-T06](tasks/M1-T06.md) |
+| M1-T07 | M1 | Resolve database ownership and migration decisions | BLOCKED | HIGH | Lineage resolved; UD-06 shared-environment history and any shared execution remain gated | [M1-T07](tasks/M1-T07.md) |
+| M1-T08 | M1 | Obtain owner decisions for unresolved blockers | BLOCKED | HIGH | Explicit owner decisions, including currently applicable UD-10/UD-11 | [M1-T08](tasks/M1-T08.md) |
+| M1-T09 | M1 | Produce RUST_PORT_ARCHITECTURE.md | COMPLETED | HIGH | M1 reconciliation | [M1-T09](tasks/M1-T09.md) |
+| M1-T10 | M1 | Reconcile Rust-port conflicts against accepted contracts | COMPLETED | HIGH | C-01–C-13 conflict register | [M1-T10](tasks/M1-T10.md) |
+| M1-T11 | M1 | Produce RUST_PORT_M1_REPORT.md | COMPLETED | MEDIUM | M1 evidence and owner review | [M1-T11](tasks/M1-T11.md) |
+
+## M2 — Database and migration foundation
+
+| Task ID | Milestone | Task name | Status | Priority | Dependencies | Task document |
+|---|---|---|---|---|---|---|
+| M2-T01 | M2 | Verify immutable Flyway V1–V3 | COMPLETED | HIGH | Owner-confirmed lineage; disposable PostgreSQL evidence | [M2-T01](tasks/M2-T01.md) |
+| M2-T02 | M2 | Re-verify accepted SQLx `0001`–`0011` lineage | COMPLETED | HIGH | M1; authorized disposable PG 18.6 | [M2-T02](tasks/M2-T02.md) |
+| M2-T03 | M2 | Reconcile competing lineage proposals | COMPLETED | HIGH | Accepted contract; no renumbering/reordering | [M2-T03](tasks/M2-T03.md) |
+| M2-T04 | M2 | Resolve M2 UD-02–UD-06 dependencies | COMPLETED | HIGH | UD-05 confirmed; UD-06 restricted to test-only M2 scope by owner | [M2-T04](tasks/M2-T04.md) |
+| M2-T05 | M2 | Define fresh Rust-owned staging database profile | COMPLETED | HIGH | Disposable verification profile only; managed staging remains future work | [M2-T05](tasks/M2-T05.md) |
+| M2-T06 | M2 | Verify table, FK, index, and constraint invariants | COMPLETED | HIGH | Accepted schema and disposable PG | [M2-T06](tasks/M2-T06.md) |
+| M2-T07 | M2 | Test migration locking and concurrency prevention | COMPLETED | HIGH | Advisory lock `884210001`; disposable PG | [M2-T07](tasks/M2-T07.md) |
+| M2-T08 | M2 | Test fresh migration and recovery paths | COMPLETED | HIGH | Fresh/adoption/reapply/failure profiles | [M2-T08](tasks/M2-T08.md) |
+| M2-T09 | M2 | Audit migration integrity statically at exact HEAD | COMPLETED | HIGH | Static inventory plus historical live corroboration | [M2-T09](tasks/M2-T09.md) |
+| M2-T10 | M2 | Produce RUST_PORT_M2_REPORT.md | COMPLETED | MEDIUM | M2 evidence and subsequent owner acceptance | [M2-T10](tasks/M2-T10.md) |
+| M2-T11 | M2 | Prepare owner/DBA prerequisite collection guide | COMPLETED | MEDIUM | Available UD-06 evidence guide; legacy HTML filename is stale | [M2-T11](tasks/M2-T11.md) |
+
+## M3 — Rust core and business rules
+
+| Task ID | Milestone | Task name | Status | Priority | Dependencies | Task document |
+|---|---|---|---|---|---|---|
+| M3-T01 | M3 | Audit canonical modifier behavior of selected lineage | COMPLETED | HIGH | M1 architecture; accepted behavior of record | [M3-T01](tasks/M3-T01.md) |
+| M3-T02 | M3 | Implement or verify pricing calculations | COMPLETED | HIGH | `pizzora-core`; integer-paise rules | [M3-T02](tasks/M3-T02.md) |
+| M3-T03 | M3 | Implement cart validation and configuration identity | COMPLETED | HIGH | Accepted normalization/merge/validation behavior | [M3-T03](tasks/M3-T03.md) |
+| M3-T04 | M3 | Verify cheese, sauce, and topping rules | COMPLETED | HIGH | M3-T01/T02/T03 | [M3-T04](tasks/M3-T04.md) |
+| M3-T05 | M3 | Verify half-and-half calculations | COMPLETED | HIGH | M3-T01–T04; post-acceptance loader fix | [M3-T05](tasks/M3-T05.md) |
+| M3-T06 | M3 | Verify coupon and discount calculations | COMPLETED | HIGH | Core pricing/cart fixtures | [M3-T06](tasks/M3-T06.md) |
+| M3-T07 | M3 | Verify delivery and checkout calculations | COMPLETED | HIGH | Pure core scope; DB-coupled behavior remains M5 | [M3-T07](tasks/M3-T07.md) |
+| M3-T08 | M3 | Verify order state transitions | COMPLETED | HIGH | Existing order/payment/KDS state machines | [M3-T08](tasks/M3-T08.md) |
+| M3-T09 | M3 | Run golden parity tests | COMPLETED | HIGH | Canonical corpus and production Rust engine; historical cross-runtime report retained as evidence only | [M3-T09](tasks/M3-T09.md) |
+
+## M4 — Accepted authentication and security program
+
+Current owner baseline: **M4.1–M4.9 accepted and closed**. Older reports' “awaiting owner acceptance” wording is preserved as historical text, not the current roadmap state.
+
+| Task ID | Milestone | Task name | Status | Priority | Dependencies | Task document |
+|---|---|---|---|---|---|---|
+| M4.1 | M4 | JWT/session security | COMPLETED | HIGH | M4 retarget; `eae3c69` | [M4.1](tasks/M4.1.md) |
+| M4.2 | M4 | Password security | COMPLETED | HIGH | M4.1; `0154f2c`, `448eb26` | [M4.2](tasks/M4.2.md) |
+| M4.3 | M4 | Refresh-token lifecycle | COMPLETED | HIGH | M4.1/M4.2; `91f4d95`, `5aba6f2`, `c39b19e`, `a2bf0e3` | [M4.3](tasks/M4.3.md) |
+| M4.4 | M4 | Account recovery and verification | COMPLETED | HIGH | M4.1–M4.3; `48357f4`, `9709afa`, `6ef3e9a` | [M4.4](tasks/M4.4.md) |
+| M4.5 | M4 | Authorization and RBAC | COMPLETED | HIGH | M4.1/M4.4; `ea1b059`, `6ef3e9a` | [M4.5](tasks/M4.5.md) |
+| M4.6 | M4 | API boundary and security hardening | COMPLETED | HIGH | M4.5; `5fa4ea6`, `c812f8a`; historical hermetic total `UNKNOWN` | [M4.6](tasks/M4.6.md) |
+| M4.7 | M4 | WebSocket security | COMPLETED | HIGH | M4.1/M4.5/M4.6; `4cc6c54`, `a1f110a`, `a6d7739` | [M4.7](tasks/M4.7.md) |
+| M4.8 | M4 | Database integrity and future readiness | COMPLETED | HIGH | M4.3/M4.7; `6679b4d`, `6ecedba` | [M4.8](tasks/M4.8.md) |
+| M4.9 | M4 | Final security verification | COMPLETED | HIGH | M4.1–M4.8; `84d8c30`, `1e9355b`, `920f941` | [M4.9](tasks/M4.9.md) |
+
+### Superseded legacy M4 IDs
+
+Accepted commit `8ca662c` and M4 plan §0 supersede the earlier Better Auth/RustAuth plan family. These IDs are cancelled as legacy plan records; their applicable work was performed under M4.1–M4.9 and must not be duplicated.
+
+| Task ID | Milestone | Task name | Status | Priority | Dependencies | Task document |
+|---|---|---|---|---|---|---|
+| M4-T01 | M4 | Integrate Better Auth as identity authority | CANCELLED | HIGH | Superseded by D-1/D-10 | [M4-T01](tasks/M4-T01.md) |
+| M4-T02 | M4 | Remove competing custom identity control-plane behavior | CANCELLED | HIGH | Superseded by retention of custom auth | [M4-T02](tasks/M4-T02.md) |
+| M4-T03 | M4 | Implement session and token verification | CANCELLED | MEDIUM | Legacy ID superseded; substance covered by M4.1 | [M4-T03](tasks/M4-T03.md) |
+| M4-T04 | M4 | Implement customer, staff, kitchen, and owner permissions | CANCELLED | MEDIUM | Legacy ID superseded; substance covered by M4.5 | [M4-T04](tasks/M4-T04.md) |
+| M4-T05 | M4 | Verify login, registration, and email verification | CANCELLED | MEDIUM | Legacy ID superseded; substance covered by M4.4 | [M4-T05](tasks/M4-T05.md) |
+| M4-T06 | M4 | Verify refresh, logout, and password recovery | CANCELLED | MEDIUM | Legacy ID superseded; substance covered by M4.3/M4.4 | [M4-T06](tasks/M4-T06.md) |
+| M4-T07 | M4 | Audit rate limiting, token storage, and sensitive logging | CANCELLED | MEDIUM | Legacy ID superseded; substance covered by M4.1–M4.9 | [M4-T07](tasks/M4-T07.md) |
+
+## M5 — Catalog, cart, and commerce APIs
+
+| Task ID | Milestone | Task name | Status | Priority | Dependencies | Task document |
+|---|---|---|---|---|---|---|
+| M5-T01 | M5 | Catalog/product APIs | COMPLETED | HIGH | M5-T08.1 (satisfied); live execution completed 2026-12-07 under owner instruction on a disposable PG 18.7 environment | [M5-T01](tasks/M5-T01.md) |
+| M5-T02 | M5 | Cart create/update/read/replace-clear | COMPLETED | HIGH | Current contract independently ACCEPT 2026-12-08; UD-11 remains an open owner decision | [M5-T02](tasks/M5-T02.md) |
+| M5-T03 | M5 | Cart validation and persistence | IN_PROGRESS | HIGH | VAL-01–04 independently ACCEPT; final combined verification passed; VAL-05 B-20 parity remains gated | [M5-T03](tasks/M5-T03.md) |
+| M5-T04 | M5 | Pricing quote APIs | IN_PROGRESS | HIGH | QUOTE-01–03 independently ACCEPT; final combined verification passed; Q-1–Q-3 plan-review gate; VAL-05 gate; UD-10 for QUOTE-04 | [M5-T04](tasks/M5-T04.md) |
+| M5-T05 | M5 | Coupons and discounts | IN_PROGRESS | HIGH | Reviewed CPN-01–04 independently ACCEPT; T07 for reservation lifecycle; owner acceptance pending | [M5-T05](tasks/M5-T05.md) |
+| M5-T06 | M5 | Delivery zones and slots | IN_PROGRESS | HIGH | Reviewed ZONE/SLOT scope independently ACCEPT; T07 for reservation lifecycle; owner acceptance pending | [M5-T06](tasks/M5-T06.md) |
+| M5-T07 | M5 | Checkout and order creation | IN_PROGRESS | HIGH | T01–T06 accepted evidence; split CHK-01/04 and CHK-02/05 live packages; CHK-03/06 later; Q-3/B-20 parity separate; UD-10 quote verification gated | [M5-T07](tasks/M5-T07.md) |
+| M5-T08 | M5 | API contract and integration tests | PLANNED | HIGH | T08.1 baseline and T08.2 final evidence; final gate after T01–T07 | [M5-T08](tasks/M5-T08.md) |
+| **M5-T08.1** | M5 | **Commerce contract baseline and deterministic fixture/harness layer** | **COMPLETED** | **HIGH** | **None for hermetic baseline; independently verified 2026-12-07 at HEAD `920f9418`** | **[M5-T08.1](tasks/M5-T08.1.md)** |
+| M5-T08.2 | M5 | Exact-SHA live commerce matrix and evidence | PLANNED | HIGH | T01–T07, T08.1, reviewed fixes, live-PG authorization | [M5-T08.2](tasks/M5-T08.2.md) |
+| B-20.1 | M5 | Reconcile exact-config half-and-half validation | PLANNED | HIGH | M5 plan review; T08.1 baseline; live matrix for final acceptance | [B-20.1](tasks/B-20.1.md) |
+| B-20.2 | M5 | Reconcile inactive catalog-row filtering | PLANNED | HIGH | M5 plan review; T08.1 baseline; live matrix for final acceptance | [B-20.2](tasks/B-20.2.md) |
+| Q-1 | M5 | Enforce delivery minimum in pricing quote | PLANNED | HIGH | M5 plan review; T08.1; T04/T06 verification | [Q-1](tasks/Q-1.md) |
+| Q-2 | M5 | Return canonical empty-cart quote behavior | PLANNED | HIGH | M5 plan review; T08.1; T04 verification | [Q-2](tasks/Q-2.md) |
+| Q-3 | M5 | Reconcile unavailable cart-item error contract | PLANNED | HIGH | M5 plan review; T08.1; T04/T07 verification | [Q-3](tasks/Q-3.md) |
+| UD-10 | M5 | Decide and conditionally implement quote identity/stale handling | BLOCKED | HIGH | **Explicit owner decision required; Option D is not accepted** | [UD-10](tasks/UD-10.md) |
+| UD-11 | M5 | Decide and conditionally implement cart versioning/mutation behavior | BLOCKED | HIGH | **Explicit owner decision required; Option B and undo policy are not accepted** | [UD-11](tasks/UD-11.md) |
+
+### M5 dependency notes
+
+- T08.1 is deliberately independent of T01–T07. The parent T08 dependency line in the detailed plan applies to final completion, not to the hermetic baseline. **T08.1 is now completed and independently verified (2026-12-07); its 48-row `COMMERCE_ROUTES` inventory and `common::m5` fixtures/harness are the reusable foundation for T01–T07 authoring.**
+- T01 is **completed** (2026-12-07, hermetic + live): `tests/m5_catalog_contracts.rs` pins the `M5-CAT-001`–`021` inventory, pre-DB create-path validation, and the executable OpenAPI item-route gap; `tests/pg18_m5_catalog.rs` proves visibility, inactive-row exclusion, owner lists, CRUD/soft-deactivation, RBAC 401/403/success, cache invalidation, and modifier wire fields against live disposable PostgreSQL. See [M5-T01](tasks/M5-T01.md) §15.
+- T06's hermetic slice is done (2026-12-07): `tests/m5_delivery_contracts.rs` pins the `M5-ZONE-001`–`005`/`M5-SLOT-001`–`005` inventory, completes zone/slot create-path validation coverage (`INVALID_AREA_NAME`, `INVALID_MIN_ORDER`, `INVALID_TIME`, `INVALID_CUTOFF_MINUTES`), and extends the executable OpenAPI item-route gap to the delivery surface. **Live evidence is also complete** for ZONE-01, SLOT-01, SLOT-02, SLOT-03, and the SLOT-04 in-use delete guard (`tests/pg18_m5_delivery.rs`, 5/5 passed serially on the disposable PG 18.7 environment). SLOT-04's reservation lifecycle still requires M5-T07, so T06 stays `IN_PROGRESS`; independent review is **ACCEPT** for the reviewed live scope and final combined verification passed on 2026-12-08. Evidence: [reviews/M5_T06_INDEPENDENT_REVIEW.md](../reviews/M5_T06_INDEPENDENT_REVIEW.md) and [reviews/M5_T06_ACCEPTANCE_AND_VERIFICATION.md](../reviews/M5_T06_ACCEPTANCE_AND_VERIFICATION.md).
+- T05's hermetic slice is done (2026-12-07): `tests/m5_coupons_contracts.rs` pins the `M5-CPN-001`–`005` inventory, completes the coupon create-path pre-DB validation coverage, and extends the executable OpenAPI item-route gap to the coupon surface. **Live evidence is also complete** for CPN-01, CPN-02, CPN-03, and CPN-04 (`tests/pg18_m5_coupons.rs`, 4/4 passed serially on the disposable PG 18.7 environment on 2026-12-08, including three final-global-use races with DB invariants). CPN-05's reservation lifecycle still requires M5-T07, so T05 stays `IN_PROGRESS`; independent review is **ACCEPT** for CPN-01–04 and final combined verification passed on 2026-12-08. Evidence: [reviews/M5_T05_INDEPENDENT_REVIEW.md](../reviews/M5_T05_INDEPENDENT_REVIEW.md) and [reviews/M5_T05_ACCEPTANCE_AND_VERIFICATION.md](../reviews/M5_T05_ACCEPTANCE_AND_VERIFICATION.md).
+- **No hermetic M5 authoring remains after 2026-12-07.** The pre-DB checkout cart-parse/`EMPTY_CART` and env-flag `FEATURE_DISABLED` paths belong to T07/T02/T03/T04, whose prerequisites are incomplete; all other outstanding M5 verification requires the authorized disposable PostgreSQL environment.
+- T05/T06 fixture and CRUD work can precede T07, but their full reservation commit/release acceptance cannot finish until T07 lifecycle paths exist. The index does not treat the plan's ordering arrows as permission to declare those tasks complete early.
+- “Delete cart” means **replace/clear through `PUT /api/v1/cart` with an empty item list**. No `DELETE /api/v1/cart` route is authorized.
+- B-20 plan review is not the same as an unresolved owner policy decision. UD-10 and UD-11 are explicit owner decisions.
+
+## M5 verification-scenario registry
+
+These stable IDs are verification children, not additional project-task records. Each is implemented and evidenced through its linked parent task. `M5-CAT-xx` and `M5-CON-xx` are prefixes in the plan; no numeric IDs are invented here. M5-T08.1 must enumerate the actual catalog and cross-cutting rows traceably.
+
+| Scenario ID | Parent | Purpose | Status |
+|---|---|---|---|
+| M5-CART-01 | [M5-T02](tasks/M5-T02.md) | Ownership/isolation and principal-derived user ID | COMPLETED — independently ACCEPT 2026-12-08 |
+| M5-CART-02 | [M5-T02](tasks/M5-T02.md) | Replace/clear/merge/limits/response shape | COMPLETED — independently ACCEPT 2026-12-08; no-version baseline only |
+| M5-CART-03 | [M5-T02](tasks/M5-T02.md) | Persistence and modifier fields | COMPLETED — independently ACCEPT 2026-12-08; regenerated IDs observed only |
+| M5-CART-04 | [M5-T02](tasks/M5-T02.md) | Concurrent whole-cart replacement; UD-11 conditional assertions | COMPLETED — current contract independently ACCEPT; UD-11 portion remains blocked |
+| M5-VAL-01 | [M5-T03](tasks/M5-T03.md) | Validation is read-only and returns `cart_id=null` | COMPLETED — independently ACCEPT 2026-12-08 |
+| M5-VAL-02 | [M5-T03](tasks/M5-T03.md) | Unavailable/inactive issue matrix | COMPLETED — current behavior independently ACCEPT; B-20 divergences remain open |
+| M5-VAL-03 | [M5-T03](tasks/M5-T03.md) | Modifier persistence and legacy payload behavior | COMPLETED — independently ACCEPT 2026-12-08 |
+| M5-VAL-04 | [M5-T03](tasks/M5-T03.md) | Feature-disabled behavior | COMPLETED — independently ACCEPT with dedicated-process isolation |
+| M5-VAL-05 | [M5-T03](tasks/M5-T03.md) | B-20.1/B-20.2 parity across four entry points | PLANNED |
+| M5-QUOTE-01 | [M5-T04](tasks/M5-T04.md) | Canonical totals and item views | COMPLETED — independently ACCEPT 2026-12-09 |
+| M5-QUOTE-02 | [M5-T04](tasks/M5-T04.md) | Q-1/Q-2/Q-3 and other error parity | COMPLETED — current divergences independently ACCEPT as observed only; Q fixes plan-review-gated |
+| M5-QUOTE-03 | [M5-T04](tasks/M5-T04.md) | Quote versus checkout total consistency | COMPLETED — independently ACCEPT 2026-12-09 |
+| M5-QUOTE-04 | [M5-T04](tasks/M5-T04.md), [UD-10](tasks/UD-10.md) | Conditional quote identity/TTL/binding/stale behavior | BLOCKED — UD-10 |
+| M5-CPN-01 | [M5-T05](tasks/M5-T05.md) | Available list and remaining/eligibility display | PLANNED |
+| M5-CPN-02 | [M5-T05](tasks/M5-T05.md) | Eligibility negative matrix | PLANNED |
+| M5-CPN-03 | [M5-T05](tasks/M5-T05.md) | Owner CRUD and soft-deactivation | PLANNED |
+| M5-CPN-04 | [M5-T05](tasks/M5-T05.md) | Concurrent final coupon use | PLANNED |
+| M5-CPN-05 | [M5-T05](tasks/M5-T05.md), [M5-T07](tasks/M5-T07.md) | Reservation commit/release lifecycle | PLANNED — completion also needs T07 |
+| M5-ZONE-01 | [M5-T06](tasks/M5-T06.md) | Pincode, serviceability, CRUD, and minimum boundaries | PLANNED |
+| M5-SLOT-01 | [M5-T06](tasks/M5-T06.md) | Public listing, owner CRUD, and capacity | PLANNED |
+| M5-SLOT-02 | [M5-T06](tasks/M5-T06.md) | Scheduled-slot validation at checkout | PLANNED |
+| M5-SLOT-03 | [M5-T06](tasks/M5-T06.md), [M5-T07](tasks/M5-T07.md) | Concurrent final seat | PLANNED |
+| M5-SLOT-04 | [M5-T06](tasks/M5-T06.md), [M5-T07](tasks/M5-T07.md) | Reservation lifecycle and in-use deletion guard | PLANNED — completion also needs T07 |
+| M5-CHK-01 | [M5-T07](tasks/M5-T07.md) | Idempotency and concurrent replay | IN_PROGRESS — Session 1 package active |
+| M5-CHK-02 | [M5-T07](tasks/M5-T07.md) | Validation and store/address/zone state | IN_PROGRESS — Session 4 package active |
+| M5-CHK-03 | [M5-T07](tasks/M5-T07.md) | Inventory and rollback/concurrency | PLANNED — later T07 cycle |
+| M5-CHK-04 | [M5-T07](tasks/M5-T07.md) | Coupon/slot rollback | IN_PROGRESS — Session 1 package active |
+| M5-CHK-05 | [M5-T07](tasks/M5-T07.md) | Snapshots, statuses, and clear-cart behavior | IN_PROGRESS — Session 4 package active |
+| M5-CHK-06 | [M5-T07](tasks/M5-T07.md) | Payment/cancel/expiry lifecycle | PLANNED — later T07 cycle |
+
+## Blocked/deferred summary
+
+- [UD-10](tasks/UD-10.md) and [UD-11](tasks/UD-11.md) are blocked on explicit owner decisions; proposals are not approvals.
+- [M1-T07](tasks/M1-T07.md) remains blocked only for its unresolved shared-environment/UD-06 portion; accepted disposable M2 work is complete.
+- [M1-T08](tasks/M1-T08.md) is an umbrella owner-decision record and is not an executable implementation task.
+- Live-PG and plan-review gates leave many M5 parents `PLANNED` rather than `READY`; details are in [BLOCKED.md](BLOCKED.md).
+- Exactly four tasks are `IN_PROGRESS`: [M5-T03](tasks/M5-T03.md), [M5-T04](tasks/M5-T04.md), [M5-T05](tasks/M5-T05.md), and [M5-T06](tasks/M5-T06.md). T03 VAL-01–04 and T05/T06 reviewed live scopes are independently ACCEPT; T04 has split quote implementation active. [M5-T02](tasks/M5-T02.md) is `COMPLETED` for the current contract only with independent review ACCEPT. The M5-LIVE-PG authorization was given by the owner on 2026-12-07 ("proceed to next task") and a loopback disposable PG 18.7 environment is provisioned and documented in [NEXT_TASK.md](NEXT_TASK.md). No task is `DEFERRED`, `READY`, or `UNKNOWN` at this snapshot. Accepted M4 follow-ups are intentionally not reclassified as new M5 tasks.
+
+## Update checklist
+
+After any transition, update the individual task document, milestone summary, [PROJECT_STATUS.md](PROJECT_STATUS.md), [NEXT_TASK.md](NEXT_TASK.md), [COMPLETED.md](COMPLETED.md) or [BLOCKED.md](BLOCKED.md) as applicable, and recompute this file's counts from the actual rows. Record the transition reason and evidence; never mark completion from a plan alone.
