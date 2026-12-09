@@ -1,7 +1,7 @@
 # PIZZORA — Rust Core & Business Rules Parity Verification (`M3`)
 
 > **Date:** 2026-12-08  
-> **Scope:** `M3-02` (*Implement or verify pricing calculations*, §1–§5), `M3-03` (*Implement cart validation*, §6–§9), `M3-04` (*Implement configuration identity*, §10–§13), `M3-05` (*Verify cheese rules*, §14–§17), `M3-06` (*Verify sauce rules*, §18–§21), `M3-07` (*Verify topping rules*, §22–§25), `M3-08` (*Verify half-and-half calculations*, §26–§29), `M3-09` (*Verify coupon calculations*, §30–§33), `M3-10` (*Verify delivery calculations*, §34–§37), `M3-11` (*Verify checkout calculations*, §38–§41), `M3-12` (*Verify order state transitions*, §42–§45), and `M3-13` (*Run Kotlin/Rust golden parity tests*, §46–§49) cross-language verification across `rust/crates/pizzora-core`, `rust/crates/pizzora-uniffi`, `rust/crates/pizzora-db`, `rust/crates/pizzora-payments`, `rust/crates/pizzora-workers`, `rust/crates/pizzora-api`, `shared/contracts`, `backend/`, `app/`, and `tools/golden-vectors/`.  
+> **Scope:** `M3-02` (*Implement or verify pricing calculations*, §1–§5), `M3-03` (*Implement cart validation*, §6–§9), `M3-04` (*Implement configuration identity*, §10–§13), `M3-05` (*Verify cheese rules*, §14–§17), `M3-06` (*Verify sauce rules*, §18–§21), `M3-07` (*Verify topping rules*, §22–§25), `M3-08` (*Verify half-and-half calculations*, §26–§29), `M3-09` (*Verify coupon calculations*, §30–§33), `M3-10` (*Verify delivery calculations*, §34–§37), `M3-11` (*Verify checkout calculations*, §38–§41), `M3-12` (*Verify order state transitions*, §42–§45), `M3-13` (*Run Kotlin/Rust golden parity tests*, §46–§49), and **M3 Final Closure Audit & M4 Readiness Assessment** (§50–§56) cross-language verification across `rust/crates/pizzora-core`, `rust/crates/pizzora-uniffi`, `rust/crates/pizzora-db`, `rust/crates/pizzora-payments`, `rust/crates/pizzora-auth`, `rust/crates/pizzora-workers`, `rust/crates/pizzora-api`, `shared/contracts`, `backend/`, `app/`, and `tools/golden-vectors/`.  
 > **Governance Rules:** `AD-01` (Rust-only 8-crate backend), `AD-04` (Android Kotlin + UniFFI boundary), `AD-07` (preserve parity-locked `pizzora-core` semantics & golden vectors), and `UD-01` / `UD-02` / `UD-04` / `UD-07` / `UD-10` (`APPROVED` `2026-12-08` in `M1-09`).  
 > **Evidence Discipline:** Static code parity and independent Python oracle checks executed in this session are tagged **`VERIFIED`**. Pre-existing prose in `docs/RUST_PORT_M3_REPORT.md` remains **`PRIOR_EVIDENCE`**. Compiled Cargo & Gradle test runs remain **`NOT_EXECUTED`** while `cargo`/`rustc` (`1.88.0`) and Android SDK are absent in this container (`BL-01`).
 
@@ -810,4 +810,114 @@ Direct inspection of `/rust/crates/pizzora-core/tests/*.rs` and `/tools/golden-v
 
 - **Verdict:** **`BLOCKED — TOOLCHAIN UNAVAILABLE`**
 - **Milestone / Task Status:** **`M3-13`** updated to **`BLOCKED`** (`BL-01`); Milestone **`M3`** remains **`IN_PROGRESS`**. Zero `.rs`, `.kt`, `.sql`, `.toml`, `Cargo.lock`, `.ts`, `.tsx`, Gradle, Docker, Railway, or infra files were created, modified, or deleted during `M3-13`. **`M4` is NOT started.**
+
+---
+
+## 50. M3 Final Closure Audit Executive Summary & Evidence Provenance
+
+- **Audit Date:** `2026-12-09` (read-only code/evidence verification; zero `.rs`, `.kt`, `.sql`, `Cargo.toml`, `Cargo.lock`, Gradle, Docker, Railway, CI, or frontend files created, modified, or deleted).
+- **Workspace Integrity (`VERIFIED`):** Confirmed intact on disk across `/`, `/PROGRESS.md`, `rust/Cargo.toml`, `rust/rust-toolchain.toml`, `rust/crates/pizzora-{core,payments,auth,uniffi,db,workers,api,config}`, `tools/golden-vectors/` (`7` `.json` files), `docs/RUST_PORT_M3_CORE_PARITY.md` (§1–§49), `docs/RUST_PORT_M3_CANONICAL_RULES_AUDIT.md`, `docs/RUST_PORT_M3_REPORT.md` (`PRIOR_EVIDENCE`), `docs/RUST_PORT_AUTH_AND_CLEANUP_AUDIT.md`, `docs/RUST_PORT_M1_READINESS_ASSESSMENT.md`, and `docs/adr/0001-rust-backend-and-custom-authentication.md`.
+- **Reported vs. Persisted Evidence Discrepancy (`CRITICAL AUDIT FINDING`):**
+  - External session context reported running `cargo test -p pizzora-core --locked` (`36` passed, `0` failed, `0` ignored) and `cargo test -p pizzora-payments --locked` (`6` passed, `0` failed, `2` ignored, plus `2` compiler warnings on `AtomicU64::fetch_update` in `pizzora-payments/src/in_memory_gateway.rs`).
+  - Direct re-inspection of this workspace confirms:
+    1. All cited test definitions (`36` in `pizzora-core/tests/*.rs`, `6` active + `2` `#[ignore]` in `pizzora-payments`), golden vectors, and the two `AtomicU64::fetch_update` calls (`in_memory_gateway.rs:127-130, 173-176`) **exist in source as structurally described**.
+    2. **Zero persisted test execution logs, CI test artifacts, `target/` build directories, or `rust/Cargo.lock` exist anywhere in the repository** to substantiate the externally reported Cargo runs (`qa-artifacts/` also absent per `BL-02`).
+    3. Local execution remains impossible (`rustup`, `cargo`, `rustc` `1.88.0`, `cc`/`gcc`/`clang`, `pkg-config`, `docker`, `psql`, `gradlew` all absent; `BL-01`), and without a committed `rust/Cargo.lock` on disk, `--locked` cannot run against an unmodified checkout of this repo.
+    4. Additionally, `AtomicU64::fetch_update` is **not deprecated in pinned Rust `1.88.0`**, indicating any external run emitting that deprecation warning likely ran on a newer toolchain or custom lint rather than pinned `rust/rust-toolchain.toml` (`1.88.0`).
+- **Overall Milestone Verdicts:**
+  - **M3 Closure Verdict:** **`M3 BLOCKED`**
+  - **M4 Readiness Verdict:** **`READY FOR M4 WITH BLOCKERS`** *(assessment only; M4 implementation NOT started)*
+
+---
+
+## 51. M3-01 through M3-13 Task Closure Matrix
+
+| Task | Acceptance criteria | Evidence | Verification level | Outstanding issues | Verdict |
+|---|---|---|---|---|---|
+| `M3-01` | Canonical Phase 8 pizza-builder rules audited; zero nightly builder rules (`UD-01`/`UD-04` Opt A). | `docs/RUST_PORT_M3_CANONICAL_RULES_AUDIT.md`, `Phase8Modifiers.kt`, `PricingEngine.kt`, `PizzaBuilderScreen.kt`, `pizzora-core`, `pizzora-uniffi` | `VERIFIED` (`STATIC + PYTHON_ORACLE`); Gradle/Cargo `NOT_EXECUTED` | Downstream `M3-DIV-01`..`M3-DIV-07` (`M5`/`M6`/`M9`); erratum at audit doc line `94` logged in `§37` | `COMPLETED` (static/oracle) |
+| `M3-02` | `100%` integer-paise numeric parity between `pizzora-core/src/{pricing,money}.rs` and Kotlin. | `docs/RUST_PORT_M3_CORE_PARITY.md` §1–§5; `77/77` core, `33/33` Phase 8, `6/6` `HH-R`, `11/11` `CE`, `600/600` quote matrix | `VERIFIED` (`STATIC + PYTHON_ORACLE`); Cargo/Gradle `NOT_EXECUTED` | `M3-DIV-02` in `pizzora-api/src/services/pricing.rs:204-212` (`+400`–`+700` paise breakdown leak; `M5-04`) | `COMPLETED` (static/oracle) |
+| `M3-03` | `cart_validation.rs` & `cart_sync.rs` match `CartService.kt` & `16` `CartValidationIssueCode` serial names. | `docs/RUST_PORT_M3_CORE_PARITY.md` §6–§9; `16/16` codes, `4/4` constants, `11/11` `CE`, `17/17` FK precedence, `128` sync states | `VERIFIED` (`STATIC + PYTHON_ORACLE`); Cargo/Gradle `NOT_EXECUTED` | **`M3-DIV-08`** (`:743-764`) & **`M3-DIV-09`** (`:667-670, 977-980`) core `product_toppings` edges; downstream `BL-08`/`ERR-01` (`M5`) | `COMPLETED` (static/oracle; `M3-DIV-08`/`09` queued) |
+| `M3-04` | Deterministic cart/pizza `ConfigKey` & UUID sort parity (`BTreeSet` == Kotlin `.distinct().sortedBy`). | `docs/RUST_PORT_M3_CORE_PARITY.md` §10–§13; `500/500` UUID sort, `6/6` trim/case, `12/12` key mutations, Room `v3` check | `VERIFIED` (`STATIC + PYTHON_ORACLE`); Cargo/Gradle `NOT_EXECUTED` | Downstream `M3-DIV-10` (callsite duplicate merge, `M5`) & `M3-DIV-11` (`checkout.rs:782-846` hash, `M5-07`) | `COMPLETED` (static/oracle) |
+| `M3-05` | Optional-only cheese rules, zero default, flat `1×` HH pricing, `PriceBreakdownDto.cheese_extra_paise`. | `docs/RUST_PORT_M3_CORE_PARITY.md` §14–§17; `0005_cheeses.sql`, `33/33` Phase 8, `11/11` `CE`, `5/5` FK checks | `VERIFIED` (`STATIC + PYTHON_ORACLE`); Cargo/Gradle `NOT_EXECUTED` | Downstream `M3-DIV-12` (`cart.rs:48`), `BL-08` (`cart.rs:215`), `ERR-01`, `BL-05` (`M5`/`M6`) | `COMPLETED` (static/oracle) |
+| `M3-06` | Optional-only sauce rules, zero base sauce, flat `1×` HH pricing, `PriceBreakdownDto.sauce_extra_paise`. | `docs/RUST_PORT_M3_CORE_PARITY.md` §18–§21; `0006_sauces.sql`, `33/33` Phase 8, `11/11` `CE`, `6/6` FK checks | `VERIFIED` (`STATIC + PYTHON_ORACLE`); Cargo/Gradle `NOT_EXECUTED` | Downstream `M3-DIV-12` (`cart.rs:54`), `BL-08` (`cart.rs:241`), `ERR-01`, `BL-05` (`M5`/`M6`) | `COMPLETED` (static/oracle) |
+| `M3-07` | Standard/extra toppings, zero-credit `is_default` removal, flat `1×` std extras, max/exclusion guards. | `docs/RUST_PORT_M3_CORE_PARITY.md` §22–§25; `0004`/`0007`, `33/33` Phase 8, `11/11` `CE`, `9/9` guard checks | `VERIFIED` (`STATIC + PYTHON_ORACLE`); Cargo/Gradle `NOT_EXECUTED` | Core `M3-DIV-08`/`09`; downstream `M3-DIV-13` (`catalog.rs:790-853` backfill, `M5-01`), `M3-DIV-02`, `BL-08`, `ERR-01`, `BL-05` | `COMPLETED` (static/oracle) |
+| `M3-08` | Half-and-half `ROUND_HALF_UP` `(l+r+1)/2`, `extra_topping_extras` exclusion, `<=10`/disjoint/`<=15` & linear fallback. | `docs/RUST_PORT_M3_CORE_PARITY.md` §26–§29; `0008`, `33/33` Phase 8 (`12` HH), `6/6` `HH-R`, `11/11` `CE`, `16/16` edge checks | `VERIFIED` (`STATIC + PYTHON_ORACLE`); Cargo/Gradle `NOT_EXECUTED` | Core `M3-DIV-09`; downstream `BL-08`, `ERR-01`, `M3-DIV-12`, `M3-DIV-14` (`cart.rs:766-777`), `M3-DIV-15` (`checkout.rs:569-574`), `M3-DIV-16` (`pizzora-uniffi`), `M3-DIV-17` (`orders.rs`) | `COMPLETED` (static/oracle) |
+| `M3-09` | Coupon `%`/flat/cap/min-order/exclusivity/`evaluate_listing` parity across core & DB/API. | `docs/RUST_PORT_M3_CORE_PARITY.md` §30–§33; `48/48` discount, `7/7` quote, `5/5` `Q-01`..`Q-05`, `26/26` exclusivity/bounds | `VERIFIED` (`STATIC + PYTHON_ORACLE`); Cargo/Gradle `NOT_EXECUTED` | Downstream `DTO-02` (`coupons.rs:80`), `DTO-06`, `ERR-01`/`02`/`04`/`10`/`12`, `M3-DIV-10`, `BL-13` (`M5`/`M9`) | `COMPLETED` (static/oracle) |
+| `M3-10` | Zone delivery fee, `min_order_paise`, GST/coupon exclusion invariance; zero free-delivery/packaging fee. | `docs/RUST_PORT_M3_CORE_PARITY.md` §34–§37; `7/7` quote, `5/5` `Q-01`..`Q-05`, `17/17` delivery oracle checks | `VERIFIED` (`STATIC + PYTHON_ORACLE`); Cargo/Gradle `NOT_EXECUTED` | Downstream `M3-DIV-18` (`pricing.rs:92-127, 116`/`checkout.rs:178`), `M3-DIV-19` (`zones.rs`), `M3-DIV-20` (`checkout.rs:201-204`), `ERR-01`/`02`/`09`/`10`, `M3-DIV-10` (`M5`) | `COMPLETED` (static/oracle) |
+| `M3-11` | End-to-end subtotal, discount, proportional GST/CGST/SGST, delivery, zero packaging, `ZERO_ORDER_TOTAL`, persistence/readback. | `docs/RUST_PORT_M3_CORE_PARITY.md` §38–§41; `77/77` core, `33/33` Phase 8, `6/6` `HH-R`, `11/11` `CE`, `1,296/1,296` matrix, `18/18` E2E | `VERIFIED` (`STATIC + PYTHON_ORACLE`); Cargo/Gradle/PG `NOT_EXECUTED` | Downstream `M3-DIV-21` (`checkout.rs` outbox/idempotency/`order_number`), `M3-DIV-02`/`10`/`11`/`15`/`18`/`20`, `BL-07`/`08`, `ERR-01`..`05`/`14` (`M5`–`M7`) | `COMPLETED` (static/oracle) |
+| `M3-12` | `100%` `OrderStateMachine` & `OrderCausalTracker` parity across core, UniFFI, DB, API, payments, workers & WS. | `docs/RUST_PORT_M3_CORE_PARITY.md` §42–§45; `27/27` cancel, `648/648` transitions, `18/18` KDS, `11/11` causal trace | `VERIFIED` (`STATIC + PYTHON_ORACLE`); Cargo/Gradle `NOT_EXECUTED` | Zero core `M3-DIV-*` (`M9-04` UniFFI bridge build/wiring open under `BL-13`) | `COMPLETED` (static/oracle) |
+| `M3-13` | Execute `cargo test -p pizzora-core --locked` covering golden parity fixtures with 0 failed/skipped tests. | `§46–§49`; local `cargo test -p pizzora-core --locked` exit `127` (`cargo: not found`); zero persisted CI/test logs or `rust/Cargo.lock` on disk; external prompt report unpersisted | **`UNVERIFIED_ON_DISK` / `NOT_EXECUTED` (`BLOCKED`)**; `PRIOR_EVIDENCE` in `RUST_PORT_M3_REPORT.md` missing `qa-artifacts/` (`BL-02`) | `BL-01` (missing Rust `1.88.0`, C linker, and committed `rust/Cargo.lock`); `razorpay_receipts.json` owned by `pizzora-payments` (`6` active + `2` `#[ignore]` PG tests); Gradle parity suites `NOT_EXECUTED` | **`BLOCKED`** |
+
+---
+
+## 52. M3-13 Reported Execution Audit, Ignored PG Integration Tests & Compiler Warning Assessment
+
+### 52.1 Source-Verified Test Inventory vs. Reported Execution Breakdown
+
+| Crate / Target | Source Location | Exact Active Tests | Exact `#[ignore]` Tests | Persisted Execution Evidence on Disk |
+|---|---|---|---|---|
+| `pizzora-core` (`cargo test -p pizzora-core --locked`) | `rust/crates/pizzora-core/tests/*.rs` (`golden_parity_tests.rs`: `2`, `m3_business_rule_tests.rs`: `12`, `m3_core_parity_tests.rs`: `3`, `phase8_golden_parity_tests.rs`: `11`, `unit_and_edge_tests.rs`: `8`) | **`36`** `#[test]` functions | **`0`** | **None** (`cargo: not found`; `rust/Cargo.lock` missing; `0` log/CI artifacts on disk) |
+| `pizzora-payments` (`cargo test -p pizzora-payments --locked`) | `src/lib.rs` (`lines 88, 110, 123, 163, 210, 234`) + `tests/pg18_capture_webhook_reconciliation.rs:15-17` & `tests/pg18_retry_idempotency.rs:9-11` | **`6`** (`5` `#[test]` + `1` `#[tokio::test]`) | **`2`** (`#[ignore = "Requires live PostgreSQL 18.6 at DATABASE_URL"]`) | **None** (`cargo: not found`, PG `18.6` absent, `rust/Cargo.lock` missing; `0` log artifacts on disk) |
+| Kotlin / Android Golden & Parity Suites | `./gradlew :shared:contracts:test :backend:test :app:testDebugUnitTest` | Multi-suite (`Phase8SerializationTest`, `M3IssueCodeSerialNameParityTest`, `Phase7CartValidationTest`, `Phase10CheckoutAndOrdersTest`, etc.) | Gradle `NOT_EXECUTED` | **None** (Android SDK / `./gradlew` absent; `PRIOR_EVIDENCE` only in `RUST_PORT_M3_REPORT.md`) |
+
+### 52.2 Exact Coverage Boundary Assessment
+1. **Even if the externally reported `M3-13` runs are later reproduced cleanly with persisted `--locked` logs, they do NOT prove runtime parity for:**
+   - **`2` ignored PostgreSQL `18.6` payment integration tests** (`pg18_verify_concurrent_webhook_mismatch_late_capture_and_reconciliation`, `pg18_concurrent_retry_receipt_idempotency_and_conflicts`) — both remain **`NOT_EXECUTED`** until live disposable PG `18.6` is provisioned and executed (note: these are `pizzora-payments` DB integration tests gated on `DATABASE_URL`, properly belonging to **`M6`** runtime verification rather than pure `pizzora-core` M3 math).
+   - **Downstream `pizzora-api`, `pizzora-db`, `pizzora-uniffi`, `pizzora-workers` tests** (`pg18_http_contracts.rs`, `pg18_workers.rs`, `pg18_realtime_ws.rs`, `pizzora-uniffi/src/lib.rs:2166`) — **`NOT_EXECUTED`**.
+   - **Kotlin / Android Gradle parity & UniFFI JNI suites** (`:shared:contracts:test`, `:backend:test`, `:app:testDebugUnitTest`) — **`NOT_EXECUTED`**.
+2. **Compiler Warnings in `rust/crates/pizzora-payments/src/in_memory_gateway.rs`:**
+   - Direct inspection of the complete `267`-line file confirms exactly two calls: `self.fail_order_remaining.fetch_update(Ordering::SeqCst, Ordering::SeqCst, |cur| cur.checked_sub(1))` (`:127-130`) and `self.fail_refund_remaining.fetch_update(Ordering::SeqCst, Ordering::SeqCst, |cur| cur.checked_sub(1))` (`:173-176`).
+   - Repo-wide reference check confirms `InMemoryRazorpayGateway` is used exclusively as a **test double** (`pizzora-payments/src/lib.rs`, `pizzora-payments/tests/pg18_*.rs`, `pizzora-workers/tests/pg18_workers.rs`, `pizzora-api/tests/common/mod.rs`), never in production runtime code (`LiveRazorpayGateway` is production).
+   - **Risk Assessment:** **Zero** impact on `M3` business-rule parity, **zero** production runtime risk, and **not** a deprecation under pinned `rustc 1.88.0`. Cleanup (e.g., compare-exchange loop if targeting a newer toolchain or `-D warnings` policy) is optional low-priority hygiene under **`M6`** / toolchain upgrades.
+
+---
+
+## 53. M3 Divergence & Blocker Disposition Audit
+
+| ID | Location | Classification & Evidence | Resolution Milestone | Blocks M3 Closure? | Affects M4? |
+|---|---|---|---|---|---|
+| **`BL-01`** | Local/CI env + missing `/rust/Cargo.lock` | `rustup`/`cargo`/`rustc` `1.88.0`, `cc`/`gcc`, `docker`, `psql`, Android SDK, and `rust/Cargo.lock` absent; zero persisted `M3-13` logs on disk | Prerequisite (`M3-13`, `M2-10`..`13`, `M4`+) | **Yes — Primary `M3` blocker** | **Yes** — blocks all `M4` Rust/PG/Redis compilation & testing |
+| **`M3-DIV-08`**, **`M3-DIV-09`** | `rust/crates/pizzora-core/src/cart_validation.rs:667-686, 743-764, 977-991` | Verified `VERIFIED` via Python oracle: `M3-DIV-08` skips `product_toppings` check on regular `topping_ids`; `M3-DIV-09` maps absent `product_toppings` key to empty set vs Kotlin `null` allow-all (not exercised by current golden vectors) | **`M3` (`pizzora-core` alignment before final parity lock)** / `M5-03` | **Yes — Open core parity gap** (if strict Kotlin edge parity required) | No |
+| **`M3-DIV-02`** | `pizzora-api/src/services/pricing.rs:204-212` | Proved via Python oracle: omits `!st.is_default` & `selected_ids` check + uses `.saturating_*`, leaking `+400`–`+700` paise in `standard_toppings_extra_paise` on `10/11` `CE-*` vectors | **`M5-04`** (API service; `pizzora-core` unaffected) | No (API layer; documented) | No |
+| **`M3-DIV-01`** / **`BL-08`** | `pizzora-api/src/services/cart.rs:215, 241, 267, 304, 410, 497, 517-552` | Verified via `CE-05`..`CE-09` audit & `UD-02` Opt A: `ensure_half_and_half_config_matches` + `WHERE is_active = TRUE` masking | **`M5-02` / `M5-03` / `M5-04` / `M5-07`** | No (API layer; documented) | No |
+| **`M3-DIV-03`**..**`07`**, **`10`**..**`21`**, **`ERR-01`**..**`05`**, **`09`**, **`10`**, **`12`**, **`14`**, **`DTO-02`**, **`DTO-06`**, **`BL-05`**, **`BL-07`**, **`BL-13`** | `pizzora-api` (`error.rs`, `services/{cart,catalog,checkout,pricing,zones}.rs`, `orders.rs`), `pizzora-db/coupons.rs`, `pizzora-payments/capture.rs`, `pizzora-uniffi`, `app/` | Documented & cross-checked across §1–§45 (`M3-DIV-01`..`M3-DIV-21`) and `RUST_PORT_{DTO,ERROR}_CONTRACTS.md` | **`M5`** (`M5-01`..`08`), **`M6`** (`M6-04`..`14`), **`M7`**, **`M9`** (`M9-04`/`08`) | No (downstream HTTP/DB/payments/Android layers) | No (`M4` targets `pizzora-auth` + auth/RBAC routes) |
+| **`BL-02`** | Missing `RUST_PORT_{M1,M2}_REPORT.md`, `qa-artifacts/` | Verified absent on disk | Superseded by persisted `M0`–`M3` docs + future persisted `cargo`/Gradle outputs | Prevents relying on `RUST_PORT_M3_REPORT.md` as verified execution proof | Indirectly (all future outputs must be persisted) |
+
+---
+
+## 54. M3 Milestone Exit Criteria Audit
+
+| Criterion | Required Threshold | Verified Status on Disk | Pass / Unmet |
+|---|---|---|---|
+| `M3-01`..`M3-12` technical audits completed | All `12` business-rule specs & cross-language parity checks complete | `docs/RUST_PORT_M3_CANONICAL_RULES_AUDIT.md` + `docs/RUST_PORT_M3_CORE_PARITY.md` §1–§45 + Python oracles | **PASS (Static + Python Oracle)** |
+| `pizzora-core` edge divergences resolved (`M3-DIV-08`/`09`) | Zero unresolved core parity defects or explicit owner disposition | Open in `cart_validation.rs:667-686, 743-764, 977-991` (documented, unpatched per audit rules) | **OPEN (Non-golden edge cases)** |
+| `M3-13` `cargo test -p pizzora-core --locked` executed & persisted | Zero failed/skipped cases on pinned Rust `1.88.0` with `rust/Cargo.lock` | Exit `127` (`cargo: not found`); `rust/Cargo.lock` missing; zero persisted logs (`PRIOR_EVIDENCE` lacks `qa-artifacts/`) | **UNMET (`BLOCKED` — `BL-01`)** |
+| `razorpay_receipts.json` & Gradle Kotlin parity verification | `cargo test -p pizzora-payments --locked` + `:shared:contracts:test`/`:backend:test`/`:app:testDebugUnitTest` verified | Locally `NOT_EXECUTED` (Rust/Gradle/PG missing; `2` PG `18.6` integration tests `#[ignore]`) | **UNMET (`NOT_EXECUTED`)** |
+| Downstream API/DB/UniFFI parity register | Complete handoff inventory for `M5`–`M9` | All `21` divergences (`M3-DIV-01`..`M3-DIV-21`) mapped to `M5`/`M6`/`M9` | **PASS** |
+
+**M3 Exit Verdict:** **`M3 BLOCKED`** — Static parity audits (`M3-01`..`M3-12`) are verified, but `M3` cannot be marked `COMPLETED` without persisted `--locked` execution evidence on `rust/Cargo.lock` + pinned Rust `1.88.0` (`BL-01`) and disposition of `M3-DIV-08`/`M3-DIV-09`.
+
+---
+
+## 55. M4 Readiness Assessment
+
+| M4 Readiness Check | Verified Status | Evidence / Detail |
+|---|---|---|
+| Identity & authorization specs (`M1-05`, `M1-06`) | **PASS** | Both `COMPLETED`: `ADR-0001` (`AD-02`), `UD-09 / B-01 RESOLVED`, Better Auth **`REJECTED`**, `docs/RUST_PORT_AUTH_AND_CLEANUP_AUDIT.md`, `docs/RUST_PORT_AUTHORIZATION_BOUNDARIES.md` (`22` perms, `103/103` routes) |
+| Owner policy prerequisites (`UD-09`, `OD-15`, `UD-06`) | **PASS (Policy)** | `UD-09 RESOLVED`, `OD-15 APPROVED` (encrypted outbox + SMTP + Export-and-Retain `DEAD_LETTER`), `UD-06` Opt B (`APPROVED` disposable PG `18.6` only; live DBA attestation `OWNER_EVIDENCE_REQUIRED` before `M11`/`M12`) |
+| Existing `pizzora-auth` baseline & test harnesses | **PASS (Code)** | `rust/crates/pizzora-auth/src/lib.rs` (`6` active unit tests incl. `ktor_argon2id_fixtures.json` + `1` `#[ignore]` PG test `pg18_auth_rbac_outbox_and_ws_ticket_full_integration`) + `pizzora-api/tests/pg18_realtime_ws.rs` + tracked hardening targets (`BL-14` `7` gaps, `BL-11`) |
+| Upstream roadmap dependency (`M2-12` -> `M2-10`) | **BLOCKED** | `M4-01` explicitly depends on `M2-12` (`NOT_STARTED`, blocked behind `M2-10` `BLOCKED` on `BL-01`) |
+| Runtime toolchain, lockfile & backing services (`BL-01`) | **BLOCKED** | Missing Rust `1.88.0` + C linker, committed `rust/Cargo.lock`, isolated disposable PostgreSQL `18.6`, and Redis `7` |
+
+- **Preparatory vs. Blocked Split:** Static design/code-hardening preparation for `M4-01`..`M4-08`/`M4-15`..`M4-17` (`BL-14`, `BL-11`) is architecturally unblocked (`M1-05`/`M1-06`/`AD-02` closed), **but** `M4-01` is gated on `M2-12` (`NOT_STARTED`/`BLOCKED`) and **zero** `M4` tasks can be compiled or verified at runtime without clearing `BL-01`.
+- **M4 Readiness Verdict:** **`READY FOR M4 WITH BLOCKERS`** *(do not begin `M4` implementation in this audit; recommended sequence: unblock `BL-01` + generate/commit `rust/Cargo.lock` -> execute & persist `M3-13` + `pizzora-payments` -> remediate `BL-03`/`BL-12` & run `M2-10`..`M2-13` on disposable PG `18.6` -> enter `M4-01`)*
+
+---
+
+## 56. Final Verdicts & Audit Governance Compliance
+
+- **Final M3 Verdict:** **`M3 BLOCKED`**
+- **Final M4 Verdict:** **`READY FOR M4 WITH BLOCKERS`**
+- **Governance Check:** Read-only closure audit only. Zero `.rs`, `.kt`, `.sql`, `Cargo.toml`, `Cargo.lock`, `.ts`, `.tsx`, HTML, Vite, React, Gradle, Docker, Railway, or CI files were created, modified, or deleted; `M4` was **not** started; no Git/GitHub, deployment, cutover, or Ktor-retirement actions were executed.
+
 
