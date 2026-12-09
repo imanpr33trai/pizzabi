@@ -1,7 +1,7 @@
 # PIZZORA — Rust Core & Business Rules Parity Verification (`M3`)
 
 > **Date:** 2026-12-08  
-> **Scope:** `M3-02` (*Implement or verify pricing calculations*, §1–§5), `M3-03` (*Implement cart validation*, §6–§9), `M3-04` (*Implement configuration identity*, §10–§13), `M3-05` (*Verify cheese rules*, §14–§17), `M3-06` (*Verify sauce rules*, §18–§21), `M3-07` (*Verify topping rules*, §22–§25), `M3-08` (*Verify half-and-half calculations*, §26–§29), `M3-09` (*Verify coupon calculations*, §30–§33), `M3-10` (*Verify delivery calculations*, §34–§37), and `M3-11` (*Verify checkout calculations*, §38–§41) cross-language verification across `rust/crates/pizzora-core`, `rust/crates/pizzora-uniffi`, `rust/crates/pizzora-db`, `rust/crates/pizzora-payments`, `rust/crates/pizzora-workers`, `rust/crates/pizzora-api`, `shared/contracts`, `backend/`, `app/`, and `tools/golden-vectors/`.  
+> **Scope:** `M3-02` (*Implement or verify pricing calculations*, §1–§5), `M3-03` (*Implement cart validation*, §6–§9), `M3-04` (*Implement configuration identity*, §10–§13), `M3-05` (*Verify cheese rules*, §14–§17), `M3-06` (*Verify sauce rules*, §18–§21), `M3-07` (*Verify topping rules*, §22–§25), `M3-08` (*Verify half-and-half calculations*, §26–§29), `M3-09` (*Verify coupon calculations*, §30–§33), `M3-10` (*Verify delivery calculations*, §34–§37), `M3-11` (*Verify checkout calculations*, §38–§41), `M3-12` (*Verify order state transitions*, §42–§45), and `M3-13` (*Run Kotlin/Rust golden parity tests*, §46–§49) cross-language verification across `rust/crates/pizzora-core`, `rust/crates/pizzora-uniffi`, `rust/crates/pizzora-db`, `rust/crates/pizzora-payments`, `rust/crates/pizzora-workers`, `rust/crates/pizzora-api`, `shared/contracts`, `backend/`, `app/`, and `tools/golden-vectors/`.  
 > **Governance Rules:** `AD-01` (Rust-only 8-crate backend), `AD-04` (Android Kotlin + UniFFI boundary), `AD-07` (preserve parity-locked `pizzora-core` semantics & golden vectors), and `UD-01` / `UD-02` / `UD-04` / `UD-07` / `UD-10` (`APPROVED` `2026-12-08` in `M1-09`).  
 > **Evidence Discipline:** Static code parity and independent Python oracle checks executed in this session are tagged **`VERIFIED`**. Pre-existing prose in `docs/RUST_PORT_M3_REPORT.md` remains **`PRIOR_EVIDENCE`**. Compiled Cargo & Gradle test runs remain **`NOT_EXECUTED`** while `cargo`/`rustc` (`1.88.0`) and Android SDK are absent in this container (`BL-01`).
 
@@ -678,4 +678,136 @@ Because `cargo`/`rustc` (`1.88.0`), Gradle/Android SDK, and PostgreSQL `18.6` ar
 ## 41. `M3-11` Acceptance Gate Decision
 
 - **`M3-11` Status:** **`COMPLETED`** *(static cross-file parity & independent Python oracle across `77/77` core parity vectors, `33/33` Phase 8 unit/quote vectors, `6/6` `HH-R-*` + `11/11` `CE-*` E2E quote/checkout vectors, `1,296/1,296` deterministic mixed-tax/coupon/delivery matrix cases, and `18/18` end-to-end checkout, persistence, readback, and boundary checks `VERIFIED`; confirmed exact integer-paise formula parity across `pizzora-core`, `PricingEngine.kt`, `CheckoutService.kt`, `checkout.rs`, `orders.rs`, `reporting.rs`, and `capture.rs` with zero packaging fees; tracked downstream service/error/outbox gaps `M3-DIV-02`, `M3-DIV-10`, `M3-DIV-11`, `M3-DIV-15`, `M3-DIV-18`, `M3-DIV-20`, **`M3-DIV-21`**, `BL-07`/`ERR-14`, `BL-08`, and `ERR-01`..`ERR-05` for `M5`–`M7`; zero `.rs`/`.kt`/`.sql`/config edits under `BL-01`)*.
-- **Unblocked Next Eligible Task:** **`M3-12`** (*Verify order state transitions*) remains **`READY`** for static verification. **`M3-13`** remains **`NOT_STARTED`**, gated on completing **`M3-12`** and **`BL-01`** (Rust `1.88.0`).
+- **Unblocked Next Eligible Task:** **`M3-12`** (*Verify order state transitions*) moved to `COMPLETED` in §42–§45 below.
+
+---
+
+## 42. Executive Summary (`M3-12` `VERIFIED` — Order State Machine & Causal Tracker Parity)
+
+- **Core Order State Machine Verdict (`pizzora-core/src/order_state.rs:1-178` vs `OrderStateMachine.kt:1-68`): `100%` PARITY — zero `.rs` edits needed.** Every terminal guard (`Completed | Cancelled | Expired`), self-transition prohibition, forbidden incoming `PendingPayment` transition, role-scoped cancellation rule (`Customer`: `PendingPayment | Placed | Accepted`; `Owner`: `+ Preparing | Ready`; `KitchenStaff`: never), system-only (`actor_role = None`) `PendingPayment -> Placed | Expired` transitions, fulfillment-aware `Ready -> OutForDelivery` (`Delivery`) / `Ready -> Completed` (`Pickup`) / `OutForDelivery -> Completed` (`Delivery`) staff transitions, and `next_kds_status` progression (including `OutForDelivery + Pickup -> Some(Completed)` parity) matches Kotlin identically across all **`648 / 648`** `(from, to, fulfillment_type, actor_role)` transitions (**`38`** valid, **`610`** invalid), **`27 / 27`** role cancellations, and **`18 / 18`** KDS next-step cases.
+- **Core Causal Ordering Verdict (`pizzora-core/src/causal_tracker.rs:1-179` vs `OrderCausalTracker.kt:1-107`): `100%` RUNTIME PARITY — zero `.rs` edits needed.** Bounded FIFO `event_id` deduplication (`HashSet + VecDeque` == `LinkedHashSet`), duplicate short-circuit before `last_seen_stream_seq`, filtered `advance_cursor` / `stream_seq` monotonicity, non-`ORDER` passthrough, `payload["order_id"] ?: aggregate_id` key resolution, `record_snapshot` high-water promotion, `payment.gateway_ready` out-of-band acceptance without version mutation when `local == version`, strict `local + 1` causal sequencing (`<= local` stale, `> local + 1` resync without mutating local version), and `clear()` behavior match identically across **`11 / 11`** `causal_trace` golden steps and edge invariants.
+  - *Constructor Edge Parity:* `OrderCausalTracker::new(n)` (`causal_tracker.rs:48`) clamps `n.max(1)`; raw Kotlin `OrderCausalTracker(0)` would loop-evict every event immediately, **but** both Android domain bridges (`UniffiRustDomainBridge.kt:169` & `KotlinContractsDomainBridge.kt:139`) pass `maxTrackedEventIds.coerceAtLeast(1)`, preserving identical runtime behavior.
+- **UniFFI & Android Integration Verdict (`pizzora-uniffi/src/lib.rs:705-760, 1979-2015`, `UniffiRustDomainBridge.kt:111-133, 168-213`): `100%` WIRED & PARITY-LOCKED.** All `5` `OrderStateMachine` functions and all `6` `FfiOrderCausalTracker` methods/getters are exported and consumed cleanly by `OrdersViewModel`, `OrdersScreen`, `KdsViewModel`, and `OwnerOperationsScreen`.
+- **Downstream Backend / Worker / Realtime State Transition Verdict: `ALIGNED` (`0` new `M3-DIV-*` IDs needed).** `pizzora-db/src/orders.rs` (`cancel_order`, `transition_order_status`), `pizzora-api/src/services/kitchen.rs` (`transition_ticket`, `update_priority`), `pizzora-payments/src/capture.rs` (`complete_pending_payment_capture`, terminal late-capture refund branch), `pizzora-workers/src/expiry_sweep.rs` (`PENDING_PAYMENT -> EXPIRED`), `pizzora-payments/src/outbox_dispatch.rs` (`PAYMENT_GATEWAY_READY` mapped onto `ORDER` aggregate), and `pizzora-api/src/services/realtime.rs` / `pizzora-workers/src/broadcast.rs` preserve Ktor state-machine guards, version increments, `order_status_history` entries, atomic side effects, and `ORDER` outbox/causal-version semantics. Pre-existing tracked items (`ERR-09` `INVALID_STATUS`, `BL-07`/`ERR-14`, `M3-DIV-21`) remain tracked without adding new divergence IDs. No `.rs`, `.kt`, `.sql`, or config files were altered (`BL-01`).
+
+---
+
+## 43. Line-by-Line Parity Matrix: `OrderStateMachine`, `OrderCausalTracker`, UniFFI & Service Consumers (`M3-12` `VERIFIED`)
+
+| Component / Boundary | Rust Target (`line`) | Kotlin / Spec Reference (`line`) | Parity Status & Verified Details |
+|---|---|---|---|
+| **Enums & `is_terminal`** | `order_state.rs:3-50` (`UserRole`, `OrderStatus`, `FulfillmentType`, `is_terminal`) | `CoreEnums.kt` & `OrderStateMachine.kt` | **Exact Parity:** All `9` `OrderStatus` variants (`PENDING_PAYMENT`, `PLACED`, `ACCEPTED`, `PREPARING`, `READY`, `OUT_FOR_DELIVERY`, `COMPLETED`, `CANCELLED`, `EXPIRED`), `3` `UserRole` variants, and `2` `FulfillmentType` variants match SQL `0001_core_schema.sql:308-315` and `SCREAMING_SNAKE_CASE` wire serialization; `is_terminal` == `COMPLETED | CANCELLED | EXPIRED`. |
+| **Role Cancellations** | `order_state.rs:69-93` (`can_customer_cancel`, `can_owner_cancel`, `can_cancel`) | `OrderStateMachine.kt:5-22` | **Exact Parity (`27/27`):** `Customer` allowed only in `{PendingPayment, Placed, Accepted}`; `Owner` allowed in `{PendingPayment, Placed, Accepted, Preparing, Ready}`; `KitchenStaff` unconditionally `false`. |
+| **State Transition Matrix** | `order_state.rs:95-138, 157-177` (`can_transition`) | `OrderStateMachine.kt:24-49, 65-66` | **Exact Parity (`648/648`; `38` valid / `610` invalid):** Rejects all `from.is_terminal()` (`216`), all `from == to` (`72`), and all `to == PendingPayment` (`72`). System-only (`actor_role == None`) transitions strictly `{PendingPayment -> Placed, PendingPayment -> Expired}`. Staff (`KitchenStaff | Owner`) transitions strictly `Placed -> Accepted -> Preparing -> Ready`, `Ready -> OutForDelivery` (`Delivery` only), `Ready -> Completed` (`Pickup` only), `OutForDelivery -> Completed` (`Delivery` only). `Cancelled` requires `Some(role)` with `can_cancel(from, role)`. |
+| **KDS Next Step** | `order_state.rs:140-155` (`next_kds_status`) | `OrderStateMachine.kt:51-63` | **Exact Parity (`18/18`):** `Placed -> Accepted -> Preparing -> Ready -> (OutForDelivery if Delivery else Completed)`, `OutForDelivery -> Completed` (even when `fulfillment_type == Pickup`, matching `OrderStateMachine.kt:61` & `m3_business_rule_tests.rs:288`), `PendingPayment`/terminals -> `None`. |
+| **Causal Deduplication & Cursor** | `causal_tracker.rs:39-64, 77-90, 157-177` | `OrderCausalTracker.kt:17-52, 92-105` | **Exact Parity:** Bounded FIFO eviction (`HashSet + VecDeque` vs `LinkedHashSet`), duplicate `event_id` returns `IgnoreDuplicate` *before* mutating `last_seen_stream_seq`, filtered `advance_cursor` & incoming `stream_seq` update strictly monotonically, non-`ORDER` `aggregate_type` returns `ApplyNonOrderEvent`, `clear()` resets seen set/queue, version map, and `last_seen_stream_seq = 0`. Runtime constructor capacity parity locked by `max(1)` / `.coerceAtLeast(1)` in both domain bridges. |
+| **Causal Versioning & `payment.gateway_ready`** | `causal_tracker.rs:66-75, 92-155` | `OrderCausalTracker.kt:32-40, 54-90` | **Exact Parity (`11/11` trace + edges):** `order_id` falls back from `payload["order_id"]` to `aggregate_id`; `record_snapshot` promotes iff `version > existing.unwrap_or(0)`; `payment.gateway_ready` accepts `None` (sets version), drops `< local` (`IgnoreStale`), resyncs `> local + 1` (`TriggerResync`), and accepts `local` or `local + 1` updating iff `> local`; standard `ORDER` events accept `None` only on `order.created` or `version <= 1` (else `TriggerResync`), drop `<= local`, apply & advance on `local + 1`, and trigger non-mutating resync on `> local + 1`. |
+| **UniFFI & Android Bridges** | `pizzora-uniffi/src/lib.rs:705-760, 1979-2015` | `UniffiRustDomainBridge.kt:111-133, 168-213` | **Exact Parity:** `orderCanCustomerCancel`, `orderCanOwnerCancel`, `orderCanCancel`, `orderCanTransition`, `orderNextKdsStatus`, and stateful mutex-guarded `FfiOrderCausalTracker` (`lastSeenStreamSeq`, `advanceCursor`, `recordSnapshot`, `localVersionFor`, `evaluate`, `clear`) map 1:1 to `DomainBridge` callers. |
+| **Order Cancel & Status Transition DB Services** | `pizzora-db/src/orders.rs:579-932, 1251-1350` | `OrderService.kt:119-414, 460-550` | **Aligned:** Enforces `Owner` `CANCEL_REASON_REQUIRED` (`400`), trims/caps reason (`250`), enforces customer IDOR `403 FORBIDDEN`, checks `OrderStateMachine::can_cancel` / `can_transition` (`409 INVALID_ORDER_TRANSITION`; minor log/message wording omits `(${fulfillmentType}) by $actorRole`), delegates `to_status == Cancelled` to `cancel_order`, updates `COALESCE(stage_ts, NOW())`, settles COD payment/attempts on `Completed`, writes `order_status_history` & `audit_logs`, restores/releases inventory/coupon/slots/refunds, increments `version + 1`, and emits `ORDER` outbox events (`aggregate_version = new_version`). |
+| **KDS Priority, Capture, Expiry & Realtime Outbox** | `kitchen.rs:133-295, 508`, `capture.rs:177-313`, `expiry_sweep.rs:81-237`, `outbox_dispatch.rs:170-184`, `realtime.rs:36-108`, `broadcast.rs:79-136` | `KitchenService.kt`, `PaymentService.kt`, `ExpirySweepWorker.kt`, `RealtimeEventMapper.kt` | **Aligned (`0` new `M3-DIV-*`):** `update_priority` rejects `is_terminal() \|\| PendingPayment` (`INVALID_PRIORITY_STATE`), bumps `version + 1`, emits `ORDER_PRIORITY_CHANGED` (`ORDER`, `new_version`); `capture.rs` captures `PENDING_PAYMENT -> PLACED` (`version + 1`, `ORDER_PLACED`, `ORDER`); `expiry_sweep.rs` sweeps `PENDING_PAYMENT -> EXPIRED` (`FOR UPDATE SKIP LOCKED`, `version + 1`, `ORDER_EXPIRED`, `ORDER`); `outbox_dispatch.rs` maps gateway ready onto `PAYMENT_GATEWAY_READY` (`ORDER`, `order_uuid`, `event.aggregate_version`), preserving `OrderCausalTracker` contract despite `M3-DIV-21` checkout event note; wire event names and rooms match `RealtimeEventMapper.kt`. Pre-existing `ERR-09` (`kitchen.rs:508` `INVALID_STATUS` vs `INVALID_STATUS_FILTER`) & `BL-07`/`ERR-14` remain tracked. |
+
+---
+
+## 44. Independent Python Oracle & Exhaustive Invariant Verification (`M3-12` `VERIFIED`)
+
+Because `cargo`/`rustc` (`1.88.0`) and Gradle/Android SDK are absent in this container (`BL-01`), an independent Python oracle (`python3 -c`, zero workspace files written) executed on `2026-12-09` verified `order_state.rs` and `causal_tracker.rs` against the full Kotlin-exported golden corpus and boundary invariants:
+
+| Verification Corpus / Suite | Cases Checked | Oracle Outcome | Verified State Machine & Causal Scope |
+|---|---|---|---|
+| `tools/golden-vectors/pizzora_core_parity.json` (`order_cancel_vectors`) | **`27 / 27`** | **`PASS`** | Exhaustive `9 × 3` (`OrderStatus × UserRole`) cancellation authorization check |
+| `tools/golden-vectors/pizzora_core_parity.json` (`order_transition_vectors`) | **`648 / 648`** (`38` valid, `610` invalid) | **`PASS`** | Exhaustive `9 × 9 × 2 × 4` (`from × to × FulfillmentType × Option<UserRole>`) transition matrix |
+| `tools/golden-vectors/pizzora_core_parity.json` (`kds_next_vectors`) | **`18 / 18`** | **`PASS`** | Exhaustive `9 × 2` (`OrderStatus × FulfillmentType`) next KDS state progression |
+| `tools/golden-vectors/pizzora_core_parity.json` (`causal_trace`) | **`11 / 11`** | **`PASS`** | Stepwise stateful causal trace (`OrderCausalTracker::new(3)`, `EVALUATE` / `RECORD_SNAPSHOT` / `ADVANCE_CURSOR` / `last_seen_stream_seq` / `local_version_for`) |
+| Exhaustive Algebraic & Edge Invariants | **All combinations + `7` causal probes** | **`PASS`** | `72/72` self-transitions `false`, `216/216` terminal outgoing `false`, `72/72` incoming `PendingPayment` `false`, `max_tracked_event_ids = 0 -> 1` clamp & FIFO eviction, duplicate short-circuit preserving `last_seen_stream_seq`, `payment.gateway_ready` (`local == v`, `local + 1`, `< local`, `> local + 1`), and `clear()` full state reset |
+
+**Compile & Runtime Test Status (`BL-01`):**
+- `cargo test -p pizzora-core --locked`, `cargo test -p pizzora-uniffi --locked`, `cargo test -p pizzora-db --locked`, `cargo test -p pizzora-api --locked`: **`NOT_EXECUTED`** (`cargo`/`rustc` absent in container).
+- `./gradlew :shared:contracts:test :backend:test :app:testDebugUnitTest` (`OrderStateMachineTest`, `OrderCausalTrackerTest`, `GoldenVectorParityExportTest`): **`NOT_EXECUTED`**.
+
+---
+
+## 45. `M3-12` Acceptance Gate Decision
+
+- **`M3-12` Status:** **`COMPLETED`** *(static cross-file parity & independent Python oracle across `27/27` role-cancellation vectors, `648/648` transition matrix combinations, `18/18` KDS progression vectors, `11/11` stateful `causal_trace` steps, exhaustive state-machine invariants, `causal_tracker.rs` edge invariants, UniFFI/Android bridge parity, and downstream DB/API/Payment/Worker/Realtime transition parity `VERIFIED`; `0` new `M3-DIV-*` divergences introduced; `0` `.rs`/`.kt`/`.sql`/config edits under `BL-01`)*.
+- **Milestone `M3` Static Core Gate & Next Step:** Static parity verification across **`M3-01`..`M3-12`** is **`100%` `COMPLETED`**. **`M3-13`** (*Run Kotlin/Rust golden parity tests*, `cargo test -p pizzora-core --locked`) is executed/evaluated in **§46–§49** below and remains **`BLOCKED` (`BL-01`)** pending Rust `1.88.0` toolchain provisioning and `rust/Cargo.lock` restoration.
+
+---
+
+## 46. `M3-13` Preflight, Toolchain Verification & Attempted Execution (`BLOCKED — BL-01`)
+
+### 46.1 Preflight & Environment Check (`2026-12-09`)
+
+1. **Workspace & Milestone Evidence Integrity:** Root workspace, `/PROGRESS.md` (`M3-01`..`M3-12` `COMPLETED`), `/docs/RUST_PORT_M3_CANONICAL_RULES_AUDIT.md`, `/docs/RUST_PORT_M3_CORE_PARITY.md` (§1–§45), `/rust/Cargo.toml` (8-crate workspace, resolver `2`), `/rust/crates/pizzora-core/`, and `/tools/golden-vectors/` (`7` `.json` files) are intact.
+2. **Pinned Rust Toolchain (`rust/rust-toolchain.toml`):**
+   - `channel = "1.88.0"`
+   - `components = ["rustfmt", "clippy"]`
+   - `targets = ["aarch64-linux-android", "x86_64-linux-android", "x86_64-unknown-linux-gnu"]`
+   - `profile = "minimal"`
+3. **Host Binary Probe:** `rustup`, `cargo`, `rustc`, `cc`, `gcc`, `clang`, and `pkg-config` are all **`NOT_FOUND`** in shell `PATH` and standard system locations. Zero `RUST*`/`CARGO*`/`CC*`/`SQLX*` build env overrides are configured.
+4. **`pizzora-core` Build & Runtime Dependencies (`rust/crates/pizzora-core/Cargo.toml`):**
+   - Runtime dependencies: `serde.workspace = true`, `thiserror.workspace = true`, `uuid.workspace = true`.
+   - Dev dependencies: `serde_json.workspace = true`.
+   - Runtime secrets / external DB / `std::env`: **None.** `pizzora-core` is pure offline library + test code requiring only compile-time `env!("CARGO_MANIFEST_DIR")` in three integration test files (`golden_parity_tests.rs:13`, `m3_core_parity_tests.rs:23`, `phase8_golden_parity_tests.rs:94`). None of the `64` runtime env vars in `.env.example` are required for `cargo test -p pizzora-core --locked`.
+5. **Newly Discovered Secondary `--locked` Blocker (`rust/Cargo.lock` Absent on Disk):**
+   - Direct filesystem inspection confirms neither `/Cargo.lock` nor `/rust/Cargo.lock` exists in the repository (`.gitignore` does **not** exclude `Cargo.lock`).
+   - `.github/workflows/security-and-ci.yml:69-83` and `infra/Dockerfile.rust:23-32` explicitly require a committed `rust/Cargo.lock` for `--locked` builds (`docs/RUST_PORT_BASELINE.md:74` previously assumed `Cargo.lock` was already present).
+   - Per `M3-13` rules, `Cargo.lock` was **not** created or bypassed (`0` workspace config/lockfile changes). Even after Rust `1.88.0` and a host C linker are provisioned, `cargo test -p pizzora-core --locked` will require generating/committing `rust/Cargo.lock` first.
+
+### 46.2 Required Command Attempt & Execution Counts
+
+| Field | Verified Result |
+|---|---|
+| **Attempted Command** | `cargo test -p pizzora-core --locked` (working directory `/app/applet/rust`) |
+| **Shell Output & Exit Code** | `/usr/bin/sh: 1: cargo: not found` — Exit Code **`127`** |
+| **Compilation Result** | **Not Compiled** (`cargo` / `rustc` `1.88.0` and host C linker `cc`/`gcc` unavailable) |
+| **Tests Discovered (`pizzora-core`)** | **`36`** `#[test]` functions (`0` `#[ignore]`; `0` inline `#[test]` inside `src/`) |
+| **Tests Executed** | **`0`** (`NOT_EXECUTED`) |
+| **Tests Passed / Failed / Ignored / Filtered Out** | **`0`** passed / **`0`** failed / **`0`** ignored / **`0`** filtered out |
+
+---
+
+## 47. Static Test Discovery & Golden Fixture Coverage Audit (`M3-13`)
+
+Direct inspection of `/rust/crates/pizzora-core/tests/*.rs` and `/tools/golden-vectors/*.json` confirms how the test suite maps to the `5` fixture families named in `M3-13`:
+
+### 47.1 `pizzora-core` Test Inventory (`36` `#[test]` Cases, `0` `#[ignore]`)
+
+| Test File | `#[test]` Count | Exercised Fixture(s) & Scope |
+|---|---|---|
+| `rust/crates/pizzora-core/tests/golden_parity_tests.rs` | **`2`** | `kotlin_golden_vectors_match_pizzora_core_100_percent` (`:127`) -> `tools/golden-vectors/pizzora_core_parity.json`; `kotlin_storage_key_golden_vectors_match_pizzora_core` (`:302`) -> `tools/golden-vectors/storage_key_parity.json` |
+| `rust/crates/pizzora-core/tests/m3_core_parity_tests.rs` | **`3`** | `m3_issue_code_serial_names_match_core` (`:360`), `m3_half_and_half_rounding_vectors_match_core` (`:398`), `m3_cart_modifier_evaluation_vectors_match_core` (`:422`) -> `tools/golden-vectors/pizzora_m3_core_parity.json` |
+| `rust/crates/pizzora-core/tests/phase8_golden_parity_tests.rs` | **`11`** | `phase8_golden_vectors_all_pass` (`:108`) -> `tools/golden-vectors/pizzora_phase8_modifier_vectors.json` + `10` boundary/rule unit integration tests (`:318`..`:888`) |
+| `rust/crates/pizzora-core/tests/m3_business_rule_tests.rs` | **`12`** | Programmatic business-rule, money, coupon, state-machine, causal-tracker & KDS progression tests (`:16`..`:462`) |
+| `rust/crates/pizzora-core/tests/unit_and_edge_tests.rs` | **`8`** | Programmatic `600`/`1,296`-case matrices, rounding, causal edge cases & overflow tests (`:14`..`:558`) |
+| **Total (`pizzora-core`)** | **`36`** | **`0` executed (`NOT_EXECUTED`)** |
+
+### 47.2 Canonical Fixture Coverage Verification (`tools/golden-vectors/`)
+
+| Fixture File | Size (B) | Vector Structure | Covered by `cargo test -p pizzora-core --locked`? | Actual Rust Owner (`file:line`) |
+|---|---|---|---|---|
+| `tools/golden-vectors/pizzora_core_parity.json` | `179,279` | `12` `money_bps`, `10` `money_format`, `48` `discount`, `7` `quote`, `27` `order_cancel`, `648` `order_transition`, `18` `kds_next`, `81` `payment_transition`, `49` `attempt_transition`, `11` `causal_trace` (`911` sub-vectors) | **Yes** (mapped; `NOT_EXECUTED`) | `rust/crates/pizzora-core/tests/golden_parity_tests.rs:127-300` |
+| `tools/golden-vectors/pizzora_m3_core_parity.json` | `19,401` | `16` `issue_code_serial_names`, `6` `half_and_half_rounding_vectors`, `11` `cart_modifier_evaluation_vectors`, `7`-section `cart_modifier_catalog_fixture` | **Yes** (mapped; `NOT_EXECUTED`) | `rust/crates/pizzora-core/tests/m3_core_parity_tests.rs:360-480` |
+| `tools/golden-vectors/pizzora_phase8_modifier_vectors.json` | `21,041` | `33` vectors (`U-01`..`U-28`, `Q-01`..`Q-05`) | **Yes** (mapped; `NOT_EXECUTED`) | `rust/crates/pizzora-core/tests/phase8_golden_parity_tests.rs:108` *(also `pizzora-uniffi/src/lib.rs:2166`)* |
+| `tools/golden-vectors/storage_key_parity.json` | `3,022` | `24` `cases` | **Yes** (mapped; `NOT_EXECUTED`) | `rust/crates/pizzora-core/tests/golden_parity_tests.rs:302-329` |
+| `tools/golden-vectors/razorpay_receipts.json` | `1,585` | `4` vectors (`exact_length: 40`, `max_length: 40`, prefix `rcpt_`) | **No — NOT in `pizzora-core`!** | **`rust/crates/pizzora-payments/src/lib.rs:89-108`** (`format_razorpay_receipt_matches_golden_vectors_and_constraints`) |
+| *(Out-of-M3-13 sibling fixtures)* `flyway_11_3_4_checksums.json` / `ktor_argon2id_fixtures.json` | `2,250` / `666` | `3+5` Flyway checksums / Argon2id vectors | **No — separate crates** | `pizzora-db/src/lib.rs:109` / `pizzora-auth/src/lib.rs:77` |
+
+- **Scope Precision Finding (`razorpay_receipts.json`):** Running only `cargo test -p pizzora-core --locked` exercises **4 of the 5** fixture families named in `M3-13`. To cover `razorpay_receipts.json` under Rust tests once the toolchain and lockfile exist, `cargo test -p pizzora-payments --locked` (or `cargo test --workspace --locked`, aligned with `.github/workflows/security-and-ci.yml:326-387`) is also required.
+
+---
+
+## 48. Failure Classification & Remediation Prerequisites
+
+- **Failure Classification:** **Environment / Toolchain Failure (`BL-01`) + Absent Workspace Lockfile (`rust/Cargo.lock`)** — zero Rust parity/code defects observed because compilation never executed (`0` failures; `NOT_EXECUTED`).
+- **Exact Unblock Prerequisites Before Re-Running `M3-13`:**
+  1. Provision Rust **`1.88.0`** via `rustup` honoring `/rust/rust-toolchain.toml` (components `rustfmt`, `clippy`; targets `x86_64-unknown-linux-gnu`, `aarch64-linux-android`, `x86_64-linux-android`) plus a host C linker (`cc`/`gcc`).
+  2. Generate and track `/rust/Cargo.lock` (e.g., `cd rust && cargo generate-lockfile`) so `--locked` succeeds without violating `.github/workflows/security-and-ci.yml:69-83`.
+  3. Re-execute `cd rust && cargo test -p pizzora-core --locked` (verifies `36` unit/parity tests across `4` golden fixture files) **and** `cd rust && cargo test -p pizzora-payments --locked` (verifies `razorpay_receipts.json` coverage).
+
+---
+
+## 49. `M3-13` Gate Status Decision
+
+- **Verdict:** **`BLOCKED — TOOLCHAIN UNAVAILABLE`**
+- **Milestone / Task Status:** **`M3-13`** updated to **`BLOCKED`** (`BL-01`); Milestone **`M3`** remains **`IN_PROGRESS`**. Zero `.rs`, `.kt`, `.sql`, `.toml`, `Cargo.lock`, `.ts`, `.tsx`, Gradle, Docker, Railway, or infra files were created, modified, or deleted during `M3-13`. **`M4` is NOT started.**
+
