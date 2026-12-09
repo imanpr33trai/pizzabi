@@ -662,7 +662,7 @@ async fn pg18_cart_coupons_checkout_razorpay_webhooks_kds_and_reports() {
     assert_eq!(get_cart.subtotal_paise, 80_000);
 
     // Owner creates coupon + customer lists available + pricing quote
-    let coupon_code = format!("PIZ{}", &tag.to_ascii_uppercase());
+    let coupon_code = format!("PIZ{}", tag.to_ascii_uppercase());
     let coupon_resp = srv
         .client
         .post(srv.url("/api/v1/owner/coupons"))
@@ -2806,10 +2806,7 @@ async fn pg18_m45_idor_cross_user_orders_payments_notifications_and_addresses() 
     // Seed a PLACED COD order owned by customer A.
     let order_id = new_uuid_v4();
     let order_item_id = new_uuid_v4();
-    let order_number = format!(
-        "M45-{}",
-        &order_id.simple().to_string()[..10].to_uppercase()
-    );
+    let order_number = format!("M45-{}", order_id.simple().to_string()[..10].to_uppercase());
     sqlx::query(
         r#"
         INSERT INTO orders (
@@ -2870,7 +2867,7 @@ async fn pg18_m45_idor_cross_user_orders_payments_notifications_and_addresses() 
     );
     let razorpay_order_number = format!(
         "M45-{}",
-        &razorpay_order_id.simple().to_string()[..10].to_uppercase()
+        razorpay_order_id.simple().to_string()[..10].to_uppercase()
     );
     sqlx::query(
         r#"

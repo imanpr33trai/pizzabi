@@ -2279,8 +2279,7 @@ mod tests {
 
         if let Some(expected_error) = &vector.expected_error {
             let unit_price_result = pricing_calculate_unit_price_paise(ffi_input.clone());
-            if unit_price_result.is_err() {
-                let err = unit_price_result.unwrap_err();
+            if let Err(err) = unit_price_result {
                 assert!(
                     format!("{err}").contains("arithmetic overflow")
                         || format!("{err}").contains("ArithmeticOverflow"),

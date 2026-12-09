@@ -775,7 +775,7 @@ fn generate_order_number(order_id: Uuid) -> String {
     format!(
         "PZ-{:06}-{}",
         ts_part.abs(),
-        &id_hex[..4].to_ascii_uppercase()
+        id_hex[..4].to_ascii_uppercase()
     )
 }
 

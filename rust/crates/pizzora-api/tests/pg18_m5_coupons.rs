@@ -837,8 +837,9 @@ async fn pg18_m5_cpn04_concurrent_final_global_use() {
     let seed = seed_storefront_and_address(&srv, tag).await;
 
     // Three independent final-use races with fresh max_uses=1 coupons. The
-    // reservation path locks the coupon row FOR UPDATE, so the outcome is
-    // deterministic rather than timing-dependent.
+    // reservation path locks the coupon row FOR UPDATE, but a loser that
+    // validates after the winner commits sees 422; a loser that reaches the
+    // locked reserve stage sees 409. Both are the same canonical limit code.
     for idx in 0..3 {
         let code = format!("RACE{idx}-{tag}");
         let coupon = create_coupon(
@@ -881,14 +882,17 @@ async fn pg18_m5_cpn04_concurrent_final_global_use() {
         }
 
         let mut winners = 0;
-        let mut conflict: Option<reqwest::Response> = None;
+        let mut loser: Option<(StatusCode, reqwest::Response)> = None;
         let mut all_statuses = Vec::new();
         for handle in handles {
             let (_, status, resp) = handle.await.expect("race task");
             all_statuses.push(status);
             match status {
                 StatusCode::CREATED => winners += 1,
-                StatusCode::CONFLICT => conflict = Some(resp),
+                StatusCode::UNPROCESSABLE_ENTITY | StatusCode::CONFLICT => {
+                    assert!(loser.is_none(), "race {idx}: at most one loser is expected");
+                    loser = Some((status, resp));
+                }
                 other => panic!("race {idx}: unexpected status {other}"),
             }
         }
@@ -896,12 +900,9 @@ async fn pg18_m5_cpn04_concurrent_final_global_use() {
             winners, 1,
             "race {idx}: exactly one redemption must succeed, statuses: {all_statuses:?}"
         );
-        expect_error(
-            conflict.expect("race loser must be a conflict"),
-            StatusCode::CONFLICT,
-            "COUPON_USAGE_LIMIT_REACHED",
-        )
-        .await;
+        let (loser_status, loser_response) =
+            loser.expect("race loser must be a usage-limit response");
+        expect_error(loser_response, loser_status, "COUPON_USAGE_LIMIT_REACHED").await;
 
         assert_eq!(
             usage_count(&srv.pool, &coupon.code).await,
@@ -917,6 +918,16 @@ async fn pg18_m5_cpn04_concurrent_final_global_use() {
             reservations_for(&srv.pool, &coupon.code).await,
             1,
             "race {idx}: exactly one reservation row"
+        );
+        let orders_for_coupon: i64 =
+            sqlx::query_scalar("SELECT count(*) FROM orders WHERE coupon_code_snapshot = $1")
+                .bind(&coupon.code)
+                .fetch_one(&srv.pool)
+                .await
+                .expect("orders for coupon");
+        assert_eq!(
+            orders_for_coupon, 1,
+            "race {idx}: exactly one order must be created"
         );
         // CPN-05 lifecycle (pending/commit/release semantics) is deliberately
         // not asserted here; only over-redemption invariants are checked.

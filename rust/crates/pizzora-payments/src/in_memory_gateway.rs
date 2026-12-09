@@ -126,7 +126,7 @@ impl RazorpayGateway for InMemoryRazorpayGateway {
         Box::pin(async move {
             if self
                 .fail_order_remaining
-                .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |cur| cur.checked_sub(1))
+                .try_update(Ordering::SeqCst, Ordering::SeqCst, |cur| cur.checked_sub(1))
                 .is_ok()
             {
                 let transient = self.fail_order_transient.load(Ordering::SeqCst);
@@ -172,7 +172,7 @@ impl RazorpayGateway for InMemoryRazorpayGateway {
         Box::pin(async move {
             if self
                 .fail_refund_remaining
-                .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |cur| cur.checked_sub(1))
+                .try_update(Ordering::SeqCst, Ordering::SeqCst, |cur| cur.checked_sub(1))
                 .is_ok()
             {
                 let transient = self.fail_refund_transient.load(Ordering::SeqCst);
