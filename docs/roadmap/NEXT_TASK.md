@@ -47,6 +47,13 @@ The owner instructed "proceed to next task", authorizing the M5 disposable live 
 - **Still gated:** Q-3/B-20 parity through their separate reviewed tasks; no checkout quote verification unless UD-10 explicitly approves it.
 - Reuse `seed_full_storefront_via_owner_api`, the T08.1 fixtures, and the `pg18_m5_delivery.rs`/`pg18_m5_coupons.rs` patterns for races and DB assertions. Exact-HEAD evidence with environment identity and cleanup inventory.
 
+## Verification record (2026-12-10, M5-T07 reconciliation + stable compatibility)
+
+- Parallel-history reconciliation merge: `e85be0163208632994dd9dfc7c75ffd6ea3bac04`; post-merge fmt/Clippy, checkout snapshots **4/0**, hardened coupons **4/0**, golden parity **11/0**, UniFFI **13/0**, and workspace **155/0/85 across 47 groups** all passed.
+- Finding-ID collision reconciled: `T07-R-F01` remains the reviewer's P3 harness observation; the full-discount delivery zero-total contract question is **T07-ZERO-TOTAL**.
+- Post-merge leftover `pizzora_it_3c7a2f627fad` dropped by exact name; zero test DBs; `pizzora_admin` and `pizzora_it_admin` intact.
+- Evidence: [M5_T07_ACCEPTANCE_AND_VERIFICATION.md](../reviews/M5_T07_ACCEPTANCE_AND_VERIFICATION.md).
+
 ## Verification record (2026-12-09, M5-T07 cycle 1 + stable compatibility)
 
 - Independent review: checkout idempotency **3/0**, validation/snapshots **4/0**, commerce regression **1/0**, workers **4/0**, golden parity **11/0**, payments units **6/0**, workspace Clippy PASS, workspace **155/0/83 across 47 groups** at review time.
@@ -91,16 +98,17 @@ The owner instructed "proceed to next task", authorizing the M5 disposable live 
 
 Cleanup evidence: leftover `pizzora_it_0731dbecc0d7` dropped by exact name; final inventory zero `pizzora_it_%` databases, zero active non-idle sessions; `pizzora_admin` and `pizzora_it_admin` untouched.
 
-## Outstanding gates (unchanged)
+## Outstanding gates (current)
 
 - **UD-10 / UD-11:** owner decisions; Options D/B are proposals, not approvals.
 - **M5 plan review:** required before any B-20.1/B-20.2 or Q-1/Q-2/Q-3 behavior change.
+- **T07-ZERO-TOTAL:** owner/accepted-contract disposition required for full-discount delivery zero-total semantics.
 - **UD-06:** shared environments remain off limits.
-- **T05/T06 lifecycle items (CPN-05, SLOT-04)** additionally need M5-T07 paths — keep them explicitly pending rather than partially claimed.
+- **T05/T06 lifecycle items (CPN-05, SLOT-04)** need M5-T07 paths; T07 itself still needs CHK-03/06.
 
 ## Repository state at handoff
 
-- Branch `rust-m4-auth`; M5-T07 cycle-1 integration commit `b9f92f7c70efefd97326bc5deb8a62dfe6267193` (parent/base integration commit `55a92c6582762ec7c6cdda62b78c7a83ed74c355`).
-- Current working tree contains the reviewed M5-T07 cycle-1 suites/reports, the stable-toolchain selection, and the bounded stable-Clippy compatibility correction. They are ready for the next reviewed integration commit.
+- Branch `rust-m4-auth`; latest pushed integration commit `e85be0163208632994dd9dfc7c75ffd6ea3bac04` (`merge: reconcile M5-T07 cycle and stable-toolchain cleanup`).
+- That merge preserves cycle-1 checkout evidence and CPN-04 race-loser hardening, the stable-toolchain selection, stable-Clippy compatibility fixes, confirmed-unused dependency cleanup, and the T07-ZERO-TOTAL contract question.
 - The unrelated `app/schemas/com.example.core.database.PizzoraDatabase/4.json` remains untracked and is not part of this work.
 - No production/shared database state was changed; all disposable test databases were cleaned.

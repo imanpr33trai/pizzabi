@@ -25,6 +25,8 @@ A parallel integration push recorded cycle-1 work as `b9f92f7c70efefd97326bc5deb
 
 The post-merge verification rerun must prove both the remote CPN-04 hardening and the local dependency cleanup before the merge commit is pushed.
 
+**Reconciliation merge commit:** `e85be0163208632994dd9dfc7c75ffd6ea3bac04` (`merge: reconcile M5-T07 cycle and stable-toolchain cleanup`), pushed to `origin/rust-m4-auth`.
+
 ### Post-merge reconciliation verification (2026-12-10)
 
 - `cargo fmt --all -- --check`: PASS.
