@@ -1,9 +1,9 @@
 # Next Recommended Task
 
-## M5-T07 — remaining expiry-worker evidence and T07-ZERO-TOTAL disposition
+## M5-T07 — owner decisions for zero-total and Q-3/B-20 parity
 
-**Status:** `IN_PROGRESS` — all executable current-contract **CHK-01..06** evidence is independently **ACCEPT** with final combined verification passed on 2026-12-10 (stable workspace **155/0/90 across 49 groups**, selected live **72/0**). Worker-driven expiry lifecycle and `T07-ZERO-TOTAL` remain open, along with Q-3/B-20 parity and UD-10 quote verification.
-**Priority:** `HIGH` · **Milestone:** [M5](milestones/M5.md) · **Task document:** [tasks/M5-T07.md](tasks/M5-T07.md)
+**Status:** `IN_PROGRESS` — worker-driven expiry is **RESOLVED AT CURRENT-CONTRACT SCOPE** with independently reproduced Phase 1 evidence; optional Phase 2 assertion-depth work remains open. All executable current-contract **CHK-01..06** evidence is independently **ACCEPT** with final combined verification passed on 2026-12-10 (stable workspace **155/0/90 across 49 groups**, selected live **72/0**). T07-ZERO-TOTAL and Q-3/B-20 parity still require owner/plan disposition before implementation.
+**Priority:** `HIGH` · **Milestone:** [M5](milestones/M5.md) · **Task document:** [tasks/M5-T07.md](tasks/M5-T07.md) · **Decision package:** [reviews/T07_GATES_COORDINATION_DECISION.md](../reviews/T07_GATES_COORDINATION_DECISION.md)
 
 ## State at this handoff
 
@@ -20,7 +20,7 @@
 
 ## Why T07 is not complete
 
-All executable API-side checkout scenario groups are independently accepted. Two T07 items remain: worker-driven expiry lifecycle evidence and the `T07-ZERO-TOTAL` contract/owner disposition. The expiry path requires an owner-authorized evidence route because `pizzora-workers` is outside the `pizzora-api` test target. Q-3/B-20 parity remains separate; UD-10 still does not authorize checkout quote verification; and no real-money payment action is authorized.
+All executable API-side checkout scenario groups are independently accepted. `T07-EXPIRY-WORKER` is resolved at current-contract scope after independent execution and reproduction of the existing workers suite. Remaining decisions are: optional worker Phase 2 assertion-depth work, the `T07-ZERO-TOTAL` contract/owner choice, Q-3/B-20 parity, and UD-10 quote verification. No real-money payment action is authorized.
 
 ## Disposable PostgreSQL environment (authorized by the owner on 2026-12-07)
 
@@ -41,9 +41,9 @@ The owner instructed "proceed to next task", authorizing the M5 disposable live 
 
 ## Remaining T07 scope
 
-- **Accepted:** all executable current-contract CHK-01..06 evidence, including inventory concurrency/rollback and payment-failure/cancellation release/restoration.
-- **Worker-driven expiry:** requires an owner-authorized evidence path—either a separate `pizzora-workers` live suite or an explicitly reviewed test-manifest/harness change. Do not add the dependency or simulate expiry by direct SQL without authorization.
-- **T07-ZERO-TOTAL:** owner/accepted-contract disposition is required for full-discount delivery semantics. No production change is authorized without that decision.
+- **Accepted:** all executable current-contract CHK-01..06 evidence, including worker-driven expiry via `WorkerRuntime::run_all_once`.
+- **Worker Phase 2 (optional):** coupon reservation status, `EXPIRE_RELEASE` ledger, version bump, status-history, audit row, usage unchanged, multi-worker contention/paging. This needs a separate bounded assertions-only scope if the owner wants it.
+- **T07-ZERO-TOTAL:** owner must select A/B/C, fee-only validity, quote parity, and exact error details before any behavior change.
 - **Still gated:** Q-3/B-20 parity through their separate reviewed tasks; no checkout quote verification unless UD-10 explicitly approves it.
 
 ## Verification record (2026-12-10, M5-T07 final CHK-03/06 + all-CHK acceptance)
