@@ -195,8 +195,8 @@ async fn put_cart(srv: &TestServer, seed: &Seed, items: &[CartItemInputDto]) {
         .await
         .expect("PUT /api/v1/cart");
     let status = response.status();
-    let body = response.text().await.expect("cart response body");
-    assert_eq!(status, StatusCode::OK, "cart response body: {body}");
+    let body = response.text().await.expect("cart body");
+    assert_eq!(status, StatusCode::OK, "cart body: {body}");
 }
 
 async fn checkout_ok(
@@ -840,6 +840,7 @@ async fn pg18_m5_chk02_empty_invalid_payment_schedule_store_and_zero_total() {
         FulfillmentType::Pickup,
         PaymentMethod::Cod,
     );
+    zero_total_request.address_id = None;
     zero_total_request.coupon_code = Some(coupon.code.clone());
     let zero_total = srv
         .client
