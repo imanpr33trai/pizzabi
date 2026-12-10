@@ -63,6 +63,14 @@ Session 2 returned **ACCEPT WITH LIMITATIONS** in [M5_T07_INDEPENDENT_REVIEW.md]
 - Final verification leftover `pizzora_it_bdcc92457901` was dropped by exact name only.
 - Final inventory: zero `pizzora_it_%` databases; `pizzora_admin` and SUPERUSER `pizzora_it_admin` intact.
 
+## Integration commit
+
+The reviewed scoped checkpoint was committed as:
+
+- **Commit:** `d3480a878bf8f59cbaed7c8c9f490193ffc6e694`
+- **Message:** `feat(rust): verify checkout idempotency and migrate to stable toolchain`
+- **Branch/remote:** `rust-m4-auth` → `origin/rust-m4-auth`
+
 ## Open items
 
 - **T07-R-F01:** full-discount delivery zero-total semantics require owner/accepted-contract disposition.

@@ -5,6 +5,8 @@ Snapshot type: **M5-T07 CHK-01/02/04/05 scoped acceptance on disposable PostgreS
 
 ## Current phase
 
+- **Latest integration commit:** `d3480a878bf8f59cbaed7c8c9f490193ffc6e694` — `feat(rust): verify checkout idempotency and migrate to stable toolchain` (pushed to `origin/rust-m4-auth`).
+
 - **Active milestone:** [M5 — Catalog, Cart and Commerce APIs](milestones/M5.md), verification and gap closure of the existing Rust commerce surface.
 - **Current accepted milestone:** [M4 — Custom Authentication Consolidation and Hardening](milestones/M4.md). The current owner baseline supplied for this roadmap records M4.1–M4.9 as accepted and closed. Older reports that say “awaiting owner acceptance” remain unmodified historical records.
 - **Current next task:** [M5-T07 — Checkout and order creation](tasks/M5-T07.md) remaining **CHK-03/06** live continuation. [M5-T01](tasks/M5-T01.md) and [M5-T02](tasks/M5-T02.md) are `COMPLETED`; [M5-T04](tasks/M5-T04.md) QUOTE-01–03 and [M5-T07](tasks/M5-T07.md) CHK-01/02/04/05 are independently **ACCEPT** with final combined verification passed on 2026-12-10 (stable workspace **155/0/85**, selected live **67/0**) while their gated criteria remain open; [M5-T03](tasks/M5-T03.md), [M5-T05](tasks/M5-T05.md), and [M5-T06](tasks/M5-T06.md) reviewed live scopes are independently **ACCEPT** while their gated criteria remain open. The disposable PostgreSQL environment is provisioned and documented in [NEXT_TASK.md](NEXT_TASK.md).

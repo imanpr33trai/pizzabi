@@ -101,7 +101,7 @@ Cleanup evidence: leftover `pizzora_it_0731dbecc0d7` dropped by exact name; fina
 
 ## Repository state at handoff
 
-- Branch `rust-m4-auth`; last pushed integration commit `55a92c6582762ec7c6cdda62b78c7a83ed74c355`.
+- Branch `rust-m4-auth`; latest pushed integration commit `d3480a878bf8f59cbaed7c8c9f490193ffc6e694` (`feat(rust): verify checkout idempotency and migrate to stable toolchain`).
 - Current reviewed working-tree changes cover the stable-toolchain migration, stable-Clippy compatibility fixes, T07 CHK-01/02/04/05 suites, review/acceptance reports, and roadmap synchronization; they are ready for the next integration commit.
 - The unrelated Android Room schema `app/schemas/com.example.core.database.PizzoraDatabase/4.json` remains intentionally excluded.
 - No production/shared database was touched; all disposable test databases were cleaned by exact name.
