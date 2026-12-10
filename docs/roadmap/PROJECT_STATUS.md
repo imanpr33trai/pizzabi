@@ -5,6 +5,8 @@ Snapshot type: **M5-T07 current-contract checkout acceptance on disposable Postg
 
 ## Current phase
 
+- **Latest integration commit:** `ea2dea2dacf37a10a2b5d2feb15dad5d68a8cd76` — `feat(rust): verify checkout inventory and cancellation lifecycle` (pushed to `origin/rust-m4-auth`).
+
 - **Latest integration commit:** `e85be0163208632994dd9dfc7c75ffd6ea3bac04` — `merge: reconcile M5-T07 cycle and stable-toolchain cleanup` (pushed to `origin/rust-m4-auth`).
 - **Active milestone:** [M5 — Catalog, Cart and Commerce APIs](milestones/M5.md), verification and gap closure of the existing Rust commerce surface.
 - **Current accepted milestone:** [M4 — Custom Authentication Consolidation and Hardening](milestones/M4.md). The current owner baseline supplied for this roadmap records M4.1–M4.9 as accepted and closed. Older reports that say “awaiting owner acceptance” remain unmodified historical records.

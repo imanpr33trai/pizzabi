@@ -48,6 +48,8 @@ The owner instructed "proceed to next task", authorizing the M5 disposable live 
 
 ## Verification record (2026-12-10, M5-T07 final CHK-03/06 + all-CHK acceptance)
 
+- Integration commit: `ea2dea2dacf37a10a2b5d2feb15dad5d68a8cd76`.
+
 - Independent review: inventory race **3/0 twice**, checkout lifecycle **2/0**, commerce regression **1/0**, hermetic baseline **17/0**, workspace **155/0/90 across 49 groups**; fmt/Clippy/`git diff --check` exit 0.
 - Orchestrator final combined verification: workspace **155/0/90**, selected live **72/0** (prior accepted matrix 67 plus inventory race 3 and lifecycle 2).
 - Final-run leftover `pizzora_it_f2e6bc9f3570` dropped by exact name; zero test DBs; `pizzora_admin` and `pizzora_it_admin` intact.

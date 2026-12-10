@@ -78,6 +78,14 @@ The reviewer verified the committed mechanical corrections were behavior-preserv
 - Final verification leftover `pizzora_it_f2e6bc9f3570` was dropped by exact name only.
 - Final inventory: zero `pizzora_it_%` databases; `pizzora_admin` and SUPERUSER `pizzora_it_admin` intact.
 
+## Integration commit
+
+The reviewed scoped checkpoint was committed as:
+
+- **Commit:** `ea2dea2dacf37a10a2b5d2feb15dad5d68a8cd76`
+- **Message:** `feat(rust): verify checkout inventory and cancellation lifecycle`
+- **Branch/remote:** `rust-m4-auth` → `origin/rust-m4-auth`
+
 ## Remaining T07 work
 
 1. **Worker-driven expiry lifecycle evidence.** The API test target cannot reach `pizzora-workers` without an owner-authorized manifest/harness change or a separate workers-side suite.
