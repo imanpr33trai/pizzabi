@@ -676,7 +676,7 @@ async fn pg18_expiry_sweep_reconciler_broadcast_health_metrics_and_graceful_shut
         "#,
     )
     .bind(order_id)
-    .bind(format!("PZ-EXP-{}", &order_id.simple().to_string()[..6].to_uppercase()))
+    .bind(format!("PZ-EXP-{}", order_id.simple().to_string()[..6].to_uppercase()))
     .bind(customer_id)
     .bind(format!("exp-{order_id}"))
     .bind(actual_slot_id)
@@ -894,7 +894,7 @@ async fn pg18_expiry_sweep_reconciler_broadcast_health_metrics_and_graceful_shut
         "#,
     )
     .bind(order2)
-    .bind(format!("PZ-REC-{}", &order2.simple().to_string()[..6].to_uppercase()))
+    .bind(format!("PZ-REC-{}", order2.simple().to_string()[..6].to_uppercase()))
     .bind(customer_id)
     .bind(format!("rec-{order2}"))
     .execute(&mut *tx3)

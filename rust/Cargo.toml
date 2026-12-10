@@ -53,5 +53,3 @@ subtle = "2.6.1"
 axum = { version = "0.8.4", features = ["ws", "macros"] }
 tower = "0.5.2"
 tower-http = { version = "0.6.4", features = ["cors", "limit", "trace", "set-header"] }
-metrics = "0.24.2"
-metrics-exporter-prometheus = "0.17.0"

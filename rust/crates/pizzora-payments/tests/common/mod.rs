@@ -153,7 +153,7 @@ pub async fn seed_pending_razorpay_order(
     let payment_id = new_uuid_v4();
     let attempt_id = new_uuid_v4();
     let total_paise = 50_000_i64;
-    let order_num = format!("PZ-{}", &order_id.simple().to_string()[..8].to_uppercase());
+    let order_num = format!("PZ-{}", order_id.simple().to_string()[..8].to_uppercase());
     let receipt = format_razorpay_receipt(order_id, &attempt_id.to_string()).expect("receipt");
 
     let mut tx = pool.begin().await.expect("begin seed tx");
@@ -257,7 +257,7 @@ pub async fn seed_pending_razorpay_order(
         ingredient_id = Some(ing);
 
         let cid = new_uuid_v4();
-        let code = format!("RS-{}", &cid.simple().to_string()[..6].to_uppercase());
+        let code = format!("RS-{}", cid.simple().to_string()[..6].to_uppercase());
         sqlx::query(
             r#"
             INSERT INTO coupons (

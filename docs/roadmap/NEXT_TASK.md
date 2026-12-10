@@ -1,9 +1,9 @@
 # Next Recommended Task
 
-## M5-T07 — Checkout and Order Creation (live continuation on the provisioned disposable environment)
+## M5-T07 — Checkout and Order Creation (remaining CHK-03/06 live continuation)
 
-**Status:** `IN_PROGRESS` — split live implementation started on 2026-12-09: Session 1 owns CHK-01/04 and Session 4 owns CHK-02/05. T04 QUOTE-01–03 are independently **ACCEPT** with final combined verification passed; Q dispositions, VAL-05/B-20, and UD-10 remain gated. CHK-03/06 and full T07 completion remain in later work.
-**Priority:** `HIGH` · **Milestone:** [M5](milestones/M5.md) · **Task document:** [tasks/M5-T04.md](tasks/M5-T04.md)
+**Status:** `IN_PROGRESS` — CHK-01/02/04/05 are independently **ACCEPT** and final combined verification passed on 2026-12-10. CHK-03/06 remain for the next cycle. T07-R-F01 is an open zero-total contract/owner question; Q dispositions, VAL-05/B-20, and UD-10 remain gated.
+**Priority:** `HIGH` · **Milestone:** [M5](milestones/M5.md) · **Task document:** [tasks/M5-T07.md](tasks/M5-T07.md)
 
 ## State at this handoff
 
@@ -14,12 +14,13 @@
 - **[M5-T02](tasks/M5-T02.md) `COMPLETED` (current contract only)** — split CART-01/02 (`tests/pg18_m5_cart_core.rs`) and CART-03/04 (`tests/pg18_m5_cart_persistence_concurrency.rs`) independently **ACCEPT** on 2026-12-08. Final combined verification: hermetic **155/0/67 across 41 groups**, selected live **46/0**. Regenerated IDs and last-writer-wins are observed only; UD-11 remains open. Evidence: [reviews/M5_T02_ACCEPTANCE_AND_VERIFICATION.md](../reviews/M5_T02_ACCEPTANCE_AND_VERIFICATION.md).
 - **[M5-T03](tasks/M5-T03.md) `IN_PROGRESS`** — VAL-01–04 independently **ACCEPT** on 2026-12-08; final combined verification on 2026-12-09: hermetic **155/0/73 across 43 groups**, selected live **55/0**. VAL-05 B-20 parity remains gated and no divergence was changed. Evidence: [reviews/M5_T03_ACCEPTANCE_AND_VERIFICATION.md](../reviews/M5_T03_ACCEPTANCE_AND_VERIFICATION.md).
 - **[M5-T04](tasks/M5-T04.md) `IN_PROGRESS`** — QUOTE-01–03 independently **ACCEPT** on 2026-12-09; final combined verification: hermetic **155/0/78 across 45 groups**, selected live **60/0**. Q-1/Q-2/Q-3 production changes, VAL-05/B-20, and UD-10 remain gated. Evidence: [reviews/M5_T04_ACCEPTANCE_AND_VERIFICATION.md](../reviews/M5_T04_ACCEPTANCE_AND_VERIFICATION.md).
+- **[M5-T07](tasks/M5-T07.md) `IN_PROGRESS`** — CHK-01/02/04/05 independently **ACCEPT** on 2026-12-10; final combined verification: stable workspace **155/0/85 across 47 groups**, selected live **67/0**. CHK-03/06 remain; full-discount delivery `ZERO_ORDER_TOTAL` is open as T07-R-F01. Evidence: [reviews/M5_T07_ACCEPTANCE_AND_VERIFICATION.md](../reviews/M5_T07_ACCEPTANCE_AND_VERIFICATION.md).
 - **No hermetic M5 authoring remains.** The pre-DB checkout cart-parse/`EMPTY_CART` and env-flag `FEATURE_DISABLED` paths belong to T07/T02/T03/T04, whose prerequisites are incomplete — do not pull them forward.
-- **Hermetic workspace state:** **155 passed / 0 failed / 78 ignored across 45 groups** (the T03 validation/persistence suites add 3+3 ignored live tests and the T04 quote suites add 2+3; no live test executes in the hermetic run).
+- **Hermetic workspace state:** **155 passed / 0 failed / 85 ignored across 47 groups** under the owner-authorized stable toolchain (the T07 checkout suites add 3+4 ignored live tests; no live test executes in the hermetic run).
 
-## Why T07 is next
+## Why T07 CHK-03/06 are next
 
-M5 plan §11 order after T04 is T07 → T08.2. T01–T04 dependencies are satisfied through the accepted current-contract evidence, and the disposable live environment is proven. T07 may proceed on current checkout behavior while **Q-3/B-20 reconciliation remains separate**, **UD-10 does not authorize quote verification**, and **no real-money payment action is used**. CHK-03/06 and T07 completion require later cycles after these two packages.
+M5 plan §11 order remains T07 → T08.2. CHK-01/02/04/05 are independently accepted, so the remaining T07 work is inventory concurrency/rollback (CHK-03) and payment/cancel/expiry release/restoration (CHK-06). Current checkout behavior may be tested while **Q-3/B-20 reconciliation remains separate**, **UD-10 does not authorize quote verification**, and **no real-money payment action is used**. T07 cannot be completed until CHK-03/06 and the gated parity criteria are resolved.
 
 ## Disposable PostgreSQL environment (authorized by the owner on 2026-12-07)
 
@@ -36,15 +37,24 @@ The owner instructed "proceed to next task", authorizing the M5 disposable live 
   5. `sudo -u postgres psql -c "CREATE ROLE pizzora_it_admin LOGIN PASSWORD 'pizzora_it_local_disposable' SUPERUSER;" -c "CREATE DATABASE pizzora_admin OWNER pizzora_it_admin;"`
   6. Verify: `PGPASSWORD='pizzora_it_local_disposable' psql -h 127.0.0.1 -U pizzora_it_admin -d pizzora_admin -tAc "SELECT version();"`
 - **Test invocation pattern (established):** `cargo test -p pizzora-api --test <suite> --all-features --locked -- --ignored --test-threads=1` — each test gets a fresh migrated `pizzora_it_<12hex>` database via `setup_pool()`; leftovers are dropped at the start of each test, and drop any remaining `pizzora_it_%` databases by exact name after the run for hygiene (no broad cleanup; never drop `pizzora_admin` or any role).
-- Run from `rust/` with the pinned 1.88.0 toolchain (`RUSTUP_TOOLCHAIN=1.88.0`; auto-installs on first use — if `cargo-fmt` is missing from the auto-installed toolchain, repair with `rustup toolchain uninstall 1.88.0 && rustup toolchain install 1.88.0 --profile minimal --component rustfmt,clippy`).
+- Run from `rust/` with the repository-selected **stable** toolchain (`rust/rust-toolchain.toml`, owner-authorized on 2026-12-09; stable 1.100.1 with rustfmt/clippy installed). Historical evidence recorded under 1.88.0 remains valid for those runs; do not rewrite it.
 
-## Remaining T07 split scope (current cycle)
+## Remaining T07 scope (next cycle)
 
-- **T04 is accepted for QUOTE-01–03 only:** Q dispositions, VAL-05/B-20, and UD-10 remain gated.
-- **Session 1 — CHK-01/04:** missing/blank/overlong idempotency keys, modifier-sensitive hashing, same-hash replay, different-hash conflict, concurrent identical-key exactly-one-order behavior; coupon/slot failures must not leak reservations or counts.
-- **Session 4 — CHK-02/05:** empty/store-closed/zero-total/invalid payment or schedule/address IDOR/zone/unavailable/coupon/slot validation; COD/Razorpay statuses, address/total/GST/coupon/modifier snapshots, clear-cart true/false.
-- **Later cycles:** CHK-03 inventory reservation/decrement/rollback/final-unit race; CHK-06 payment failure/cancel/expiry release and stock/slot restoration; Q-3/B-20 parity through their separate gated tasks; no quote verification unless UD-10 approves it.
-- Reuse `seed_full_storefront_via_owner_api`, the T08.1 fixtures, and the `pg18_m5_delivery.rs`/`pg18_m5_coupons.rs` patterns for races and DB assertions. Exact-HEAD evidence with environment identity and cleanup inventory.
+- **Accepted:** CHK-01, CHK-02 current-contract matrix, CHK-04 rollback/residue, and CHK-05 statuses/snapshots/clear-cart. Full-discount delivery zero-total semantics remain open as T07-R-F01.
+- **CHK-03:** stock reservation/decrement, insufficient-stock rollback, and deterministic concurrent final-unit race with direct inventory/ledger assertions.
+- **CHK-06:** payment failure, cancellation, and expiry release/commit semantics; stock/slot/coupon restoration; stable replay after terminal events. Use only authorized in-memory/test infrastructure; no real money or external provider.
+- **Gates:** Q-3/B-20 parity through separate gated tasks; no quote verification unless UD-10 approves it.
+- Reuse `seed_full_storefront_via_owner_api`, the T08.1 fixtures, and the existing `pg18_m5_checkout_*` patterns for races and DB assertions. Exact-HEAD evidence with environment identity and cleanup inventory.
+
+## Verification record (2026-12-10, M5-T07 split packages + independent review)
+
+- Independent review: checkout idempotency **3/0 twice**, checkout validation/snapshots **4/0**, commerce regression **1/0**, hermetic baseline **17/0**, workspace **155/0/85 across 47 groups** under stable 1.100.1; fmt/Clippy/`git diff --check` exit 0.
+- Stable-toolchain migration and mechanical Clippy cleanup independently reviewed; `/metrics` remains self-contained and behavior-preserving.
+- Orchestrator final combined verification: workspace **155/0/85**, selected live **67/0** (quotes 2+3, cart 2+2, validation 3, persistence/flags 2+4, coupons 4, delivery 5, catalog 5, image 1, checkout idempotency 3, checkout snapshots 4, realtime WS 10, HTTP contracts 17).
+- Final-run leftover `pizzora_it_bdcc92457901` dropped by exact name; zero test DBs; `pizzora_admin` and `pizzora_it_admin` intact.
+- Open question: **T07-R-F01** full-discount delivery zero-total semantics; no production change made.
+- Evidence: [M5_T07_INDEPENDENT_REVIEW.md](../reviews/M5_T07_INDEPENDENT_REVIEW.md) and [M5_T07_ACCEPTANCE_AND_VERIFICATION.md](../reviews/M5_T07_ACCEPTANCE_AND_VERIFICATION.md).
 
 ## Verification record (2026-12-09, M5-T04 split implementation + independent review)
 
@@ -81,16 +91,17 @@ The owner instructed "proceed to next task", authorizing the M5 disposable live 
 
 Cleanup evidence: leftover `pizzora_it_0731dbecc0d7` dropped by exact name; final inventory zero `pizzora_it_%` databases, zero active non-idle sessions; `pizzora_admin` and `pizzora_it_admin` untouched.
 
-## Outstanding gates (unchanged)
+## Outstanding gates (current)
 
 - **UD-10 / UD-11:** owner decisions; Options D/B are proposals, not approvals.
 - **M5 plan review:** required before any B-20.1/B-20.2 or Q-1/Q-2/Q-3 behavior change.
+- **T07-R-F01:** owner/accepted-contract disposition required for full-discount delivery zero-total semantics.
 - **UD-06:** shared environments remain off limits.
-- **T05/T06 lifecycle items (CPN-05, SLOT-04)** additionally need M5-T07 paths — keep them explicitly pending rather than partially claimed.
+- **T05/T06 lifecycle items (CPN-05, SLOT-04)** need M5-T07 paths; T07 itself still needs CHK-03/06.
 
 ## Repository state at handoff
 
-- Branch `rust-m4-auth`; HEAD `920f9418af5453ace2178dab0d1dd2b742071b71` (unchanged across all M5 sessions).
-- Tracked diff (all pre-existing/external, preserved): `tests/common/mod.rs` (+2, `pub mod m5;`), the RT-01/API-01/API-02 remediation files (`src/routes/realtime.rs`, `src/middleware.rs`, `src/unit_tests.rs`, `tests/pg18_realtime_ws.rs`).
-- Untracked (all preserved, none committed): `tests/common/m5/`, `tests/m5_commerce_contracts.rs`, `tests/m5_catalog_contracts.rs`, `tests/m5_coupons_contracts.rs`, `tests/m5_delivery_contracts.rs`, `tests/pg18_m5_catalog.rs`, `tests/pg18_m5_delivery.rs`, `tests/pg18_m5_coupons.rs`, `tests/pg18_m5_cart_core.rs`, `tests/pg18_m5_cart_persistence_concurrency.rs`, `tests/pg18_m5_cart_validation.rs`, `tests/pg18_m5_validation_persistence_flags.rs`, `docs/reviews/M5_T06_IMPLEMENTATION_REPORT.md`, `docs/reviews/M5_T05_IMPLEMENTATION_REPORT.md`, the roadmap documents, `docs/RUST_PORT_M5_COMMERCE_PLAN.md`, `docs/RUST_PORT_M5_T08_1_CONTRACT_BASELINE.md`, `docs/RUST_BEST_PRACTICES_ISSUES.md` (stray external audit), and the independent review reports.
-- No staged changes, commits, or pushes for any M5 work.
+- Branch `rust-m4-auth`; last pushed integration commit `55a92c6582762ec7c6cdda62b78c7a83ed74c355`.
+- Current reviewed working-tree changes cover the stable-toolchain migration, stable-Clippy compatibility fixes, T07 CHK-01/02/04/05 suites, review/acceptance reports, and roadmap synchronization; they are ready for the next integration commit.
+- The unrelated Android Room schema `app/schemas/com.example.core.database.PizzoraDatabase/4.json` remains intentionally excluded.
+- No production/shared database was touched; all disposable test databases were cleaned by exact name.

@@ -164,19 +164,20 @@ fn test_unit_pricing_vector(vector: &GoldenVector) {
 
     if let Some(expected_error) = &vector.expected_error {
         // Check if unit price calculation itself fails
-        if unit_price_result.is_err() {
-            let err = unit_price_result.unwrap_err();
-            assert!(
-                format!("{err}").contains("arithmetic overflow")
-                    || format!("{err}").contains("ArithmeticOverflow"),
-                "Vector {}: expected ArithmeticOverflow error, got: {}",
-                vector.id,
-                err
-            );
-            return;
-        }
+        let unit_price = match unit_price_result {
+            Err(err) => {
+                assert!(
+                    format!("{err}").contains("arithmetic overflow")
+                        || format!("{err}").contains("ArithmeticOverflow"),
+                    "Vector {}: expected ArithmeticOverflow error, got: {}",
+                    vector.id,
+                    err
+                );
+                return;
+            }
+            Ok(unit_price) => unit_price,
+        };
         // If unit price succeeds, check line total for overflow
-        let unit_price = unit_price_result.unwrap();
         let line_total_result = PricingEngine::calculate_line_total_paise(unit_price, quantity);
         assert!(
             line_total_result.is_err(),
