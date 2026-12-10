@@ -1,8 +1,8 @@
 # Next Recommended Task
 
-## M5-T07 — Checkout and Order Creation (CHK-03/06 continuation on the provisioned disposable environment)
+## M5-T07 — remaining expiry-worker evidence and T07-ZERO-TOTAL disposition
 
-**Status:** `IN_PROGRESS` — CHK-01/02/04/05 are independently **ACCEPT** with final combined verification passed on 2026-12-09 (hermetic **155/0/85 across 47 groups**, selected live **71/0**). CHK-03/06 remain open, along with Q-3/B-20 parity and UD-10 quote verification.
+**Status:** `IN_PROGRESS` — all executable current-contract **CHK-01..06** evidence is independently **ACCEPT** with final combined verification passed on 2026-12-10 (stable workspace **155/0/90 across 49 groups**, selected live **72/0**). Worker-driven expiry lifecycle and `T07-ZERO-TOTAL` remain open, along with Q-3/B-20 parity and UD-10 quote verification.
 **Priority:** `HIGH` · **Milestone:** [M5](milestones/M5.md) · **Task document:** [tasks/M5-T07.md](tasks/M5-T07.md)
 
 ## State at this handoff
@@ -14,13 +14,13 @@
 - **[M5-T02](tasks/M5-T02.md) `COMPLETED` (current contract only)** — split CART-01/02 (`tests/pg18_m5_cart_core.rs`) and CART-03/04 (`tests/pg18_m5_cart_persistence_concurrency.rs`) independently **ACCEPT** on 2026-12-08. Final combined verification: hermetic **155/0/67 across 41 groups**, selected live **46/0**. Regenerated IDs and last-writer-wins are observed only; UD-11 remains open. Evidence: [reviews/M5_T02_ACCEPTANCE_AND_VERIFICATION.md](../reviews/M5_T02_ACCEPTANCE_AND_VERIFICATION.md).
 - **[M5-T03](tasks/M5-T03.md) `IN_PROGRESS`** — VAL-01–04 independently **ACCEPT** on 2026-12-08; final combined verification on 2026-12-09: hermetic **155/0/73 across 43 groups**, selected live **55/0**. VAL-05 B-20 parity remains gated and no divergence was changed. Evidence: [reviews/M5_T03_ACCEPTANCE_AND_VERIFICATION.md](../reviews/M5_T03_ACCEPTANCE_AND_VERIFICATION.md).
 - **[M5-T04](tasks/M5-T04.md) `IN_PROGRESS`** — QUOTE-01–03 independently **ACCEPT** on 2026-12-09; final combined verification: hermetic **155/0/78 across 45 groups**, selected live **60/0**. Q-1/Q-2/Q-3 production changes, VAL-05/B-20, and UD-10 remain gated. Evidence: [reviews/M5_T04_ACCEPTANCE_AND_VERIFICATION.md](../reviews/M5_T04_ACCEPTANCE_AND_VERIFICATION.md).
-- **[M5-T07](tasks/M5-T07.md) `IN_PROGRESS`** — CHK-01/02/04/05 independently **ACCEPT** on 2026-12-09; final combined verification: hermetic **155/0/85 across 47 groups**, selected live **71/0**. CHK-03/06, Q-3/B-20 parity, and UD-10 quote verification remain open. Evidence: [reviews/M5_T07_ACCEPTANCE_AND_VERIFICATION.md](../reviews/M5_T07_ACCEPTANCE_AND_VERIFICATION.md).
+- **[M5-T07](tasks/M5-T07.md) `IN_PROGRESS`** — all executable current-contract CHK-01..06 evidence independently **ACCEPT** on 2026-12-10; final combined verification: stable workspace **155/0/90 across 49 groups**, selected live **72/0**. Worker-driven expiry lifecycle, `T07-ZERO-TOTAL`, Q-3/B-20 parity, and UD-10 quote verification remain open. Evidence: [reviews/M5_T07_FINAL_ACCEPTANCE_AND_VERIFICATION.md](../reviews/M5_T07_FINAL_ACCEPTANCE_AND_VERIFICATION.md).
 - **No hermetic M5 authoring remains.** The pre-DB checkout cart-parse/`EMPTY_CART` and env-flag `FEATURE_DISABLED` paths belong to T07/T02/T03/T04, whose prerequisites are incomplete — do not pull them forward.
-- **Hermetic workspace state:** **155 passed / 0 failed / 85 ignored across 47 groups** (the T03/T04/T07 live suites add 3+3, 2+3, and 3+4 ignored tests; no live test executes in the hermetic run).
+- **Hermetic workspace state:** **155 passed / 0 failed / 90 ignored across 49 groups** under the owner-authorized stable toolchain (the T07 inventory/lifecycle suites add 3+2 ignored live tests; no live test executes in the hermetic run).
 
-## Why T07 CHK-03/06 is next
+## Why T07 is not complete
 
-M5 plan §11 order is T07 → T08.2, and T07 remains the active task. CHK-01/02/04/05 are independently accepted with reproducible live evidence. CHK-03 inventory concurrency and CHK-06 payment/cancel/expiry lifecycle are the remaining T07 verification groups. Q-3/B-20 parity remains separate; UD-10 still does not authorize checkout quote verification; and no real-money payment action is authorized.
+All executable API-side checkout scenario groups are independently accepted. Two T07 items remain: worker-driven expiry lifecycle evidence and the `T07-ZERO-TOTAL` contract/owner disposition. The expiry path requires an owner-authorized evidence route because `pizzora-workers` is outside the `pizzora-api` test target. Q-3/B-20 parity remains separate; UD-10 still does not authorize checkout quote verification; and no real-money payment action is authorized.
 
 ## Disposable PostgreSQL environment (authorized by the owner on 2026-12-07)
 
@@ -39,13 +39,20 @@ The owner instructed "proceed to next task", authorizing the M5 disposable live 
 - **Test invocation pattern (established):** `cargo test -p pizzora-api --test <suite> --all-features --locked -- --ignored --test-threads=1` — each test gets a fresh migrated `pizzora_it_<12hex>` database via `setup_pool()`; leftovers are dropped at the start of each test, and drop any remaining `pizzora_it_%` databases by exact name after the run for hygiene (no broad cleanup; never drop `pizzora_admin` or any role).
 - Run from `rust/` with the repository-selected **stable** toolchain (`rust/rust-toolchain.toml`, owner-authorized on 2026-12-09; stable 1.100.1 with rustfmt/clippy installed). Historical evidence recorded under 1.88.0 remains valid for those runs; do not rewrite it.
 
-## Remaining T07 scope (CHK-03/06 cycle)
+## Remaining T07 scope
 
-- **Accepted:** CHK-01, CHK-02, CHK-04, and CHK-05 are independently ACCEPT with final combined verification.
-- **CHK-03:** stock reservation/decrement, insufficient-stock rollback, and deterministic concurrent final-unit behavior with DB invariants.
-- **CHK-06:** payment failure, cancellation/expiry release, stock/slot restoration, and stable replay after terminal states.
+- **Accepted:** all executable current-contract CHK-01..06 evidence, including inventory concurrency/rollback and payment-failure/cancellation release/restoration.
+- **Worker-driven expiry:** requires an owner-authorized evidence path—either a separate `pizzora-workers` live suite or an explicitly reviewed test-manifest/harness change. Do not add the dependency or simulate expiry by direct SQL without authorization.
+- **T07-ZERO-TOTAL:** owner/accepted-contract disposition is required for full-discount delivery semantics. No production change is authorized without that decision.
 - **Still gated:** Q-3/B-20 parity through their separate reviewed tasks; no checkout quote verification unless UD-10 explicitly approves it.
-- Reuse `seed_full_storefront_via_owner_api`, the T08.1 fixtures, and the `pg18_m5_delivery.rs`/`pg18_m5_coupons.rs` patterns for races and DB assertions. Exact-HEAD evidence with environment identity and cleanup inventory.
+
+## Verification record (2026-12-10, M5-T07 final CHK-03/06 + all-CHK acceptance)
+
+- Independent review: inventory race **3/0 twice**, checkout lifecycle **2/0**, commerce regression **1/0**, hermetic baseline **17/0**, workspace **155/0/90 across 49 groups**; fmt/Clippy/`git diff --check` exit 0.
+- Orchestrator final combined verification: workspace **155/0/90**, selected live **72/0** (prior accepted matrix 67 plus inventory race 3 and lifecycle 2).
+- Final-run leftover `pizzora_it_f2e6bc9f3570` dropped by exact name; zero test DBs; `pizzora_admin` and `pizzora_it_admin` intact.
+- Remaining T07 items: worker-driven expiry lifecycle evidence, `T07-ZERO-TOTAL`, Q-3/B-20 parity, and UD-10.
+- Evidence: [M5_T07_CHK03_06_INDEPENDENT_REVIEW.md](../reviews/M5_T07_CHK03_06_INDEPENDENT_REVIEW.md) and [M5_T07_FINAL_ACCEPTANCE_AND_VERIFICATION.md](../reviews/M5_T07_FINAL_ACCEPTANCE_AND_VERIFICATION.md).
 
 ## Verification record (2026-12-10, M5-T07 reconciliation + stable compatibility)
 
@@ -103,12 +110,13 @@ Cleanup evidence: leftover `pizzora_it_0731dbecc0d7` dropped by exact name; fina
 - **UD-10 / UD-11:** owner decisions; Options D/B are proposals, not approvals.
 - **M5 plan review:** required before any B-20.1/B-20.2 or Q-1/Q-2/Q-3 behavior change.
 - **T07-ZERO-TOTAL:** owner/accepted-contract disposition required for full-discount delivery zero-total semantics.
+- **T07-EXPIRY-WORKER:** owner authorization required for the remaining expiry-worker evidence path.
 - **UD-06:** shared environments remain off limits.
-- **T05/T06 lifecycle items (CPN-05, SLOT-04)** need M5-T07 paths; T07 itself still needs CHK-03/06.
+- **T05/T06 lifecycle items (CPN-05, SLOT-04)** need M5-T07 lifecycle paths; worker-driven expiry evidence remains open.
 
 ## Repository state at handoff
 
 - Branch `rust-m4-auth`; latest pushed integration commit `e85be0163208632994dd9dfc7c75ffd6ea3bac04` (`merge: reconcile M5-T07 cycle and stable-toolchain cleanup`).
-- That merge preserves cycle-1 checkout evidence and CPN-04 race-loser hardening, the stable-toolchain selection, stable-Clippy compatibility fixes, confirmed-unused dependency cleanup, and the T07-ZERO-TOTAL contract question.
+- Current reviewed working-tree changes add CHK-03/06 suites/reports and the final all-CHK acceptance record; they are ready for the next integration commit after roadmap synchronization.
 - The unrelated `app/schemas/com.example.core.database.PizzoraDatabase/4.json` remains untracked and is not part of this work.
 - No production/shared database state was changed; all disposable test databases were cleaned.
