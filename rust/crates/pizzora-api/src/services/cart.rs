@@ -207,12 +207,13 @@ pub async fn load_extended_catalog_ref_lookup(
 ) -> Result<CatalogRefLookup, ApiError> {
     let base = load_catalog_ref_lookup(conn, storage).await?;
 
-    // Load cheeses
+    // Load cheeses. B-20.2: this is the validation/view lookup, not public
+    // display; inactive-but-existing rows must reach core so it can classify
+    // them as *_UNAVAILABLE rather than treating them as foreign rows.
     let cheese_rows = sqlx::query(
         r#"
         SELECT id, product_id, name, extra_price_paise, is_active, sort_order
         FROM cheeses
-        WHERE is_active = TRUE
         ORDER BY sort_order ASC, name ASC
         "#,
     )
@@ -233,12 +234,12 @@ pub async fn load_extended_catalog_ref_lookup(
         );
     }
 
-    // Load sauces
+    // Load sauces. B-20.2: retain inactive-but-existing rows for core
+    // classification; public display remains separately active-only.
     let sauce_rows = sqlx::query(
         r#"
         SELECT id, product_id, name, extra_price_paise, is_active, sort_order
         FROM sauces
-        WHERE is_active = TRUE
         ORDER BY sort_order ASC, name ASC
         "#,
     )
@@ -259,12 +260,13 @@ pub async fn load_extended_catalog_ref_lookup(
         );
     }
 
-    // Load standard toppings
+    // Load standard toppings. B-20.2: retain inactive-but-existing rows in the
+    // same canonical sort so soft views can represent unavailable defaults
+    // consistently; public display remains separately active-only.
     let std_topping_rows = sqlx::query(
         r#"
         SELECT id, product_id, name, is_veg, extra_price_paise, is_default, is_active, sort_order
         FROM standard_toppings
-        WHERE is_active = TRUE
         ORDER BY sort_order ASC, name ASC
         "#,
     )
@@ -295,13 +297,13 @@ pub async fn load_extended_catalog_ref_lookup(
         );
     }
 
-    // Load half-and-half configs
+    // Load half-and-half configs. B-20.2: retain inactive-but-existing rows for
+    // core classification while public display remains separately active-only.
     let hah_rows = sqlx::query(
         r#"
         SELECT id, product_id, name, left_topping_ids, right_topping_ids,
                half_and_half_surcharge_paise, is_active, sort_order
         FROM half_and_half_configs
-        WHERE is_active = TRUE
         ORDER BY sort_order ASC, name ASC
         "#,
     )
