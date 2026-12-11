@@ -1,7 +1,7 @@
 # Central Task Index
 
 Last synchronized: **2026-12-09**
-Next recommended task: **[M5-T07 — Checkout and order creation](tasks/M5-T07.md)** remaining gated/lifecycle scope on the provisioned disposable PostgreSQL environment (see [NEXT_TASK.md](NEXT_TASK.md)). [M5-T07](tasks/M5-T07.md) CHK-01..06 are independently **ACCEPT** with final combined verification passed; worker-driven expiry, Q-3/B-20 parity, UD-10, and T07-ZERO-TOTAL remain gated/open, so the task stays `IN_PROGRESS`. [M5-T02](tasks/M5-T02.md) is **COMPLETED for the current contract only** with independent review ACCEPT and final combined verification passed; UD-11 remains open. [M5-T05](tasks/M5-T05.md) and [M5-T06](tasks/M5-T06.md) reviewed live scopes are independently **ACCEPT**; their T07-dependent lifecycles remain open and both tasks stay `IN_PROGRESS`.
+Next recommended task: **owner decisions for T07-ZERO-TOTAL and Q-3/B-20 parity**, followed by any separately authorized worker Phase 2 assertion-depth work (see [NEXT_TASK.md](NEXT_TASK.md) and [T07_GATES_COORDINATION_DECISION.md](../reviews/T07_GATES_COORDINATION_DECISION.md)). All executable current-contract **M5-T07 CHK-01..06** evidence is independently **ACCEPT** with final combined verification passed; worker-driven expiry is **RESOLVED AT CURRENT-CONTRACT SCOPE**. [M5-T02](tasks/M5-T02.md) is **COMPLETED for the current contract only** with independent review ACCEPT; UD-11 remains open. [M5-T03](tasks/M5-T03.md), [M5-T04](tasks/M5-T04.md), [M5-T05](tasks/M5-T05.md), and [M5-T06](tasks/M5-T06.md) reviewed live scopes are independently **ACCEPT**; their gated criteria remain open and those tasks stay `IN_PROGRESS`.
 
 Status meanings and update rules are defined in [README.md](README.md). Existing implementation does not prove task completion. The M5 surface is largely implemented but remains unverified at the required contract depth.
 
@@ -117,7 +117,7 @@ Accepted commit `8ca662c` and M4 plan §0 supersede the earlier Better Auth/Rust
 | M5-T04 | M5 | Pricing quote APIs | IN_PROGRESS | HIGH | QUOTE-01–03 independently ACCEPT; final combined verification passed; Q-1–Q-3 plan-review gate; VAL-05 gate; UD-10 for QUOTE-04 | [M5-T04](tasks/M5-T04.md) |
 | M5-T05 | M5 | Coupons and discounts | IN_PROGRESS | HIGH | Reviewed CPN-01–04 independently ACCEPT; T07 for reservation lifecycle; owner acceptance pending | [M5-T05](tasks/M5-T05.md) |
 | M5-T06 | M5 | Delivery zones and slots | IN_PROGRESS | HIGH | Reviewed ZONE/SLOT scope independently ACCEPT; T07 for reservation lifecycle; owner acceptance pending | [M5-T06](tasks/M5-T06.md) |
-| M5-T07 | M5 | Checkout and order creation | IN_PROGRESS | HIGH | CHK-01..06 independently ACCEPT; worker expiry and Q-3/B-20 parity open; UD-10 quote verification gated; T07-ZERO-TOTAL disposition required | [M5-T07](tasks/M5-T07.md) |
+| M5-T07 | M5 | Checkout and order creation | IN_PROGRESS | HIGH | CHK-01/02/04/05 independently ACCEPT; CHK-03/06 next; Q-3/B-20 parity separate; UD-10 quote verification gated | [M5-T07](tasks/M5-T07.md) |
 | M5-T08 | M5 | API contract and integration tests | PLANNED | HIGH | T08.1 baseline and T08.2 final evidence; final gate after T01–T07 | [M5-T08](tasks/M5-T08.md) |
 | **M5-T08.1** | M5 | **Commerce contract baseline and deterministic fixture/harness layer** | **COMPLETED** | **HIGH** | **None for hermetic baseline; independently verified 2026-12-07 at HEAD `920f9418`** | **[M5-T08.1](tasks/M5-T08.1.md)** |
 | M5-T08.2 | M5 | Exact-SHA live commerce matrix and evidence | PLANNED | HIGH | T01–T07, T08.1, reviewed fixes, live-PG authorization | [M5-T08.2](tasks/M5-T08.2.md) |
@@ -171,10 +171,10 @@ These stable IDs are verification children, not additional project-task records.
 | M5-SLOT-04 | [M5-T06](tasks/M5-T06.md), [M5-T07](tasks/M5-T07.md) | Reservation lifecycle and in-use deletion guard | PLANNED — completion also needs T07 |
 | M5-CHK-01 | [M5-T07](tasks/M5-T07.md) | Idempotency and concurrent replay | COMPLETED — independently ACCEPT 2026-12-09 |
 | M5-CHK-02 | [M5-T07](tasks/M5-T07.md) | Validation and store/address/zone state | COMPLETED — independently ACCEPT 2026-12-09; Q-3 divergence observed only |
-| M5-CHK-03 | [M5-T07](tasks/M5-T07.md) | Inventory and rollback/concurrency | COMPLETED — independently ACCEPT 2026-12-11 |
+| M5-CHK-03 | [M5-T07](tasks/M5-T07.md) | Inventory and rollback/concurrency | COMPLETED — independently ACCEPT 2026-12-10 |
 | M5-CHK-04 | [M5-T07](tasks/M5-T07.md) | Coupon/slot rollback | COMPLETED — independently ACCEPT 2026-12-09 |
 | M5-CHK-05 | [M5-T07](tasks/M5-T07.md) | Snapshots, statuses, and clear-cart behavior | COMPLETED — independently ACCEPT 2026-12-09; payment lifecycle remains CHK-06 |
-| M5-CHK-06 | [M5-T07](tasks/M5-T07.md) | Payment/cancel/expiry lifecycle | IN_PROGRESS — payment failure/cancellation independently ACCEPT; worker-driven expiry remains open |
+| M5-CHK-06 | [M5-T07](tasks/M5-T07.md) | Payment/cancel/expiry lifecycle | COMPLETED — current-contract payment failure/cancellation/worker expiry independently ACCEPT; optional Phase 2 assertion-depth work open |
 
 ## Blocked/deferred summary
 
@@ -182,7 +182,7 @@ These stable IDs are verification children, not additional project-task records.
 - [M1-T07](tasks/M1-T07.md) remains blocked only for its unresolved shared-environment/UD-06 portion; accepted disposable M2 work is complete.
 - [M1-T08](tasks/M1-T08.md) is an umbrella owner-decision record and is not an executable implementation task.
 - Live-PG and plan-review gates leave many M5 parents `PLANNED` rather than `READY`; details are in [BLOCKED.md](BLOCKED.md).
-- Exactly four tasks are `IN_PROGRESS`: [M5-T03](tasks/M5-T03.md), [M5-T04](tasks/M5-T04.md), [M5-T05](tasks/M5-T05.md), and [M5-T06](tasks/M5-T06.md). T03 VAL-01–04 and T05/T06 reviewed live scopes are independently ACCEPT; T04 has split quote implementation active. [M5-T02](tasks/M5-T02.md) is `COMPLETED` for the current contract only with independent review ACCEPT. The M5-LIVE-PG authorization was given by the owner on 2026-12-07 ("proceed to next task") and a loopback disposable PG 18.7 environment is provisioned and documented in [NEXT_TASK.md](NEXT_TASK.md). No task is `DEFERRED`, `READY`, or `UNKNOWN` at this snapshot. Accepted M4 follow-ups are intentionally not reclassified as new M5 tasks.
+- Exactly five tasks are `IN_PROGRESS`: [M5-T03](tasks/M5-T03.md), [M5-T04](tasks/M5-T04.md), [M5-T05](tasks/M5-T05.md), [M5-T06](tasks/M5-T06.md), and [M5-T07](tasks/M5-T07.md). All executable current-contract T07 CHK-01..06 evidence is independently ACCEPT; T07 remains open for T07-ZERO-TOTAL and Q-3/B-20 parity, with optional worker Phase 2 assertion-depth work. T03/T04/T05/T06 reviewed live scopes are independently ACCEPT while their gated criteria remain open. [M5-T02](tasks/M5-T02.md) is `COMPLETED` for the current contract only with independent review ACCEPT. The M5-LIVE-PG authorization was given by the owner on 2026-12-07 ("proceed to next task") and a loopback disposable PG 18.7 environment is provisioned and documented in [NEXT_TASK.md](NEXT_TASK.md). No task is `DEFERRED`, `READY`, or `UNKNOWN` at this snapshot. Accepted M4 follow-ups are intentionally not reclassified as new M5 tasks.
 
 ## Update checklist
 
