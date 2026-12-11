@@ -68,11 +68,19 @@ impl PricingService {
 
         // Evaluate through the shared pizzora-core engine (linear + half-and-half pricing).
         let evaluated = evaluate_cart_for_api(&merged, &lookup)?;
-        if !evaluated.all_available {
-            return Err(ApiError::unprocessable(
-                "CART_ITEM_UNAVAILABLE",
-                "One or more items in your cart are currently unavailable.",
-            ));
+        if let Some(first_unavailable) = evaluated.items.iter().find(|item| !item.is_available) {
+            // Q-3 (D-03): plural code, first unavailable item's first issue
+            // message, plus issue_code/product_id details (Kotlin
+            // PricingService.quotedItems parity).
+            let issue = first_unavailable
+                .issues
+                .first()
+                .ok_or_else(ApiError::internal)?;
+            return Err(
+                ApiError::unprocessable("CART_ITEMS_UNAVAILABLE", issue.message.as_str())
+                    .with_detail("issue_code", issue.code.as_str())
+                    .with_detail("product_id", first_unavailable.product_id.as_str()),
+            );
         }
 
         let settings_row = sqlx::query(

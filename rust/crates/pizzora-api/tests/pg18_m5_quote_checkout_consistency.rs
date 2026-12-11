@@ -599,17 +599,38 @@ async fn pg18_m5_quote03_below_min_and_unavailable_are_recorded_current_behavior
         .send()
         .await
         .expect("unavailable quote");
+    // Q-3 (D-03): plural canonical code; the quote carries the first
+    // unavailable item's first issue message plus issue_code/product_id
+    // details.
     let quote_envelope = expect_error_envelope(
         unavailable_quote,
         StatusCode::UNPROCESSABLE_ENTITY,
-        "CART_ITEM_UNAVAILABLE",
+        "CART_ITEMS_UNAVAILABLE",
     )
     .await;
     assert_eq!(
         quote_envelope.error.message,
-        "One or more items in your cart are currently unavailable."
+        format!("{} is no longer available.", seed.storefront.topping.name),
+        "first issue message names the unavailable topping"
     );
-    assert!(quote_envelope.error.details.is_empty());
+    assert_eq!(
+        quote_envelope
+            .error
+            .details
+            .get("issue_code")
+            .map(String::as_str),
+        Some("TOPPING_UNAVAILABLE"),
+        "issue_code detail carries the canonical issue wire name"
+    );
+    assert_eq!(
+        quote_envelope
+            .error
+            .details
+            .get("product_id")
+            .map(String::as_str),
+        Some(seed.storefront.product.id.as_str()),
+        "product_id detail carries the unavailable item's product"
+    );
 
     let unavailable_checkout = srv
         .client
@@ -625,15 +646,17 @@ async fn pg18_m5_quote03_below_min_and_unavailable_are_recorded_current_behavior
         .send()
         .await
         .expect("unavailable checkout");
+    // Q-3 (D-03): checkout carries the first issue message only — the details
+    // map stays empty (no invented fields).
     let checkout_envelope = expect_error_envelope(
         unavailable_checkout,
         StatusCode::UNPROCESSABLE_ENTITY,
-        "CART_ITEM_UNAVAILABLE",
+        "CART_ITEMS_UNAVAILABLE",
     )
     .await;
     assert_eq!(
         checkout_envelope.error.message,
-        "One or more items in your cart are currently unavailable."
+        format!("{} is no longer available.", seed.storefront.topping.name)
     );
     assert!(checkout_envelope.error.details.is_empty());
 

@@ -715,14 +715,37 @@ async fn pg18_m5_quote02_error_matrix_and_observed_divergences() {
         },
     )
     .await;
-    // Q-3 observed divergence: singular CART_ITEM_UNAVAILABLE, 422, without the
-    // plural canonical code or per-item issue details.
-    expect_error(
-        unavailable_quote,
-        StatusCode::UNPROCESSABLE_ENTITY,
-        "CART_ITEM_UNAVAILABLE",
-    )
-    .await;
+    // Q-3 (D-03): plural canonical code with the first unavailable item's
+    // first issue message and issue_code/product_id details.
+    let unavailable_envelope: pizzora_api::error::ApiErrorEnvelope =
+        unavailable_quote.json().await.expect("error envelope");
+    assert_eq!(
+        unavailable_envelope.error.code, "CART_ITEMS_UNAVAILABLE",
+        "canonical plural code"
+    );
+    assert_eq!(
+        unavailable_envelope.error.message,
+        format!("Hidden-{tag} is currently unavailable."),
+        "first issue message names the inactive product"
+    );
+    assert_eq!(
+        unavailable_envelope
+            .error
+            .details
+            .get("issue_code")
+            .map(String::as_str),
+        Some("PRODUCT_UNAVAILABLE"),
+        "issue_code detail carries the canonical issue wire name"
+    );
+    assert_eq!(
+        unavailable_envelope
+            .error
+            .details
+            .get("product_id")
+            .map(String::as_str),
+        inactive_product["id"].as_str(),
+        "product_id detail carries the unavailable product"
+    );
 
     // ---- Foreign product (hard FK check on the quote path) ----
     let foreign_product = quote(

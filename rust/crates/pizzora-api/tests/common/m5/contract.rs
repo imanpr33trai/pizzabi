@@ -232,7 +232,7 @@ pub const COMMERCE_ROUTES: &[RouteContract] = &[
             "CART_LIMIT_EXCEEDED",
             "INVALID_QUANTITY",
             "INVALID_UUID",
-            "CART_ITEM_UNAVAILABLE",
+            "CART_ITEMS_UNAVAILABLE",
             "ZONE_UNSERVICEABLE",
             "ADDRESS_NOT_FOUND",
             "FORBIDDEN",
@@ -254,7 +254,7 @@ pub const COMMERCE_ROUTES: &[RouteContract] = &[
             "INVALID_IDEMPOTENCY_KEY",
             "EMPTY_CART",
             "STORE_CLOSED",
-            "CART_ITEM_UNAVAILABLE",
+            "CART_ITEMS_UNAVAILABLE",
             "ZONE_UNSERVICEABLE",
             "DELIVERY_MIN_ORDER_NOT_MET",
             "ADDRESS_NOT_FOUND",
@@ -913,9 +913,17 @@ pub const KNOWN_CONTRACT_GAPS: &[ContractGap] = &[
     },
     ContractGap {
         id: "Q-3",
-        current_rust: "Quote and checkout emit 422 CART_ITEM_UNAVAILABLE; recorded canonical code is CART_ITEMS_UNAVAILABLE (plural).",
-        required_resolution: "Record unavailable-items error-code discrepancy for M5-T04/T07; unchanged here.",
-        owner_gate: "OPEN — RECORDED",
+        // Historical T08.1 baseline (2026-12-06): quote and checkout emitted
+        // 422 CART_ITEM_UNAVAILABLE (singular) with an empty details map.
+        // Resolved 2026-12-11 under owner decision D-03 (M5 owner decision
+        // register §6.6): both paths now emit the canonical plural
+        // 422 CART_ITEMS_UNAVAILABLE — quote with the first unavailable item's
+        // first issue message plus issue_code/product_id details, checkout
+        // with the first issue message only (services/pricing.rs and
+        // services/checkout.rs).
+        current_rust: "Quote and checkout emit 422 CART_ITEMS_UNAVAILABLE (plural, D-03); quote carries the first unavailable item's first issue message with issue_code/product_id details, checkout the first issue message without details.",
+        required_resolution: "RESOLVED under D-03: canonical plural contract implemented at the resolving HEAD; historical singular behavior preserved in this comment.",
+        owner_gate: "RESOLVED — D-03 APPROVED (owner, 2026-12-11)",
     },
     ContractGap {
         id: "OPENAPI-ITEM-ROUTES",

@@ -1029,11 +1029,17 @@ async fn pg18_m5_chk02_address_zone_unavailable_and_coupon_errors() {
     let unavailable_envelope = expect_error(
         unavailable_response,
         StatusCode::UNPROCESSABLE_ENTITY,
-        "CART_ITEM_UNAVAILABLE",
+        "CART_ITEMS_UNAVAILABLE",
     )
     .await;
+    // Q-3 (D-03): the checkout carries the first unavailable item's first
+    // issue message only — the details map stays empty.
+    assert_eq!(
+        unavailable_envelope.error.message,
+        format!("{} is no longer available.", seed.storefront.topping.name)
+    );
     assert!(unavailable_envelope.error.details.is_empty());
-    assert_no_checkout_residue(&srv.pool, "CART_ITEM_UNAVAILABLE").await;
+    assert_no_checkout_residue(&srv.pool, "CART_ITEMS_UNAVAILABLE").await;
 
     let no_topping_items = vec![cart_item(&seed, 2, false)];
     let missing_coupon = checkout_request(

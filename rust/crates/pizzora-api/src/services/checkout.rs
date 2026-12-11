@@ -129,10 +129,16 @@ impl CheckoutService {
         CartValidation::ensure_catalog_fk_references(&merged_items, &lookup)?;
         ensure_half_and_half_config_matches(&merged_items, &lookup)?;
         let evaluated = CartValidation::evaluate_cart(&merged_items, &lookup)?;
-        if !evaluated.all_available {
+        if let Some(first_unavailable) = evaluated.items.iter().find(|item| !item.is_available) {
+            // Q-3 (D-03): plural code with the first unavailable item's first
+            // issue message and no details (Kotlin CheckoutService parity).
+            let issue = first_unavailable
+                .issues
+                .first()
+                .ok_or_else(ApiError::internal)?;
             return Err(ApiError::unprocessable(
-                "CART_ITEM_UNAVAILABLE",
-                "One or more items in your cart are currently unavailable.",
+                "CART_ITEMS_UNAVAILABLE",
+                issue.message.as_str(),
             ));
         }
 
