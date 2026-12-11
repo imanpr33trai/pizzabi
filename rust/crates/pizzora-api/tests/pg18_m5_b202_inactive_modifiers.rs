@@ -55,6 +55,15 @@ impl ModifierKind {
         }
     }
 
+    fn inactive_hard_message(self) -> &'static str {
+        match self {
+            Self::Cheese => "Cheese Inactive Cheese is currently unavailable.",
+            Self::Sauce => "Sauce Inactive Sauce is currently unavailable.",
+            Self::StandardTopping => "Standard topping Inactive Standard is currently unavailable.",
+            Self::HalfAndHalf => "Half-and-half config Inactive Split is currently unavailable.",
+        }
+    }
+
     fn soft_placeholder(self) -> &'static str {
         match self {
             Self::Cheese => "Selected cheese",
@@ -139,22 +148,12 @@ async fn expect_error(
     envelope
 }
 
-async fn expect_inactive_hard_classification(response: reqwest::Response, kind: ModifierKind) {
-    // B-20.2 makes the present-but-inactive row visible to core. The existing
-    // API DomainError conversion then uses its generic 400 envelope while the
-    // Display payload retains core's canonical code and resolved row name.
-    // Changing that global envelope mapping is outside this loader-only task.
-    let envelope = expect_error(response, StatusCode::BAD_REQUEST, "VALIDATION_ERROR").await;
-    assert!(
-        envelope
-            .error
-            .message
-            .starts_with(&format!("{}: ", kind.inactive_code())),
-        "{kind:?}: canonical core code missing from error message: {envelope:?}"
-    );
-    assert!(
-        envelope.error.message.contains(kind.row_name()),
-        "{kind:?}: resolved inactive row name missing from error message: {envelope:?}"
+async fn expect_inactive_hard_error(response: reqwest::Response, kind: ModifierKind) {
+    let envelope = expect_error(response, StatusCode::BAD_REQUEST, kind.inactive_code()).await;
+    assert_eq!(
+        envelope.error.message,
+        kind.inactive_hard_message(),
+        "{kind:?}: hard error must contain core's resolved inactive-row message"
     );
 }
 
@@ -452,18 +451,18 @@ async fn pg18_m5_b202_inactive_modifiers_reach_core_classification_across_entry_
         let foreign = cart_item(&seed, 1, kind, &fixture, true);
 
         let put = put_cart(&srv, &seed, &inactive).await;
-        expect_inactive_hard_classification(put, kind).await;
+        expect_inactive_hard_error(put, kind).await;
         let put = put_cart(&srv, &seed, &foreign).await;
         expect_error(put, StatusCode::BAD_REQUEST, kind.foreign_code()).await;
 
         let inactive_quote = quote(&srv, &seed, &inactive).await;
-        expect_inactive_hard_classification(inactive_quote, kind).await;
+        expect_inactive_hard_error(inactive_quote, kind).await;
         let foreign_quote = quote(&srv, &seed, &foreign).await;
         expect_error(foreign_quote, StatusCode::BAD_REQUEST, kind.foreign_code()).await;
 
         let inactive_checkout =
             checkout(&srv, &seed, &inactive, &format!("{kind:?}-inactive")).await;
-        expect_inactive_hard_classification(inactive_checkout, kind).await;
+        expect_inactive_hard_error(inactive_checkout, kind).await;
         let foreign_checkout = checkout(&srv, &seed, &foreign, &format!("{kind:?}-foreign")).await;
         expect_error(
             foreign_checkout,
@@ -472,16 +471,11 @@ async fn pg18_m5_b202_inactive_modifiers_reach_core_classification_across_entry_
         )
         .await;
 
-        // Soft validation resolves inactive rows by name and foreign rows by
-        // placeholder. The existing API half-config pre-check rejects an
-        // inactive config before soft evaluation; this is distinct from B-20.1's
-        // exact-array comparison, which these fixtures satisfy.
+        // Soft validation resolves every inactive modifier kind by name and
+        // every foreign reference by placeholder. Inactive half configs reach
+        // soft evaluation without invoking B-20.1's active-config array rule.
         let validate = validate_cart(&srv, &seed, &inactive).await;
-        if kind == ModifierKind::HalfAndHalf {
-            expect_error(validate, StatusCode::BAD_REQUEST, kind.inactive_code()).await;
-        } else {
-            expect_soft_unavailable(validate, kind, kind.row_name()).await;
-        }
+        expect_soft_unavailable(validate, kind, kind.row_name()).await;
         let validate = validate_cart(&srv, &seed, &foreign).await;
         expect_soft_unavailable(validate, kind, kind.soft_placeholder()).await;
 

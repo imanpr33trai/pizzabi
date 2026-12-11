@@ -897,9 +897,9 @@ pub const KNOWN_CONTRACT_GAPS: &[ContractGap] = &[
         id: "B-20.2",
         // Historical T08.1 baseline: before D-04B implementation, the validation
         // loader used active-only SQL and inactive rows surfaced as *_NOT_IN_PRODUCT.
-        current_rust: "IMPLEMENTED AT B-20.2 HEAD under owner decision D-04B: load_extended_catalog_ref_lookup now retains inactive-but-existing cheese, sauce, standard-topping, and half-config rows so core produces canonical *_UNAVAILABLE outcomes; public catalog display remains separately active-only.",
-        required_resolution: "Loader reconciliation and the focused B-20.2 live inactive-versus-foreign matrix are implemented; the authorized serial live run passed 2/0. Historical active-only divergence is preserved above; the pre-existing hard-path DomainError envelope limitation is recorded in the B-20.2 evidence for independent review.",
-        owner_gate: "APPROVED — D-04B IMPLEMENTED AND LIVE-VERIFIED; INDEPENDENT REVIEW PENDING",
+        current_rust: "IMPLEMENTED AT B-20.2 CORRECTION HEAD under owner decision D-04B: the extended loader retains inactive rows; replace/quote/checkout return direct 400 canonical *_UNAVAILABLE codes with resolved names; validate returns 200 soft issues for all four inactive kinds including half configs; public display remains separately active-only.",
+        required_resolution: "Corrected behavior is live-verified: focused inactive-versus-foreign matrix 2/0 and reconciled pre-existing cart-validation matrix 3/0. Historical active-only divergence is preserved above; independent re-review remains pending.",
+        owner_gate: "APPROVED — D-04B CORRECTIONS VERIFIED; INDEPENDENT RE-REVIEW PENDING",
     },
     ContractGap {
         id: "Q-1",

@@ -536,10 +536,10 @@ pub fn ensure_half_and_half_config_matches(
             ));
         }
         if !config.is_active {
-            return Err(ApiError::validation(
-                "HALF_AND_HALF_UNAVAILABLE",
-                "Selected half-and-half config is currently unavailable.",
-            ));
+            // Writes have already been rejected by core FK validation. Direct
+            // validation must reach soft evaluation, and the exact-array rule
+            // applies only to active configs.
+            continue;
         }
         if item.half_and_half_left_topping_ids != config.left_topping_ids
             || item.half_and_half_right_topping_ids != config.right_topping_ids

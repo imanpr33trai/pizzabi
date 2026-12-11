@@ -10,12 +10,12 @@
 //! half-and-half), distinguishing soft validation issues from hard-write
 //! errors and inactive-existing from foreign references.
 //!
-//! Current B-20 divergences are recorded, not changed or endorsed:
-//! B-20.2's active-only modifier lookup makes inactive-existing extended
-//! modifiers fail hard writes with `*_NOT_IN_PRODUCT` (400) instead of the
-//! canonical `*_UNAVAILABLE` (422), and B-20.1's exact-config rule rejects
-//! mismatched half-and-half arrays with `HALF_AND_HALF_TOPPING_MISMATCH`.
-//! Four-entry-point parity (M5-VAL-05) remains gated and is not claimed.
+//! B-20.2 reconciliation is asserted here: inactive-existing extended
+//! modifiers fail hard writes with direct `*_UNAVAILABLE` (400) and resolved
+//! row names, while soft validation returns canonical issues with those names.
+//! Foreign references remain distinguishable. B-20.1's exact-config rule is
+//! covered independently with `HALF_AND_HALF_TOPPING_MISMATCH`.
+//! Four-entry-point parity (M5-VAL-05) remains a separate verification gate.
 
 mod common;
 
@@ -31,7 +31,11 @@ use reqwest::StatusCode;
 use serde_json::Value;
 use uuid::Uuid;
 
-async fn expect_error(response: reqwest::Response, status: StatusCode, code: &str) {
+async fn expect_error(
+    response: reqwest::Response,
+    status: StatusCode,
+    code: &str,
+) -> pizzora_api::error::ApiErrorEnvelope {
     let actual = response.status();
     let body = response.bytes().await.expect("error body");
     let envelope: pizzora_api::error::ApiErrorEnvelope = serde_json::from_slice(&body)
@@ -43,6 +47,7 @@ async fn expect_error(response: reqwest::Response, status: StatusCode, code: &st
         });
     assert_eq!(actual, status, "unexpected status for {code}: {envelope:?}");
     assert_eq!(envelope.error.code, code, "unexpected error code");
+    envelope
 }
 
 fn item(
@@ -544,10 +549,7 @@ async fn pg18_m5_val02_validate_soft_issue_matrix() {
                 ..base.clone()
             },
             "CHEESE_UNAVAILABLE",
-            // B-20.2's active-only lookup hides the inactive row, so the soft
-            // message is the placeholder rather than the row's name — identical
-            // to a foreign reference.
-            "Selected cheese".to_owned(),
+            format!("Smoked-{tag}"),
         ),
         (
             "foreign cheese".to_owned(),
@@ -565,7 +567,7 @@ async fn pg18_m5_val02_validate_soft_issue_matrix() {
                 ..base.clone()
             },
             "SAUCE_UNAVAILABLE",
-            "Selected sauce".to_owned(),
+            format!("Pesto-{tag}"),
         ),
         (
             "foreign sauce".to_owned(),
@@ -583,7 +585,7 @@ async fn pg18_m5_val02_validate_soft_issue_matrix() {
                 ..base.clone()
             },
             "STANDARD_TOPPING_UNAVAILABLE",
-            "Selected standard topping".to_owned(),
+            format!("Jalapeno-{tag}"),
         ),
         (
             "foreign standard topping".to_owned(),
@@ -603,10 +605,7 @@ async fn pg18_m5_val02_validate_soft_issue_matrix() {
                 ..base.clone()
             },
             "HALF_AND_HALF_UNAVAILABLE",
-            // Same B-20.2 placeholder behavior for an inactive config: the
-            // exact-config pre-check is skipped for inactive/absent configs,
-            // and the soft issue uses the placeholder name.
-            "Selected half-and-half".to_owned(),
+            format!("SplitOff-{tag}"),
         ),
         (
             "foreign half-and-half config".to_owned(),
@@ -843,7 +842,7 @@ async fn pg18_m5_val02_replace_hard_write_matrix() {
     );
 
     // ---- B-20.2: inactive-existing extended modifiers fail hard writes with
-    // *_NOT_IN_PRODUCT (400) instead of the canonical *_UNAVAILABLE (422) ----
+    // direct canonical *_UNAVAILABLE codes (400) and resolved row names ----
     let inactive_cheese_write = put_cart(
         &srv,
         token,
@@ -853,12 +852,16 @@ async fn pg18_m5_val02_replace_hard_write_matrix() {
         }],
     )
     .await;
-    expect_error(
+    let envelope = expect_error(
         inactive_cheese_write,
         StatusCode::BAD_REQUEST,
-        "CHEESE_NOT_IN_PRODUCT",
+        "CHEESE_UNAVAILABLE",
     )
     .await;
+    assert_eq!(
+        envelope.error.message,
+        format!("Cheese Smoked-{tag} is currently unavailable.")
+    );
 
     let inactive_sauce_write = put_cart(
         &srv,
@@ -869,12 +872,16 @@ async fn pg18_m5_val02_replace_hard_write_matrix() {
         }],
     )
     .await;
-    expect_error(
+    let envelope = expect_error(
         inactive_sauce_write,
         StatusCode::BAD_REQUEST,
-        "SAUCE_NOT_IN_PRODUCT",
+        "SAUCE_UNAVAILABLE",
     )
     .await;
+    assert_eq!(
+        envelope.error.message,
+        format!("Sauce Pesto-{tag} is currently unavailable.")
+    );
 
     let inactive_standard_write = put_cart(
         &srv,
@@ -885,12 +892,16 @@ async fn pg18_m5_val02_replace_hard_write_matrix() {
         }],
     )
     .await;
-    expect_error(
+    let envelope = expect_error(
         inactive_standard_write,
         StatusCode::BAD_REQUEST,
-        "STANDARD_TOPPING_NOT_IN_PRODUCT",
+        "STANDARD_TOPPING_UNAVAILABLE",
     )
     .await;
+    assert_eq!(
+        envelope.error.message,
+        format!("Standard topping Jalapeno-{tag} is currently unavailable.")
+    );
 
     let inactive_config_write = put_cart(
         &srv,
@@ -903,16 +914,19 @@ async fn pg18_m5_val02_replace_hard_write_matrix() {
         }],
     )
     .await;
-    expect_error(
+    let envelope = expect_error(
         inactive_config_write,
         StatusCode::BAD_REQUEST,
-        "HALF_AND_HALF_CONFIG_NOT_IN_PRODUCT",
+        "HALF_AND_HALF_UNAVAILABLE",
     )
     .await;
+    assert_eq!(
+        envelope.error.message,
+        format!("Half-and-half config SplitOff-{tag} is currently unavailable.")
+    );
 
-    // Foreign extended modifiers produce the identical hard-write codes: the
-    // active-only lookup makes inactive-existing and foreign rows
-    // indistinguishable here (the B-20.2 divergence, recorded not endorsed).
+    // Foreign extended modifiers retain their distinct hard-write codes, so
+    // inactive-existing and foreign rows remain distinguishable.
     let foreign_cheese_write = put_cart(
         &srv,
         token,

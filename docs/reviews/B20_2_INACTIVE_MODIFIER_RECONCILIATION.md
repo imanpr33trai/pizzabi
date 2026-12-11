@@ -2,110 +2,108 @@
 
 - **Date:** 2026-12-11
 - **Task:** B-20.2 (Implementor B)
-- **Branch / base HEAD:** `m5-b202-impl` at `7e538f1da79d28262f0350fafe864b7ee1fd3f43`
+- **Branch:** `m5-b202-impl`
+- **Original base / implementation:** `7e538f1da79d28262f0350fafe864b7ee1fd3f43` / `fc4c85dd1799da67ea929852d2433fe4b5ed72b1`
+- **Independent review:** `d7cefec5ce8a5881bfc07121734ed8345d0921ee` (`REQUEST CHANGES`)
 - **Worktree:** `/home/remote/.local/share/opencode/worktree/ea3529/m5-b202`
-- **Status:** **IMPLEMENTED; AUTHORIZED FOCUSED LIVE VERIFICATION 2/0; INDEPENDENT REVIEW PENDING.**
+- **Status:** **CORRECTIONS IMPLEMENTED AND VERIFIED; INDEPENDENT RE-REVIEW PENDING.**
 
-## 1. Approved decision and scope
+## 1. Approved decision and correction scope
 
 Owner decision D-04B approved Option A: the validation lookup retains inactive-but-existing rows so core can distinguish them from foreign references, while public catalog/menu display remains active-only. D-05 approved the containing M5 plan.
 
-The implementation is limited to the assigned loader, its divergence note, a focused live test, this task record, and this evidence report. No core behavior, migration/schema, public display query, pricing/checkout/catalog production file, B-20.1 check, shared roadmap summary, milestone, blocker register, or Android file was changed.
+The original implementation and independent review commits are preserved. The correction assignment explicitly expanded ownership to `error.rs` and `pg18_m5_cart_validation.rs` for B202-R-F01 through F03. No core behavior, migration/schema, public display query, pricing/checkout/catalog production file, B-20.1 active-config exact-array rule, shared roadmap summary, milestone, blocker register, or Android file was changed.
 
-## 2. Implementation
+## 2. Independent findings resolved
 
-`load_extended_catalog_ref_lookup` no longer applies `WHERE is_active = TRUE` to:
+### B202-R-F01 — direct canonical hard-path codes
 
-- cheeses;
-- sauces;
-- standard toppings;
-- half-and-half configs.
+`From<DomainError> for ApiError` now explicitly maps only:
 
-Each query retains `ORDER BY sort_order ASC, name ASC`. `standard_topping_order` is built from the standard-topping rows in that same order, so inactive rows now remain available to core soft views in canonical order without a separate ordering change.
+- `CheeseUnavailable`;
+- `SauceUnavailable`;
+- `StandardToppingUnavailable`;
+- `HalfAndHalfUnavailable`.
 
-Public menu/modifier display continues to use the separate active-only queries in `services/catalog.rs`; those queries were not edited.
+Each delegates to `ApiError::validation(code, message)`, producing HTTP 400 with the direct canonical `error.code` and core's resolved-row message. The generic fallback, nested envelope, details shape, and every other domain-error mapping remain unchanged.
 
-## 3. Files changed
+### B202-R-F02 — inactive half config uses soft validate
 
-- `rust/crates/pizzora-api/src/services/cart.rs` — removed the four active-only validation-loader filters and documented validation/display separation.
-- `rust/crates/pizzora-api/tests/common/m5/contract.rs` — updated only the B-20.2 divergence entry; live verification is explicitly pending.
-- `rust/crates/pizzora-api/tests/pg18_m5_b202_inactive_modifiers.rs` — new two-test live matrix (both ignored by default).
-- `docs/roadmap/tasks/B-20.2.md` — status, checklist, and status history.
+`ensure_half_and_half_config_matches` now uses `continue` for an inactive config. This is the smallest source-supported correction:
+
+- replace/quote/checkout still call core FK validation first, so inactive configs fail there with direct 400 `HALF_AND_HALF_UNAVAILABLE` and the resolved name;
+- direct validate skips the hard helper rejection and reaches soft evaluation, returning 200 with a `HALF_AND_HALF_UNAVAILABLE` issue;
+- the exact-array comparison is skipped for inactive configs and remains unchanged for active configs;
+- missing/foreign and wrong-product behavior is unchanged.
+
+### B202-R-F03 — pre-existing live matrix reconciled
+
+`pg18_m5_cart_validation.rs` now asserts:
+
+- inactive hard writes return direct 400 `CHEESE_UNAVAILABLE`, `SAUCE_UNAVAILABLE`, `STANDARD_TOPPING_UNAVAILABLE`, and `HALF_AND_HALF_UNAVAILABLE`;
+- each hard error message exactly matches core's resolved-row message;
+- inactive soft cases name `Smoked-{tag}`, `Pesto-{tag}`, `Jalapeno-{tag}`, and `SplitOff-{tag}` rather than placeholders;
+- inactive half validate returns the soft issue even with the case's non-exact half arrays;
+- foreign references, read-only behavior, exact active-config mismatch behavior, and no-residue assertions remain intact.
+
+Stale header and hard/soft comments were updated to the canonical 400 direct-code behavior. The focused suite now applies the same exact assertions and requires soft 200 inactive-half validation.
+
+## 3. Loader and public display
+
+`load_extended_catalog_ref_lookup` does not apply `WHERE is_active = TRUE` to cheeses, sauces, standard toppings, or half-and-half configs. Each query retains `ORDER BY sort_order ASC, name ASC`. `standard_topping_order` is built from those rows in the same order.
+
+Public menu/modifier display continues to use separate active-only queries in `services/catalog.rs`; those queries were not edited.
+
+## 4. Correction files changed
+
+- `rust/crates/pizzora-api/src/error.rs` — four explicit inactive-variant mappings.
+- `rust/crates/pizzora-api/src/services/cart.rs` — original loader reconciliation plus inactive-config soft-validate correction.
+- `rust/crates/pizzora-api/tests/pg18_m5_b202_inactive_modifiers.rs` — exact direct-code/message and soft-half assertions.
+- `rust/crates/pizzora-api/tests/pg18_m5_cart_validation.rs` — reconciled all stale inactive expectations and comments.
+- `rust/crates/pizzora-api/tests/common/m5/contract.rs` — corrected B-20.2 behavior and verification record.
+- `docs/roadmap/tasks/B-20.2.md` — corrected checklist, acceptance evidence, and status history.
 - `docs/reviews/B20_2_INACTIVE_MODIFIER_RECONCILIATION.md` — this report.
 
-## 4. Added live coverage
+The reviewer-authored `docs/reviews/B20_2_INDEPENDENT_REVIEW.md` remains unmodified.
 
-### Four entry points × four modifier kinds × inactive/foreign
-
-The first test covers cheese, sauce, standard topping, and half-and-half config through cart replace, validate, quote, and checkout. It also asserts rejected writes/checkouts leave zero cart items and zero orders.
-
-Expected behavior captured by the test at this HEAD:
+## 5. Verified behavior matrix
 
 | Path | Inactive-but-existing row | Foreign row |
 |---|---|---|
-| Cart replace | Core canonical `*_UNAVAILABLE` classification and resolved row name in the error message; existing API conversion emits `400 VALIDATION_ERROR` | `400` with canonical `*_NOT_IN_PRODUCT` / `HALF_AND_HALF_CONFIG_NOT_IN_PRODUCT` |
-| Quote | Same core classification and existing `400 VALIDATION_ERROR` envelope | Same canonical foreign 400 code |
-| Checkout | Same core classification and existing `400 VALIDATION_ERROR` envelope | Same canonical foreign 400 code |
-| Validate — cheese/sauce/standard topping | `200` soft `*_UNAVAILABLE` issue naming the resolved inactive row | `200` soft `*_UNAVAILABLE` issue with the canonical placeholder |
-| Validate — half config | Existing API config pre-check returns `400 HALF_AND_HALF_UNAVAILABLE` before soft evaluation | `200` soft `HALF_AND_HALF_UNAVAILABLE` issue with placeholder |
+| Cart replace | 400 direct canonical `*_UNAVAILABLE`; exact resolved-row message | 400 canonical `*_NOT_IN_PRODUCT` / `HALF_AND_HALF_CONFIG_NOT_IN_PRODUCT` |
+| Quote | Same direct 400 canonical code/message | Same canonical foreign 400 code |
+| Checkout | Same direct 400 canonical code/message | Same canonical foreign 400 code |
+| Validate — all four kinds | 200 soft `*_UNAVAILABLE` issue naming the resolved inactive row | 200 soft `*_UNAVAILABLE` issue with canonical placeholder |
 
-The half-config fixtures use the exact configured left/right arrays, so B-20.1's exact-array rule does not mask the inactive/foreign result.
+Rejected writes/checkouts leave zero cart items and zero orders. Public-menu tests prove active rows remain visible and inactive rows remain excluded before and after deactivation. Persisted soft views resolve all four deactivated modifier kinds by name, and standard toppings remain in `sort_order ASC, name ASC` order with the deactivated `sort_order=0` row before the active `sort_order=2` row.
 
-### Public display and soft views
+## 6. Commands and results
 
-The second test:
-
-1. Proves all four public product-modifier collections include active rows and exclude inactive rows.
-2. Temporarily activates selected rows, persists a cart containing every modifier kind and two standard toppings, then deactivates exactly those persisted rows.
-3. Proves public menu queries still exclude the deactivated rows while retaining active rows.
-4. Proves persisted soft views resolve the deactivated cheese, sauce, standard topping, and half config by their real names with `is_available=false`.
-5. Proves the standard-topping view order is catalog `sort_order ASC, name ASC`: the deactivated row at `sort_order=0` remains before the active row at `sort_order=2`.
-
-## 5. Commands and results
-
-All commands ran from `/home/remote/.local/share/opencode/worktree/ea3529/m5-b202/rust` unless noted.
+Commands ran from `/home/remote/.local/share/opencode/worktree/ea3529/m5-b202/rust` unless noted.
 
 | Command | Result |
 |---|---|
-| `cargo test -p pizzora-api --test pg18_m5_b202_inactive_modifiers --all-features --locked --no-run` | **PASS** — focused test compiles; this is not live execution |
 | `cargo fmt --all -- --check` | **PASS** — no diff, exit 0 |
 | `cargo clippy --workspace --all-targets -- -D warnings` | **PASS** — exit 0 |
-| `cargo test --workspace` | **PASS** — **155 passed / 0 failed / 92 ignored across 50 groups**; baseline 155/0/90 across 49 changed only by the two new ignored live tests and their new test binary |
+| `cargo test --workspace --all-features --locked` | **PASS** — **155 passed / 0 failed / 92 ignored across 50 groups** |
+| `DATABASE_URL='postgres://pizzora_it_admin:pizzora_it_local_disposable@127.0.0.1:5432/pizzora_admin' cargo test -p pizzora-api --test pg18_m5_b202_inactive_modifiers --all-features --locked -- --ignored --test-threads=1` | **PASS** — **2 passed / 0 failed**, 1.49s |
+| `DATABASE_URL='postgres://pizzora_it_admin:pizzora_it_local_disposable@127.0.0.1:5432/pizzora_admin' cargo test -p pizzora-api --test pg18_m5_cart_validation --all-features --locked -- --ignored --test-threads=1` | **PASS** — **3 passed / 0 failed**, 2.28s |
+| `git diff --check` (worktree root) | **PASS** — exit 0 |
 
-The hermetic run includes `validation_rejects_inactive_and_foreign_modifiers` and the other existing core vectors; all passed.
+The hermetic run includes `validation_rejects_inactive_and_foreign_modifiers` and all other existing core vectors. The existing live run passes `pg18_m5_val01_validate_is_read_only`, `pg18_m5_val02_replace_hard_write_matrix`, and `pg18_m5_val02_validate_soft_issue_matrix`.
 
-## 6. Authorized live execution and cleanup
+## 7. Live environment and cleanup
 
-Orchestrator `w1:p3` granted a serial live slot for only the new focused suite. The environment was PostgreSQL 18.7 at `127.0.0.1:5432`, using the authorized disposable admin role/database. No other live suite was run.
+- Live identity: PostgreSQL 18.7 at `127.0.0.1:5432`, admin database `pizzora_admin`, role `pizzora_it_admin`.
+- The live slot was used only after formatting, Clippy, and the hermetic workspace test passed.
+- Both live suites ran serially with `--ignored --test-threads=1`; no other live suite was run.
+- Preflight `SELECT datname FROM pg_database WHERE datname LIKE 'pizzora_it_%' ORDER BY datname` returned zero rows.
+- After both suites, the only leftover was `pizzora_it_4e10f13e2515`.
+- Exact-name cleanup terminated zero remaining backends and successfully executed `DROP DATABASE "pizzora_it_4e10f13e2515"`.
+- The final identical query returned zero rows. `pizzora_admin` and the role were not altered or dropped.
 
-Command from `rust/`:
+## 8. Remaining boundary
 
-```bash
-DATABASE_URL='postgres://pizzora_it_admin:pizzora_it_local_disposable@127.0.0.1:5432/pizzora_admin' \
-  cargo test -p pizzora-api --test pg18_m5_b202_inactive_modifiers \
-  --all-features --locked -- --ignored --test-threads=1 --nocapture
-```
-
-Result: **2 passed / 0 failed / 0 ignored** in 1.50 seconds:
-
-- `pg18_m5_b202_inactive_modifiers_reach_core_classification_across_entry_points` — **PASS**;
-- `pg18_m5_b202_public_menu_stays_active_only_and_soft_views_show_inactive_rows` — **PASS**.
-
-Disposable-database evidence:
-
-1. Pre-run `SELECT datname FROM pg_database WHERE datname LIKE 'pizzora_it_%' ORDER BY datname` returned no rows.
-2. Post-run the same query returned only `pizzora_it_5932da584f1a`.
-3. Exact-name cleanup terminated zero remaining backends and executed `DROP DATABASE "pizzora_it_5932da584f1a"` successfully.
-4. Final identical query returned no rows; zero `pizzora_it_%` databases remain.
-
-## 7. Limitations requiring coordination
-
-1. **Only the authorized focused live suite was run.** Its two tests and all offline gates pass. No claim is made for any other live suite.
-2. **Pre-existing hard-path envelope mapping is not canonical-code parity.** Core now receives inactive rows and returns its canonical `CheeseUnavailable`/`SauceUnavailable`/`StandardToppingUnavailable`/`HalfAndHalfUnavailable` variants. `From<DomainError> for ApiError` currently funnels those variants into `400 VALIDATION_ERROR`, with the canonical code and resolved row name in the message. Surfacing the canonical code directly as `error.code` would require a global `error.rs` mapping change outside the assigned file scope; no such change is claimed here.
-3. **Existing inactive half-config validate pre-check remains unchanged.** Once the loader retains an inactive config, the existing API-level `ensure_half_and_half_config_matches` returns `400 HALF_AND_HALF_UNAVAILABLE` on validate before soft evaluation. B-20.1 was not edited.
-4. **Older T03 live pins require orchestrator-managed reconciliation.** `pg18_m5_cart_validation.rs` deliberately records pre-B-20.2 behavior (`*_NOT_IN_PRODUCT` for inactive hard writes and placeholder soft messages). It was not edited or run under this task's file scope/live grant. A broader live run must coordinate updating those stale divergence pins rather than treating them as proof that D-04B failed.
-5. These limitations are presented for independent review, not waived by the green focused result.
-
-## 8. Finalization
-
-Final offline gates are rerun after recording the live evidence. With those gates and the focused live suite green, the five owned files are committed on `m5-b202-impl`; the exact commit hash is included in the orchestrator completion report. No push is performed.
+- Independent re-review and owner acceptance are still pending; the green implementation evidence is not presented as either approval.
+- Only the two explicitly authorized live suites are claimed. No broader live-matrix or shared-roadmap status claim is made.
+- The original commits and reviewer findings remain in history for traceability. The correction is committed separately on `m5-b202-impl`, and its exact hash is included in the orchestrator report. No push is performed.
