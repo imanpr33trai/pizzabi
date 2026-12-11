@@ -159,6 +159,12 @@ impl From<DomainError> for ApiError {
             DomainError::InvalidObjectKey(message) => {
                 Self::validation("INVALID_OBJECT_KEY", message)
             }
+            DomainError::CheeseUnavailable { code, message }
+            | DomainError::SauceUnavailable { code, message }
+            | DomainError::StandardToppingUnavailable { code, message }
+            | DomainError::HalfAndHalfUnavailable { code, message } => {
+                Self::validation(code, message)
+            }
             other => Self::validation("VALIDATION_ERROR", other.to_string()),
         }
     }
