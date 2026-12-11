@@ -1,7 +1,7 @@
 # Project Status
 
-Last roadmap update: **2026-12-11** (owner decisions D-01…D-05 approved; Q-3 implementation, independent review, and final integration verification)
-Snapshot type: **Q-3 accepted on stable 1.100.1 with hermetic 155/0/93 across 50 groups and focused live 12/0 on disposable PostgreSQL 18.7; B-20.2 active**
+Last roadmap update: **2026-12-11** (B-20.2 corrections independently accepted and final merged verification)
+Snapshot type: **Q-3 and B-20.2 accepted on stable 1.100.1; merged hermetic 155/0/95 across 51 groups and selected live 33/0 on disposable PostgreSQL 18.7; B-20.1 next**
 
 ## Current phase
 
@@ -9,10 +9,11 @@ Snapshot type: **Q-3 accepted on stable 1.100.1 with hermetic 155/0/93 across 50
 
 - **Latest integration commit:** `e85be0163208632994dd9dfc7c75ffd6ea3bac04` — `merge: reconcile M5-T07 cycle and stable-toolchain cleanup` (pushed to `origin/rust-m4-auth`).
 - **Q-3 accepted integration:** implementation `4eadf47` plus independent review `03865ff` fast-forwarded onto `rust-m4-auth`; final orchestrator evidence is [M5_Q3_ACCEPTANCE_AND_VERIFICATION.md](../reviews/M5_Q3_ACCEPTANCE_AND_VERIFICATION.md). The owner-decision register was separately committed and pushed as `7e538f1`.
+- **B-20.2 accepted integration:** implementation `fc4c85d`, initial `REQUEST CHANGES` review `d7cefec`, correction `91d11a`, and independent re-review **ACCEPT** `a119fcdc` merged at `fe8ac50f038ff5256e9c589469fb898ad2b17ab1`. Final evidence: [M5_B20_2_ACCEPTANCE_AND_VERIFICATION.md](../reviews/M5_B20_2_ACCEPTANCE_AND_VERIFICATION.md).
 - **Active milestone:** [M5 — Catalog, Cart and Commerce APIs](milestones/M5.md), verification and gap closure of the existing Rust commerce surface.
 - **Current accepted milestone:** [M4 — Custom Authentication Consolidation and Hardening](milestones/M4.md). The current owner baseline supplied for this roadmap records M4.1–M4.9 as accepted and closed. Older reports that say “awaiting owner acceptance” remain unmodified historical records.
-- **Current next task:** complete [B-20.2](tasks/B-20.2.md), then [B-20.1](tasks/B-20.1.md), then the D-01 zero-total documentation and ZT-A tests. Owner decisions D-01…D-05 are approved in [M5_OWNER_DECISION_REGISTER.md](M5_OWNER_DECISION_REGISTER.md). **Q-3 is `COMPLETED`** with implementation `4eadf47`, independent **ACCEPT** `03865ff`, hermetic **155/0/93 across 50 groups**, and focused live **12/0**. M5-T07 remains `IN_PROGRESS` for B-20, D-01 evidence, and UD-10; worker Phase 2 is not authorized.
-- **M5 implementation state:** the hermetic foundation, accepted T01–T07 current-contract evidence, and **Q-3's plural unavailable-item contract** are in place. Q-3 was implemented by Implementor A, independently reviewed **ACCEPT** by `w1:p2`, fast-forwarded through `03865ff`, and finally verified by the orchestrator with hermetic **155/0/93 across 50 groups**, focused live **12/0**, and fmt/Clippy exit 0. The disposable PG 18.7 environment was restored after a sandbox reset and cleaned to zero `pizzora_it_%` databases. B-20.2 is active; B-20.1/Q-1/Q-2 are ready; D-01 Option A documentation/tests are pending. No M5 completion or UD-10/UD-11 decision is claimed.
+- **Current next task:** implement and review [B-20.1](tasks/B-20.1.md), then the D-01 zero-total documentation and ZT-A tests. **Q-3 and B-20.2 are `COMPLETED`** with independent acceptance. B-20.2's original review findings were corrected at `91d11a` and independently accepted at `a119fcdc`; integration merge `fe8ac50` passed hermetic **155/0/95 across 51 groups** and selected live **33/0**. M5-T07 remains `IN_PROGRESS` for B-20.1, D-01 evidence, and UD-10; worker Phase 2 is not authorized.
+- **M5 implementation state:** the hermetic foundation, accepted T01–T07 current-contract evidence, **Q-3's plural unavailable-item contract**, and **B-20.2's inactive-modifier reconciliation** are in place. B-20.2's direct-code, inactive-half-soft-validate, and stale-matrix findings were corrected and independently re-reviewed **ACCEPT**. Final merged verification: hermetic **155/0/95 across 51 groups**, selected live **33/0**, fmt/Clippy exit 0, zero leftover test DBs. B-20.1 is next; Q-1/Q-2 are ready; D-01 Option A documentation/tests are pending. No M5 completion or UD-10/UD-11 decision is claimed.
 
 ## Verified Git snapshot
 
@@ -20,6 +21,7 @@ Snapshot type: **Q-3 accepted on stable 1.100.1 with hermetic 155/0/93 across 50
 |---|---|
 | Branch | `rust-m4-auth` |
 | Accepted Q-3 integration at verification | `03865ff` (`docs(q3): independent review - ACCEPT`), fast-forwarded after implementation `4eadf47` |
+| Accepted B-20.2 integration at verification | `fe8ac50f038ff5256e9c589469fb898ad2b17ab1` (merge preserving implementation, correction, and independent **ACCEPT** `a119fcdc`) |
 | Decision-register baseline | `7e538f1` (documentation-only, pushed to `origin/rust-m4-auth`) |
 | Roadmap closeout | Documentation-only synchronization following `03865ff`; the exact final commit and remote verification are reported with the accepted task |
 | Accepted M4 commit | `920f9418af5453ace2178dab0d1dd2b742071b71` |
@@ -193,7 +195,8 @@ Verified status distinctions: lookup-by-code `COUPON_NOT_FOUND` 422 (`DbError::U
 ## Open blockers and unresolved decisions
 
 - **M5 plan review:** **resolved 2026-12-11 (D-05 approved as written)**. Each behavior change still needs its own implementation, independent review, and evidence.
-- **B-20.1 / B-20.2:** D-04A/D-04B approved. B-20.2 is `IN_PROGRESS`; B-20.1 is `READY` next, with no overlapping `cart.rs` edits.
+- **B-20.1:** D-04A approved and `READY` next; the exact-array restriction remains to be removed with four-entry-point evidence.
+- **B-20.2:** **resolved** — independent re-review **ACCEPT** `a119fcdc`; merged hermetic **155/0/95 across 51 groups**, selected live **33/0**. Evidence: [M5_B20_2_ACCEPTANCE_AND_VERIFICATION.md](../reviews/M5_B20_2_ACCEPTANCE_AND_VERIFICATION.md).
 - **Q-1 / Q-2:** plan-approved and `READY`, but not applied and not part of the current four-task sequence.
 - **Q-3:** **resolved** — implementation `4eadf47`, independent **ACCEPT** `03865ff`, final hermetic **155/0/93 across 50 groups**, focused live **12/0**. Evidence: [M5_Q3_ACCEPTANCE_AND_VERIFICATION.md](../reviews/M5_Q3_ACCEPTANCE_AND_VERIFICATION.md).
 - **T07-ZERO-TOTAL:** D-01 Option A approved; documentation and ZT-A test evidence are pending after B-20.1. No zero-total production change is authorized.
@@ -207,4 +210,4 @@ See [BLOCKED.md](BLOCKED.md) for dependencies and work that can proceed independ
 
 ## Current handoff
 
-[M5-T08.1](tasks/M5-T08.1.md), [M5-T01](tasks/M5-T01.md), [M5-T02](tasks/M5-T02.md), and [Q-3](tasks/Q-3.md) are `COMPLETED`. Q-3's accepted integration is implementation `4eadf47` plus independent review `03865ff`; final orchestrator verification passed on 2026-12-11 with hermetic **155/0/93 across 50 groups**, focused live **12/0**, and fmt/Clippy exit 0. The earlier accepted T03/T04/T05/T06/T07 scopes remain preserved, and those parents stay `IN_PROGRESS` for their recorded gates. B-20.2 is active; B-20.1/Q-1/Q-2 are ready; D-01 Option A documentation/tests follow B-20.1. Worker Phase 2 is not authorized. **No hermetic M5 authoring remains.** Do not implement UD-10/UD-11. Full handoff and environment bootstrap recipe: [NEXT_TASK.md](NEXT_TASK.md).
+[M5-T08.1](tasks/M5-T08.1.md), [M5-T01](tasks/M5-T01.md), [M5-T02](tasks/M5-T02.md), [Q-3](tasks/Q-3.md), and [B-20.2](tasks/B-20.2.md) are `COMPLETED`. B-20.2's accepted merge `fe8ac50` passed hermetic **155/0/95 across 51 groups**, selected live **33/0**, and fmt/Clippy. Earlier accepted T03/T04/T05/T06/T07 scopes remain preserved, and those parents stay `IN_PROGRESS` for their recorded gates. B-20.1 is next; Q-1/Q-2 are ready; D-01 Option A documentation/tests follow B-20.1. Worker Phase 2 is not authorized. **No hermetic M5 authoring remains.** Do not implement UD-10/UD-11. Full handoff and environment bootstrap recipe: [NEXT_TASK.md](NEXT_TASK.md).

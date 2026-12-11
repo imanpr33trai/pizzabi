@@ -314,7 +314,7 @@ Let the validation lookup see inactive-but-existing modifier rows so core can cl
 |---|---|
 | Reconcile validation lookup (A) / accept divergence (B) | **A — reconcile** |
 
-Activated work (not started): B-20.2 implementation task under the plan approved by D-05 — four modifier kinds × four entry points, inactive-vs-foreign matrix, public-menu exclusion proof, soft-view ordering.
+Activated work **completed 2026-12-11**: implementation `fc4c85d`; initial review **REQUEST CHANGES** `d7cefec`; correction `91d11a`; independent re-review **ACCEPT** `a119fcdc`; integration merge `fe8ac50`. Final hermetic **155/0/95 across 51 groups**, selected live **33/0**, fmt/Clippy exit 0. Evidence: [M5_B20_2_ACCEPTANCE_AND_VERIFICATION.md](../reviews/M5_B20_2_ACCEPTANCE_AND_VERIFICATION.md).
 
 ## 9. D-05 — M5 plan review disposition
 
@@ -443,3 +443,4 @@ UD-10 / UD-11          ──separate owner decisions, NOT decided in this regis
 | 2026-12-11 | This owner decision register created (read-only; decisions D-01…D-05 presented for incremental owner disposition). |
 | 2026-12-11 | **Owner recorded all six dispositions (§11): D-01 Option A, D-02 close at Phase 1, D-03 reconcile, D-04A remove, D-04B reconcile, D-05 plan approved as written.** No implementation started; M5-T07 remains `IN_PROGRESS`; roadmap status files (BLOCKED.md, TASK_INDEX.md, NEXT_TASK.md, PROJECT_STATUS.md, M5.md) are to be updated only with evidence as each activated task completes. Register remains uncommitted. |
 | 2026-12-11 | **D-03/Q-3 accepted.** Implementation `4eadf47`, independent **ACCEPT** `03865ff`, final hermetic **155/0/93 across 50 groups**, focused live **12/0**. B-20.2 implementation is under independent review; B-20.1/Q-1/Q-2 are ready; D-01 documentation/tests remain pending. M5-T07 remains `IN_PROGRESS`; UD-10/UD-11 and worker Phase 2 remain untouched. |
+| 2026-12-11 | **D-04B/B-20.2 accepted.** Correction `91d11a` resolved all initial-review findings; independent re-review **ACCEPT** `a119fcdc`; merge `fe8ac50`; final hermetic **155/0/95 across 51 groups**, selected live **33/0**. B-20.1 is next; D-01 documentation/tests remain pending. M5-T07 remains `IN_PROGRESS`. |
