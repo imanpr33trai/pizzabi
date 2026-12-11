@@ -1,26 +1,27 @@
 # Project Status
 
-Last roadmap update: **2026-12-10** (M5-T07 CHK-03/06 acceptance and final all-CHK verification)
-Snapshot type: **M5-T07 current-contract checkout acceptance on disposable PostgreSQL 18.7; stable workspace 155/0/90 and selected live 72/0 verified; expiry evidence next**
+Last roadmap update: **2026-12-11** (owner decisions D-01…D-05 approved; Q-3 implementation, independent review, and final integration verification)
+Snapshot type: **Q-3 accepted on stable 1.100.1 with hermetic 155/0/93 across 50 groups and focused live 12/0 on disposable PostgreSQL 18.7; B-20.2 active**
 
 ## Current phase
 
 - **Latest integration commit:** `ea2dea2dacf37a10a2b5d2feb15dad5d68a8cd76` — `feat(rust): verify checkout inventory and cancellation lifecycle` (pushed to `origin/rust-m4-auth`).
 
 - **Latest integration commit:** `e85be0163208632994dd9dfc7c75ffd6ea3bac04` — `merge: reconcile M5-T07 cycle and stable-toolchain cleanup` (pushed to `origin/rust-m4-auth`).
+- **Q-3 accepted integration:** implementation `4eadf47` plus independent review `03865ff` fast-forwarded onto `rust-m4-auth`; final orchestrator evidence is [M5_Q3_ACCEPTANCE_AND_VERIFICATION.md](../reviews/M5_Q3_ACCEPTANCE_AND_VERIFICATION.md). The owner-decision register was separately committed and pushed as `7e538f1`.
 - **Active milestone:** [M5 — Catalog, Cart and Commerce APIs](milestones/M5.md), verification and gap closure of the existing Rust commerce surface.
 - **Current accepted milestone:** [M4 — Custom Authentication Consolidation and Hardening](milestones/M4.md). The current owner baseline supplied for this roadmap records M4.1–M4.9 as accepted and closed. Older reports that say “awaiting owner acceptance” remain unmodified historical records.
-- **Current next task:** owner decisions on `T07-ZERO-TOTAL` and the Q-3/B-20 parity scopes. [M5-T01](tasks/M5-T01.md) and [M5-T02](tasks/M5-T02.md) are `COMPLETED`; all executable current-contract [M5-T07](tasks/M5-T07.md) CHK-01..06 evidence is independently **ACCEPT** with final combined verification passed on 2026-12-10 (stable workspace **155/0/90**, selected live **72/0**), while zero-total/Q/B-20/UD-10 gates keep the task `IN_PROGRESS`; worker-driven expiry is **RESOLVED AT CURRENT-CONTRACT SCOPE** after independent Phase 1 execution review. The disposable PostgreSQL environment is provisioned and documented in [NEXT_TASK.md](NEXT_TASK.md).
-- **M5 implementation state:** the hermetic foundation ([M5-T08.1](tasks/M5-T08.1.md), `COMPLETED`), the T01/T05/T06 hermetic slices, the **live catalog verification** (T01, `COMPLETED`), the **live zone/slot verification** (T06, independently ACCEPT), the **live coupon verification** (T05, independently ACCEPT except T07 lifecycle), the **current-contract live cart verification** (T02, independently ACCEPT and completed), the **live cart validation/persistence/feature-flag verification** (T03 VAL-01–04, independently ACCEPT; VAL-05 gated), the **live quote/checkout consistency verification** (T04 QUOTE-01–03, independently ACCEPT; Q/UD gates open), **all executable current-contract live checkout verification** (T07 CHK-01..06, independently ACCEPT), and **worker-driven expiry Phase 1 evidence** (independently reproduced; Phase 2 assertion-depth gaps open) are in place. No M5 completion or UD-10/UD-11 decision is claimed.
+- **Current next task:** complete [B-20.2](tasks/B-20.2.md), then [B-20.1](tasks/B-20.1.md), then the D-01 zero-total documentation and ZT-A tests. Owner decisions D-01…D-05 are approved in [M5_OWNER_DECISION_REGISTER.md](M5_OWNER_DECISION_REGISTER.md). **Q-3 is `COMPLETED`** with implementation `4eadf47`, independent **ACCEPT** `03865ff`, hermetic **155/0/93 across 50 groups**, and focused live **12/0**. M5-T07 remains `IN_PROGRESS` for B-20, D-01 evidence, and UD-10; worker Phase 2 is not authorized.
+- **M5 implementation state:** the hermetic foundation, accepted T01–T07 current-contract evidence, and **Q-3's plural unavailable-item contract** are in place. Q-3 was implemented by Implementor A, independently reviewed **ACCEPT** by `w1:p2`, fast-forwarded through `03865ff`, and finally verified by the orchestrator with hermetic **155/0/93 across 50 groups**, focused live **12/0**, and fmt/Clippy exit 0. The disposable PG 18.7 environment was restored after a sandbox reset and cleaned to zero `pizzora_it_%` databases. B-20.2 is active; B-20.1/Q-1/Q-2 are ready; D-01 Option A documentation/tests are pending. No M5 completion or UD-10/UD-11 decision is claimed.
 
 ## Verified Git snapshot
 
 | Field | Current value |
 |---|---|
 | Branch | `rust-m4-auth` |
-| HEAD | `b9f92f7c70efefd97326bc5deb8a62dfe6267193` (M5-T07 cycle-1 integration commit) |
-| HEAD subject | `docs(m4.9): add final security report and update master plan` |
-| Upstream at inspection | `origin/rust-m4-auth` at the same HEAD |
+| Accepted Q-3 integration at verification | `03865ff` (`docs(q3): independent review - ACCEPT`), fast-forwarded after implementation `4eadf47` |
+| Decision-register baseline | `7e538f1` (documentation-only, pushed to `origin/rust-m4-auth`) |
+| Roadmap closeout | Documentation-only synchronization following `03865ff`; the exact final commit and remote verification are reported with the accepted task |
 | Accepted M4 commit | `920f9418af5453ace2178dab0d1dd2b742071b71` |
 | Tracked changes before roadmap creation | None |
 | Pre-existing untracked entries before roadmap creation | 20 with `git status -uall`: the 19 paths recorded by the M5 audit plus the untracked M5 plan |
@@ -191,9 +192,12 @@ Verified status distinctions: lookup-by-code `COUPON_NOT_FOUND` 422 (`DbError::U
 
 ## Open blockers and unresolved decisions
 
-- **M5 plan review:** the plan says planning is complete and awaiting owner review. Behavior-changing B-20/Q reconciliation must not be treated as approved merely because a proposal exists.
-- **B-20.1 / B-20.2:** Rust cart-layer divergences remain open; canonical fixtures exist in the completed T08.1 baseline.
-- **Q-1 / Q-2 / Q-3:** delivery-minimum, empty-quote, and unavailable-item contract divergences remain open; canonical fixtures exist in the completed T08.1 baseline.
+- **M5 plan review:** **resolved 2026-12-11 (D-05 approved as written)**. Each behavior change still needs its own implementation, independent review, and evidence.
+- **B-20.1 / B-20.2:** D-04A/D-04B approved. B-20.2 is `IN_PROGRESS`; B-20.1 is `READY` next, with no overlapping `cart.rs` edits.
+- **Q-1 / Q-2:** plan-approved and `READY`, but not applied and not part of the current four-task sequence.
+- **Q-3:** **resolved** — implementation `4eadf47`, independent **ACCEPT** `03865ff`, final hermetic **155/0/93 across 50 groups**, focused live **12/0**. Evidence: [M5_Q3_ACCEPTANCE_AND_VERIFICATION.md](../reviews/M5_Q3_ACCEPTANCE_AND_VERIFICATION.md).
+- **T07-ZERO-TOTAL:** D-01 Option A approved; documentation and ZT-A test evidence are pending after B-20.1. No zero-total production change is authorized.
+- **Worker expiry Phase 2:** not authorized under D-02; Phase 1 remains accepted and the six assertion-depth items are known open gaps.
 - **UD-10:** quote identity/stale-quote policy is unresolved. Option D is only a proposal.
 - **UD-11:** cart versioning/mutation/undo policy is unresolved. Option B is only a proposal.
 - **Live PostgreSQL authorization:** given by the owner on 2026-12-07 ("proceed to next task") for the M5 disposable phase; a loopback-only disposable PostgreSQL 18.7 environment is provisioned in the sandbox and documented in [NEXT_TASK.md](NEXT_TASK.md). It remains loopback-only and disposable: never production, never a production clone, `pizzora_it_%` create/drop only.
@@ -203,4 +207,4 @@ See [BLOCKED.md](BLOCKED.md) for dependencies and work that can proceed independ
 
 ## Current handoff
 
-[M5-T08.1](tasks/M5-T08.1.md) and [M5-T01](tasks/M5-T01.md) are `COMPLETED` (verified 2026-12-07). [M5-T06](tasks/M5-T06.md) reviewed live scope is independently **ACCEPT** with final combined verification passed on 2026-12-08 (hermetic **155/0/59**, selected live **38/0**); its T07-dependent lifecycle remains open and the task stays `IN_PROGRESS`. [M5-T05](tasks/M5-T05.md) reviewed live scope is independently **ACCEPT** with final combined verification passed (hermetic **155/0/63**, selected live **42/0**); its T07-dependent lifecycle remains open and the task stays `IN_PROGRESS`. [M5-T03](tasks/M5-T03.md) VAL-01–04 are independently **ACCEPT** with final combined verification passed on 2026-12-09 (hermetic **155/0/73**, selected live **55/0**); VAL-05 remains gated and the task stays `IN_PROGRESS`. [M5-T07](tasks/M5-T07.md) all executable current-contract CHK-01..06 evidence is independently **ACCEPT** with final combined verification passed on 2026-12-10 (stable workspace **155/0/90**, selected live **72/0**); worker-driven expiry Phase 1 is **RESOLVED AT CURRENT-CONTRACT SCOPE**. `T07-ZERO-TOTAL` and Q-3/B-20 parity still require owner/plan disposition. **No hermetic M5 authoring remains.** Do not implement UD-10/UD-11 or B-20/Q behavior changes without the separate gates recorded in [BLOCKED.md](BLOCKED.md). Full handoff and environment bootstrap recipe: [NEXT_TASK.md](NEXT_TASK.md).
+[M5-T08.1](tasks/M5-T08.1.md), [M5-T01](tasks/M5-T01.md), [M5-T02](tasks/M5-T02.md), and [Q-3](tasks/Q-3.md) are `COMPLETED`. Q-3's accepted integration is implementation `4eadf47` plus independent review `03865ff`; final orchestrator verification passed on 2026-12-11 with hermetic **155/0/93 across 50 groups**, focused live **12/0**, and fmt/Clippy exit 0. The earlier accepted T03/T04/T05/T06/T07 scopes remain preserved, and those parents stay `IN_PROGRESS` for their recorded gates. B-20.2 is active; B-20.1/Q-1/Q-2 are ready; D-01 Option A documentation/tests follow B-20.1. Worker Phase 2 is not authorized. **No hermetic M5 authoring remains.** Do not implement UD-10/UD-11. Full handoff and environment bootstrap recipe: [NEXT_TASK.md](NEXT_TASK.md).

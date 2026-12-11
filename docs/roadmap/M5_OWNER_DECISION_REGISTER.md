@@ -214,7 +214,7 @@ Adopt the accepted plural contract (`422 CART_ITEMS_UNAVAILABLE` with operation-
 | Adopt plural contract (A) / accept divergence (B) | **A — reconcile both paths** |
 | Approve exact detail set: quote = first-issue message + `issue_code` + `product_id`; checkout = issue message only | **Approved as stated** (per [Q-3.md](tasks/Q-3.md)) |
 
-Activated work (not started): Q-3 implementation task under the plan approved by D-05 — quote/checkout error matrix, first-issue selection evidence, hermetic + authorized live verification at exact HEAD.
+Activated work **completed 2026-12-11**: implementation `4eadf47`; independent review **ACCEPT** `03865ff`; orchestrator final hermetic **155/0/93 across 50 groups**, focused live **12/0**, fmt/Clippy exit 0. Evidence: [implementation](../reviews/M5_Q3_IMPLEMENTATION_REPORT.md), [independent review](../reviews/M5_Q3_INDEPENDENT_REVIEW.md), [orchestrator acceptance](../reviews/M5_Q3_ACCEPTANCE_AND_VERIFICATION.md).
 
 ## 7. D-04A — B-20.1: exact-config half-and-half validation reconciliation
 
@@ -442,3 +442,4 @@ UD-10 / UD-11          ──separate owner decisions, NOT decided in this regis
 | 2026-12-10 | Gate investigations completed and independently reviewed (zero-total, worker expiry Phase 1, Q-3/B-20 gap analysis); `T07-ZERO-TOTAL` ID collision reconciled; M5-T07 final combined verification passed (155/0/90 hermetic, 72/0 live). |
 | 2026-12-11 | This owner decision register created (read-only; decisions D-01…D-05 presented for incremental owner disposition). |
 | 2026-12-11 | **Owner recorded all six dispositions (§11): D-01 Option A, D-02 close at Phase 1, D-03 reconcile, D-04A remove, D-04B reconcile, D-05 plan approved as written.** No implementation started; M5-T07 remains `IN_PROGRESS`; roadmap status files (BLOCKED.md, TASK_INDEX.md, NEXT_TASK.md, PROJECT_STATUS.md, M5.md) are to be updated only with evidence as each activated task completes. Register remains uncommitted. |
+| 2026-12-11 | **D-03/Q-3 accepted.** Implementation `4eadf47`, independent **ACCEPT** `03865ff`, final hermetic **155/0/93 across 50 groups**, focused live **12/0**. B-20.2 implementation is under independent review; B-20.1/Q-1/Q-2 are ready; D-01 documentation/tests remain pending. M5-T07 remains `IN_PROGRESS`; UD-10/UD-11 and worker Phase 2 remain untouched. |
