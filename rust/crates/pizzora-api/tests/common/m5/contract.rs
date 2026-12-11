@@ -889,9 +889,13 @@ pub const KNOWN_CONTRACT_GAPS: &[ContractGap] = &[
     },
     ContractGap {
         id: "B-20.1",
-        current_rust: "ensure_half_and_half_config_matches can return HALF_AND_HALF_TOPPING_MISMATCH for arrays that differ from the config.",
-        required_resolution: "Reconcile in the separately planned B-20 task; do not change in T08.1.",
-        owner_gate: "OPEN — RECORDED",
+        // Historical T08.1 baseline (2026-12-06): ensure_half_and_half_config_matches
+        // returned HALF_AND_HALF_TOPPING_MISMATCH for arrays that differ from the
+        // config. Resolved under owner decision D-04A (register §7.6): the Rust-only
+        // exact left/right array-equality rejection is removed for active configs.
+        current_rust: "RESOLVED under D-04A: ensure_half_and_half_config_matches no longer enforces exact left/right array equality for active configs; custom config-owned half selections that differ from the preset arrays are accepted when canonical rules allow them, while HALF_AND_HALF_CONFIG_NOT_IN_PRODUCT and HALF_AND_HALF_UNAVAILABLE and all canonical half checks remain.",
+        required_resolution: "RESOLVED at the resolving HEAD: canonical acceptance implemented; historical HALF_AND_HALF_TOPPING_MISMATCH divergence preserved in this comment.",
+        owner_gate: "RESOLVED — D-04A APPROVED (owner, 2026-12-11)",
     },
     ContractGap {
         id: "B-20.2",

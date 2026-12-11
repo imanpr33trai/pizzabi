@@ -657,9 +657,13 @@ async fn pg18_m5_val02_validate_soft_issue_matrix() {
         );
     }
 
-    // The inactive half-and-half case above also demonstrates that the
-    // exact-config pre-check is skipped for inactive/absent configs (no
-    // HALF_AND_HALF_TOPPING_MISMATCH is raised on the soft path).
+    // The inactive half-and-half case above also demonstrates that the exact-config
+    // pre-check is skipped for inactive/absent configs: no
+    // HALF_AND_HALF_TOPPING_MISMATCH is raised on the soft path. The Rust-only
+    // exact-array rule itself is now removed under owner decision D-04A, so
+    // custom config-owned selections that differ from the preset arrays are
+    // accepted when canonical rules allow them, while inactive/absent configs
+    // keep the B-20.2 soft issue.
 
     // Control: a fully valid item produces no issues and a priced subtotal.
     let valid = validate(
@@ -948,25 +952,32 @@ async fn pg18_m5_val02_replace_hard_write_matrix() {
         "no additional rows are persisted by the rejected modifier writes"
     );
 
-    // ---- B-20.1: exact-config rule rejects mismatched half arrays ----
-    let mismatch = put_cart(
+    // ---- D-04A: custom config-owned half selections that differ from the
+    // preset arrays are ACCEPTED when canonical rules allow them (the Rust-only
+    // exact-array-equality rule is removed). The active config's left side is
+    // [storefront.topping]; submitting the other topping on the left is a valid
+    // custom selection, so the replace succeeds with canonical pricing.
+    let accepted = put_cart(
         &srv,
         token,
         vec![CartItemInputDto {
             half_and_half_config_id: Some(active_config.to_string()),
-            // The config's left side is [storefront.topping]; submit the other
-            // topping on the left to violate the exact-array rule.
             half_and_half_left_topping_ids: vec![second.id.clone()],
             half_and_half_right_topping_ids: vec![storefront.topping.id.clone()],
             ..base.clone()
         }],
     )
     .await;
-    expect_error(
-        mismatch,
-        StatusCode::BAD_REQUEST,
-        "HALF_AND_HALF_TOPPING_MISMATCH",
-    )
-    .await;
+    assert_eq!(accepted.status(), StatusCode::OK);
+    let accepted_dto: CartResponseDto = accepted.json().await.expect("CartResponseDto");
+    assert!(accepted_dto.all_available);
+    assert_eq!(accepted_dto.unavailable_count, 0);
+    assert_eq!(accepted_dto.items.len(), 1);
+    assert!(accepted_dto.items[0].is_available);
+    assert_eq!(accepted_dto.items[0].quantity, 1);
+    assert!(
+        accepted_dto.subtotal_paise > 0,
+        "custom selection is priced"
+    );
     assert_eq!(cart_items_for_user(&srv.pool, uid).await, 1);
 }
