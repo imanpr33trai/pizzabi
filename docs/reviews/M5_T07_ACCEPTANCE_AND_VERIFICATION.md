@@ -5,7 +5,7 @@
 **Branch:** `rust-m4-auth`
 **Base integration commit:** `55a92c6582762ec7c6cdda62b78c7a83ed74c355`
 **Cycle integration commit:** `b9f92f7c70efefd97326bc5deb8a62dfe6267193`
-**Task status:** **IN_PROGRESS** — CHK-01/02/04/05 independently ACCEPT; CHK-03/06 and Q-3/B-20 parity remain open. Owner acceptance is not separately recorded.
+**Task status:** **IN_PROGRESS** — CHK-01..06 current-contract evidence independently ACCEPT; worker-driven expiry, Q-3/B-20 parity, UD-10, and T07-ZERO-TOTAL remain open. Owner acceptance is not separately recorded.
 
 ## Implementation ownership
 
@@ -110,7 +110,72 @@ The coupon CPN-04 result includes the hardened loser assertion. The earlier matr
 
 ## Current T07 disposition
 
-- Accepted in this cycle: **CHK-01, CHK-02, CHK-04, CHK-05**.
-- Still open: **CHK-03** inventory concurrency/rollback and **CHK-06** payment failure/cancel/expiry lifecycle.
-- Q-3/B-20 parity remains a separate gated task; no quote verification is claimed under UD-10.
+- Accepted in cycle 1: **CHK-01, CHK-02, CHK-04, CHK-05**.
+- Accepted in cycle 2: **CHK-03 and CHK-06 current-contract cancellation/payment-failure release paths**.
+- Still open: worker-driven expiry lifecycle, Q-3/B-20 parity, UD-10, and the T07-ZERO-TOTAL contract/owner disposition.
 - M5-T07 remains **IN_PROGRESS** and must not be represented as completed.
+
+## Cycle 2 — CHK-03/06 acceptance and final combined verification
+
+**Independent review:** Session 2 returned **ACCEPT** for combined current-contract evidence across CHK-01..06 in [M5_T07_CHK03_06_INDEPENDENT_REVIEW.md](M5_T07_CHK03_06_INDEPENDENT_REVIEW.md).
+
+- CHK-03 inventory race suite: **3 passed / 0 failed** twice.
+- CHK-06 lifecycle suite: **2 passed / 0 failed**.
+- Combined reruns: checkout idempotency **3/0** and validation/snapshots **4/0**.
+- Commerce regression: **1 passed / 0 failed**.
+- Hermetic baseline: **17 passed / 0 failed**.
+- Stable fmt and full workspace Clippy with warnings denied: PASS.
+- Workspace: **155 passed / 0 failed / 90 ignored across 49 groups**.
+- Evidence-count correction: Session 4's report claimed **92 ignored / 50 groups**, but the reproduced authoritative count is **155/0/90 across 49 groups**, matching Session 1 and the `#[ignore]` census (review finding T07B-R-F01).
+
+### CHK-03/06 review findings
+
+| ID | Severity | Disposition |
+|---|---|---|
+| T07B-R-F01 | P3 | Session 4's hermetic count did not reproduce; roadmap and final verification use **155/0/90 across 49 groups**. No assertion or verdict was affected. |
+| T07B-R-F02 | Info | The integration landing commit adopted the CPN-04 race-loser hardening and orders-per-coupon invariant; independently verified as strengthening. |
+| T07B-R-F03 | Info | Stable toolchain component repair and unrelated non-Pizzora Cargo process were environment observations only. |
+| T07B-R-F04 | Info | Session 4's initial response-decoding failure was confined to its assigned test file; failed-run DB was dropped by exact name. |
+| T07-R-F01 (carried) | P2 | The `ZERO_ORDER_TOTAL` contract question remains open and is now registered as **T07-ZERO-TOTAL** in `BLOCKED.md`. |
+
+### Orchestrator cycle-2 final combined verification
+
+| Check | Result |
+|---|---|
+| `git diff --check` | PASS |
+| `cargo fmt --all -- --check` | PASS |
+| `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings` | PASS |
+| Workspace with all four feature flags true | **155 passed / 0 failed / 90 ignored across 49 groups** |
+| Live `pg18_m5_quote_core` | **2 passed / 0 failed** |
+| Live `pg18_m5_quote_checkout_consistency` | **3 passed / 0 failed** |
+| Live `pg18_m5_cart_core` | **2 passed / 0 failed** |
+| Live `pg18_m5_cart_persistence_concurrency` | **2 passed / 0 failed** |
+| Live `pg18_m5_cart_validation` | **3 passed / 0 failed** |
+| Live VAL-03 full + legacy | **2 passed / 0 failed** |
+| Live VAL-04 four dedicated processes | **1/0 each** |
+| Live `pg18_m5_coupons` with hardened CPN-04 | **4 passed / 0 failed** |
+| Live `pg18_m5_delivery` | **5 passed / 0 failed** |
+| Live `pg18_m5_catalog` | **5 passed / 0 failed** |
+| Live image/catalog regression | **1 passed / 0 failed** |
+| Live `pg18_m5_checkout_idempotency_residue` | **3 passed / 0 failed** |
+| Live `pg18_m5_checkout_validation_snapshots` | **4 passed / 0 failed** |
+| Live `pg18_m5_checkout_inventory_race` | **3 passed / 0 failed** |
+| Live `pg18_m5_checkout_lifecycle` | **2 passed / 0 failed** |
+| Live `pg18_realtime_ws` | **10 passed / 0 failed** |
+| Live `pg18_http_contracts` | **17 passed / 0 failed** |
+
+**Selected live matrix: 72 passed / 0 failed.** This does not claim execution of every ignored workspace test.
+
+### Cycle-2 live isolation and cleanup
+
+- Pre-flight: no active relevant DB session and zero `pizzora_it_%` databases.
+- All live suites ran serially with `--test-threads=1` on disposable loopback PostgreSQL 18.7.
+- VAL-04 again used four dedicated processes with exactly one disabled feature per process.
+- Final-run leftover `pizzora_it_bb79d5582a91` was dropped by exact name only.
+- Final inventory: zero `pizzora_it_%` databases; `pizzora_admin` and SUPERUSER `pizzora_it_admin` intact.
+
+### Cycle-2 disposition
+
+- **Accepted:** CHK-01..06 current-contract evidence, including inventory concurrency/rollback and payment-failure/cancellation release-restoration.
+- **Still open:** worker-driven expiry lifecycle, Q-3/B-20 parity, UD-10, and T07-ZERO-TOTAL.
+- M5-T07 remains **IN_PROGRESS**; no full-task or owner acceptance is claimed.
