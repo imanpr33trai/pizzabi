@@ -265,7 +265,7 @@ Remove the Rust-only exact-array-equality rule so config-owned custom half selec
 |---|---|
 | Remove exact-array rule (A) / accept divergence (B) / compatibility flag (C) | **A — remove** (no compatibility flag) |
 
-Activated work (not started): B-20.1 implementation task under the plan approved by D-05 — four-entry-point matrix proving custom config-owned subsets accepted and canonical failure codes unchanged.
+Activated work **completed 2026-12-12**: implementation `f14f97b`; independent review **ACCEPT WITH LIMITATIONS** `4595c1a` with three retained P3 records; integration merge `750f061`. Final hermetic **155/0/99 across 52 groups**, selected live **37/0**, fmt/Clippy exit 0. Evidence: [M5_B20_1_ACCEPTANCE_AND_VERIFICATION.md](../reviews/M5_B20_1_ACCEPTANCE_AND_VERIFICATION.md).
 
 ## 8. D-04B — B-20.2: inactive-row validation lookup reconciliation
 
@@ -444,3 +444,4 @@ UD-10 / UD-11          ──separate owner decisions, NOT decided in this regis
 | 2026-12-11 | **Owner recorded all six dispositions (§11): D-01 Option A, D-02 close at Phase 1, D-03 reconcile, D-04A remove, D-04B reconcile, D-05 plan approved as written.** No implementation started; M5-T07 remains `IN_PROGRESS`; roadmap status files (BLOCKED.md, TASK_INDEX.md, NEXT_TASK.md, PROJECT_STATUS.md, M5.md) are to be updated only with evidence as each activated task completes. Register remains uncommitted. |
 | 2026-12-11 | **D-03/Q-3 accepted.** Implementation `4eadf47`, independent **ACCEPT** `03865ff`, final hermetic **155/0/93 across 50 groups**, focused live **12/0**. B-20.2 implementation is under independent review; B-20.1/Q-1/Q-2 are ready; D-01 documentation/tests remain pending. M5-T07 remains `IN_PROGRESS`; UD-10/UD-11 and worker Phase 2 remain untouched. |
 | 2026-12-11 | **D-04B/B-20.2 accepted.** Correction `91d11a` resolved all initial-review findings; independent re-review **ACCEPT** `a119fcdc`; merge `fe8ac50`; final hermetic **155/0/95 across 51 groups**, selected live **33/0**. B-20.1 is next; D-01 documentation/tests remain pending. M5-T07 remains `IN_PROGRESS`. |
+| 2026-12-12 | **D-04A/B-20.1 accepted.** Implementation `f14f97b`; independent review **ACCEPT WITH LIMITATIONS** `4595c1a` with three retained P3 records; merge `750f061`; final hermetic **155/0/99 across 52 groups**, selected live **37/0**. VAL-05 and M5-T03 are complete. D-01 is committed on `m5-d01-impl` pending independent review. M5-T07 remains `IN_PROGRESS`; UD-10/UD-11 and worker Phase 2 remain untouched. |

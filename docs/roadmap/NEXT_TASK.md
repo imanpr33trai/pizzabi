@@ -1,17 +1,19 @@
 # Next Recommended Task
 
-## B-20.1 — exact-config half-and-half validation reconciliation
+## D-01 — T07-ZERO-TOTAL Option A independent review
 
-**Status:** `READY` — D-04A/D-05 approved removing only the Rust-only exact-array restriction while retaining canonical ownership/activity/per-half checks. B-20.2 is complete, so `cart.rs` ownership is free for the next implementation. Four-entry-point evidence and independent review are required before completion.
-**Priority:** `HIGH` · **Milestone:** [M5](milestones/M5.md) · **Task document:** [tasks/B-20.1.md](tasks/B-20.1.md) · **Approved decisions:** [M5_OWNER_DECISION_REGISTER.md](M5_OWNER_DECISION_REGISTER.md) §§7, 9, 11
+**Status:** implementation complete on `m5-d01-impl` (`b4a6a1a`) with live **6/0** covering ZT-A-01…12; independent review is the next required step. The work is documentation and focused tests only, with no production behavior change.
+**Priority:** `HIGH` · **Milestone:** [M5](milestones/M5.md) · **Evidence:** [contract](../reviews/T07_ZERO_TOTAL_OPTION_A_CONTRACT.md), [test evidence](../reviews/T07_ZERO_TOTAL_OPTION_A_TEST_EVIDENCE.md) · **Approved decisions:** [M5_OWNER_DECISION_REGISTER.md](M5_OWNER_DECISION_REGISTER.md) §§4, 9, 11
 
-**Next after B-20.1:** D-01 zero-total documentation and ZT-A tests (Option A approved; no production behavior change). Q-3 and B-20.2 are `COMPLETED`; Q-1/Q-2 are ready but unscheduled; worker Phase 2 is not authorized; UD-10/UD-11 remain blocked.
+**Next after D-01 review:** Q-1/Q-2 are `READY` but unscheduled; ask the owner before starting a new wave. Q-3, B-20.2, B-20.1, and M5-T03 are `COMPLETED`; worker Phase 2 is not authorized; UD-10/UD-11 remain blocked.
 
 ## State at this handoff
 
+- **[B-20.1](tasks/B-20.1.md) and [M5-T03](tasks/M5-T03.md) `COMPLETED` (2026-12-12)** — the Rust-only exact-array rejection is removed and custom config-owned selections are accepted across all four entry points; ownership/activity/per-half checks remain. Independent review **ACCEPT WITH LIMITATIONS** `4595c1a` retained three P3 records. Merge `750f061`; final hermetic **155/0/99 across 52 groups**, selected live **37/0**, fmt/Clippy exit 0. VAL-05 is complete, closing M5-T03. Evidence: [M5_B20_1_ACCEPTANCE_AND_VERIFICATION.md](../reviews/M5_B20_1_ACCEPTANCE_AND_VERIFICATION.md).
+- **[D-01](tasks/M5-T07.md) implementation complete on `m5-d01-impl` (`b4a6a1a`)** — accepted Option A contract documentation plus six focused live tests covering ZT-A-01…12; live **6/0**, hermetic **155/0/101 across 52 groups** on its branch, fmt/Clippy exit 0. No production change. Independent review is the next step.
 - **[B-20.2](tasks/B-20.2.md) `COMPLETED` (2026-12-11)** — inactive-existing modifiers now produce direct 400 `*_UNAVAILABLE` on hard paths and soft 200 issues on validate; public display stays active-only and foreign behavior is preserved. Initial review `REQUEST CHANGES` was corrected at `91d11a`; independent re-review **ACCEPT** `a119fcdc`; merge `fe8ac50`. Final hermetic **155/0/95 across 51 groups**, selected live **33/0**, fmt/Clippy exit 0. Evidence: [M5_B20_2_ACCEPTANCE_AND_VERIFICATION.md](../reviews/M5_B20_2_ACCEPTANCE_AND_VERIFICATION.md).
 - **[Q-3](tasks/Q-3.md) `COMPLETED` (2026-12-11)** — plural `422 CART_ITEMS_UNAVAILABLE` implemented on quote and checkout; quote includes first-issue message + `issue_code`/`product_id`, checkout includes the issue message with empty details. Implementation `4eadf47`; independent **ACCEPT** `03865ff`; final hermetic **155/0/93 across 50 groups**, focused live **12/0**, fmt/Clippy exit 0. Evidence: [M5_Q3_ACCEPTANCE_AND_VERIFICATION.md](../reviews/M5_Q3_ACCEPTANCE_AND_VERIFICATION.md).
-- **[M5-PLAN-REVIEW](BLOCKED.md) `RESOLVED`** — the owner approved the M5 plan as written (D-05). B-20.1/Q-1/Q-2 are ready. D-01 Option A and D-02 Phase 1 closure are also approved; no UD-10/UD-11 or worker Phase 2 work is authorized.
+- **[M5-PLAN-REVIEW](BLOCKED.md) `RESOLVED`** — the owner approved the M5 plan as written (D-05). Q-1/Q-2 are ready. D-01 Option A and D-02 Phase 1 closure are also approved; no UD-10/UD-11 or worker Phase 2 work is authorized.
 - **[M5-T08.1](tasks/M5-T08.1.md) `COMPLETED`** — independently verified baseline (48-route inventory, deterministic fixtures, offline harness) under `rust/crates/pizzora-api/tests/common/m5/`.
 - **[M5-T01](tasks/M5-T01.md) `COMPLETED`** (2026-12-07) — hermetic slice (`tests/m5_catalog_contracts.rs`, 6 tests) plus live verification (`tests/pg18_m5_catalog.rs`, 5 tests, 5/0 passed serially).
 - **[M5-T06](tasks/M5-T06.md) `IN_PROGRESS`** — reviewed live scope is independently **ACCEPT** with final combined verification passed on 2026-12-08 (hermetic **155/0/59**, selected live **38/0**); its T07-dependent reservation lifecycle remains open.
@@ -21,11 +23,11 @@
 - **[M5-T04](tasks/M5-T04.md) `IN_PROGRESS`** — QUOTE-01–03 independently **ACCEPT** on 2026-12-09. Q-3 is now resolved with focused live evidence; Q-1/Q-2 are ready but unapplied; VAL-05 follows B-20 and UD-10 remains blocked. Earlier evidence: [reviews/M5_T04_ACCEPTANCE_AND_VERIFICATION.md](../reviews/M5_T04_ACCEPTANCE_AND_VERIFICATION.md).
 - **[M5-T07](tasks/M5-T07.md) `IN_PROGRESS`** — current-contract CHK-01..06 independently **ACCEPT** on 2026-12-10. Q-3 is resolved; B-20 evidence and D-01 ZT-A documentation/tests remain; UD-10 stays gated. D-02 closes worker expiry at Phase 1 scope and does not authorize Phase 2. Earlier evidence: [reviews/M5_T07_FINAL_ACCEPTANCE_AND_VERIFICATION.md](../reviews/M5_T07_FINAL_ACCEPTANCE_AND_VERIFICATION.md).
 - **No hermetic M5 authoring remains.** The pre-DB checkout cart-parse/`EMPTY_CART` and env-flag `FEATURE_DISABLED` paths belong to T07/T02/T03/T04, whose prerequisites are incomplete — do not pull them forward.
-- **Hermetic workspace state after Q-3 + B-20.2:** **155 passed / 0 failed / 95 ignored across 51 groups** under the owner-authorized stable 1.100.1 toolchain. The five new ignored live tests and two binaries are Q-3 (3) and B-20.2 (2).
+- **Hermetic workspace state after Q-3 + B-20.2 + B-20.1:** **155 passed / 0 failed / 99 ignored across 52 groups** under the owner-authorized stable 1.100.1 toolchain. The nine new ignored live tests and three binaries are Q-3 (3), B-20.2 (2), and B-20.1 (4). D-01's branch adds six more ignored tests on top of the merged baseline.
 
 ## Why T07 is not complete
 
-All executable current-contract CHK-01..06 evidence remains independently accepted. Q-3 and B-20.2 are resolved, but B-20.1 exact-config parity and the D-01 ZT-A evidence matrix are not complete. D-01 Option A approves the existing final-payable-total behavior and requires documentation/tests only. D-02 closes worker expiry at Phase 1 scope and explicitly does not authorize Phase 2. UD-10 quote verification remains blocked. No real-money payment action is authorized.
+All executable current-contract CHK-01..06 evidence remains independently accepted. Q-3, B-20.2, and B-20.1 are resolved, and D-01's approved Option A evidence matrix is implemented on its branch but not independently reviewed. D-01 Option A approves the existing final-payable-total behavior and requires documentation/tests only. D-02 closes worker expiry at Phase 1 scope and explicitly does not authorize Phase 2. UD-10 quote verification remains blocked. No real-money payment action is authorized.
 
 ## Disposable PostgreSQL environment (authorized by the owner on 2026-12-07)
 
@@ -48,10 +50,22 @@ The owner instructed "proceed to next task", authorizing the M5 disposable live 
 
 - **Accepted:** all executable current-contract CHK-01..06 evidence, including worker-driven expiry via `WorkerRuntime::run_all_once`.
 - **Worker Phase 2:** **not authorized (D-02).** Coupon reservation status, `EXPIRE_RELEASE` ledger, version bump, status-history, audit row, and unchanged usage count remain recorded assertion-depth gaps; contention/paging is also not authorized.
-- **T07-ZERO-TOTAL:** **Option A approved (D-01).** Final payable total must be positive; fee-only delivery is valid; quote stays stateless. Implement only the approved contract documentation and ZT-A tests after B-20.1; no production behavior change.
+- **T07-ZERO-TOTAL:** **Option A approved (D-01).** Final payable total must be positive; fee-only delivery is valid; quote stays stateless. Implementation and live **6/0** ZT-A evidence are committed on `m5-d01-impl`; independent review remains.
 - **Q-3:** **resolved** — implementation `4eadf47`, independent **ACCEPT** `03865ff`, final live **12/0**.
 - **B-20.2:** **resolved** — independent re-review **ACCEPT** `a119fcdc`; merged hermetic **155/0/95 across 51 groups**, selected live **33/0**.
-- **Still gated:** B-20.1 implementation/review, then D-01 evidence. No checkout quote verification unless UD-10 explicitly approves it.
+- **B-20.1:** **resolved** — independent review **ACCEPT WITH LIMITATIONS** `4595c1a`; merged hermetic **155/0/99 across 52 groups**, selected live **37/0**.
+- **Still gated:** D-01 independent review/merge. No checkout quote verification unless UD-10 explicitly approves it.
+
+## Verification record (2026-12-12, B-20.1 implementation + independent review + final integration)
+
+- Implementation `f14f97b` removed only the active-config exact left/right array-equality rejection; ownership, present-inactive continuation, and all canonical per-half checks remain.
+- Independent offline/source review and live verification produced **ACCEPT WITH LIMITATIONS** `4595c1a`: focused matrix **4/0**, existing cart-validation matrix **3/0**, B-20.2 regression **2/0**; no P0/P1/P2 findings.
+- Three P3 records are retained: custom-selection wording accuracy, the verified pre-existing hard-path limit/overlap 400 `VALIDATION_ERROR` mapping gap (separate future item), and coverage of canonical limit/overlap cases on validate/hard-replace but not also quote/checkout.
+- Non-FF integration merge `750f061` preserves implementation/review history.
+- Orchestrator merged-state verification: fmt/Clippy exit 0; hermetic **155 passed / 0 failed / 99 ignored across 52 groups**; selected live **37/0** (B-20.1 4, B-20.2 2, cart validation 3, Q-3 3, quote core 2, quote/checkout consistency 3, checkout snapshots 4, cart core 2, cart persistence/concurrency 2, VAL-03 2, four dedicated VAL-04 processes 4, Phase 8 reorder 6).
+- VAL-05 and M5-T03 are therefore complete; [M5-T03.md](tasks/M5-T03.md) records the transition.
+- Test DBs `pizzora_it_2457572d51e2` and `pizzora_it_34adbcf5e29d` were dropped by exact name; zero `pizzora_it_%` databases remain.
+- Evidence: [implementation report](../reviews/M5_B201_IMPLEMENTATION_REPORT.md), [independent review](../reviews/M5_B201_INDEPENDENT_REVIEW.md), [orchestrator acceptance](../reviews/M5_B20_1_ACCEPTANCE_AND_VERIFICATION.md).
 
 ## Verification record (2026-12-11, B-20.2 corrections + independent re-review + final integration)
 
@@ -135,7 +149,7 @@ Cleanup evidence: leftover `pizzora_it_0731dbecc0d7` dropped by exact name; fina
 ## Outstanding gates (current)
 
 - **UD-10 / UD-11:** separate owner decisions still required; Options D/B are proposals, not approvals.
-- **M5 plan review:** resolved under D-05. B-20.1/Q-1/Q-2 are ready; each still needs implementation and independent evidence. B-20.2 is complete.
+- **M5 plan review:** resolved under D-05. Q-1/Q-2 are ready; each still needs implementation and independent evidence. B-20.1/B-20.2 are complete.
 - **T07-ZERO-TOTAL:** Option A approved; only documentation and ZT-A tests remain after B-20.1.
 - **T07-EXPIRY-WORKER:** resolved at Phase 1 scope under D-02; Phase 2 is not authorized.
 - **UD-06:** shared environments remain off limits.
@@ -144,6 +158,6 @@ Cleanup evidence: leftover `pizzora_it_0731dbecc0d7` dropped by exact name; fina
 ## Repository state at handoff
 
 - Branch `rust-m4-auth`; decision register `7e538f1` pushed; Q-3 implementation `4eadf47` and independent review `03865ff` fast-forwarded onto the branch. The final orchestrator acceptance record and roadmap synchronization form the documentation-only closeout commit.
-- B-20.2 implementation/review history is merged at `fe8ac50`; the final acceptance report and roadmap synchronization form the documentation-only closeout. B-20.1 and D-01 have not started.
+- B-20.2 and B-20.1 implementation/review histories are merged (`fe8ac50`, then `750f061`); the B-20.1 acceptance report and roadmap synchronization form the documentation-only closeout. D-01 is committed on `m5-d01-impl` pending independent review; Q-1/Q-2 have not started.
 - The unrelated `app/schemas/com.example.core.database.PizzoraDatabase/4.json` remains untracked and is not part of this work.
 - No production/shared database state was changed. The disposable PG 18.7 environment was restored after a sandbox reset, and Q-3's final test database was dropped by exact name.
