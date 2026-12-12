@@ -7,11 +7,13 @@
 //! extras (including half-and-half averaging), and the canonical totals with
 //! the round-half-up paise boundaries. QUOTE-02 proves the live error matrix
 //! (unserviceable zone, missing/foreign address, unavailable items,
-//! invalid/expired/unknown coupon, empty items) and records the current
-//! Q-1/Q-2/Q-3 divergences as observed behavior only.
+//! invalid/expired/unknown coupon, empty items). Q-1 delivery-minimum quote
+//! enforcement is reconciled here to the canonical checkout envelope (owner
+//! decision D-05 approved the M5 plan); Q-3 was resolved under D-03; Q-2
+//! (no EMPTY_CART guard on quote) remains recorded on the zone-free path.
 //!
-//! Gated work that is deliberately NOT claimed here: Q-1/Q-2/Q-3 production
-//! changes (M5 plan review), four-entry-point parity (VAL-05), and any quote
+//! Gated work that is deliberately NOT claimed here: Q-2 production changes
+//! (separate task), four-entry-point parity (VAL-05), and any quote
 //! identity/TTL/generation/binding/stale behavior (M5-QUOTE-04 is blocked on
 //! UD-10; the stateless response shape is recorded as the UD-10 baseline).
 
@@ -832,10 +834,11 @@ async fn pg18_m5_quote02_error_matrix_and_observed_divergences() {
     )
     .await;
 
-    // ---- Q-1 observed divergence: the quote resolves a zone whose minimum
-    // exceeds the subtotal and still returns 200 with the zone attached (no
-    // DELIVERY_MIN_ORDER_NOT_MET). Checkout enforces the minimum; the quote
-    // does not.
+    // ---- Q-1 reconciled (D-05 approved plan): the quote now enforces the
+    // delivery minimum exactly as checkout does. A below-minimum delivery
+    // quote returns 422 DELIVERY_MIN_ORDER_NOT_MET with the checkout
+    // envelope — the same message form and the zone minimum in the
+    // `min_order_paise` detail.
     let high_min_zone = CreateDeliveryZoneRequest {
         pincode: "560002".to_owned(),
         area_name: format!("Premium-{tag}"),
@@ -853,7 +856,7 @@ async fn pg18_m5_quote02_error_matrix_and_observed_divergences() {
         .await
         .expect("create high-min zone");
     assert_eq!(zone_resp.status(), StatusCode::CREATED);
-    let below_min = quote_ok(
+    let below_min = quote(
         &srv,
         &seed.customer_token,
         &quote_request(
@@ -865,32 +868,55 @@ async fn pg18_m5_quote02_error_matrix_and_observed_divergences() {
         ),
     )
     .await;
-    let zone = below_min
-        .delivery_zone
-        .as_ref()
-        .expect("Q-1 divergence: zone is resolved");
-    assert_eq!(zone.min_order_paise, 100_000);
-    assert!(
-        below_min.breakdown.subtotal_paise < zone.min_order_paise,
-        "Q-1 divergence: subtotal {} is below the zone minimum {} yet the quote succeeds",
-        below_min.breakdown.subtotal_paise,
-        zone.min_order_paise
+    let below_min_status = below_min.status();
+    let below_min_body = below_min.bytes().await.expect("error body");
+    let below_min_envelope: pizzora_api::error::ApiErrorEnvelope =
+        serde_json::from_slice(&below_min_body).unwrap_or_else(|err| {
+            panic!(
+                "expected 422 DELIVERY_MIN_ORDER_NOT_MET envelope, got {below_min_status} with body {} ({err})",
+                String::from_utf8_lossy(&below_min_body)
+            )
+        });
+    assert_eq!(below_min_status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(below_min_envelope.error.code, "DELIVERY_MIN_ORDER_NOT_MET");
+    assert_eq!(
+        below_min_envelope.error.message, "Minimum order amount for delivery to 560002 is Rs 1000.",
+        "quote mirrors the checkout message form"
     );
-    assert_eq!(below_min.breakdown.total_paise, 80_000 + 5_000 + 4_000);
+    assert_eq!(
+        below_min_envelope
+            .error
+            .details
+            .get("min_order_paise")
+            .map(String::as_str),
+        Some("100000"),
+        "the zone minimum is carried in the details"
+    );
 
-    // ---- Q-2 observed divergence: an empty item list quotes successfully
-    // (subtotal 0, no tax) instead of the canonical 400 EMPTY_CART.
+    // ---- Q-2 observed divergence (recorded on the zone-free path): an empty
+    // item list still quotes successfully instead of the canonical
+    // 400 EMPTY_CART. With Q-1 enforcement, a zone-resolving delivery quote
+    // now hits the delivery minimum first, so the Q-2 observation is isolated
+    // on a delivery request with no address and no pincode: no zone resolves,
+    // the delivery minimum does not apply, and the quote still accepts empty
+    // items.
     let empty = quote_ok(
         &srv,
         &seed.customer_token,
-        &quote_request(&seed, vec![], FulfillmentType::Delivery, None, None),
+        &PricingQuoteRequest {
+            items: vec![],
+            fulfillment_type: FulfillmentType::Delivery,
+            address_id: None,
+            pincode: None,
+            coupon_code: None,
+        },
     )
     .await;
     assert!(empty.items.is_empty());
     assert_eq!(empty.breakdown.subtotal_paise, 0);
     assert_eq!(empty.breakdown.tax_paise, 0);
-    assert_eq!(empty.breakdown.delivery_fee_paise, 4_000);
-    assert_eq!(empty.breakdown.total_paise, 4_000);
+    assert_eq!(empty.breakdown.delivery_fee_paise, 0);
+    assert_eq!(empty.breakdown.total_paise, 0);
 
     // ---- Delivery without address or pincode resolves no zone and no fee ----
     let no_zone = quote_ok(

@@ -907,9 +907,19 @@ pub const KNOWN_CONTRACT_GAPS: &[ContractGap] = &[
     },
     ContractGap {
         id: "Q-1",
-        current_rust: "POST /api/v1/pricing/quote resolves a zone but does not reject subtotal below zone min_order_paise; checkout does reject it.",
-        required_resolution: "Record DELIVERY_MIN_ORDER_NOT_MET quote-enforcement discrepancy for M5-T04; unchanged here.",
-        owner_gate: "OPEN — RECORDED",
+        // Historical T08.1 baseline (2026-12-06): the quote resolved a zone
+        // but never rejected a subtotal below zone min_order_paise; only
+        // checkout enforced DELIVERY_MIN_ORDER_NOT_MET.
+        // Resolved 2026-12-12 under owner decision D-05 (M5 owner decision
+        // register §9.6, plan approved 2026-12-11 as written): services/pricing.rs now
+        // enforces the delivery minimum at the established zone boundary —
+        // pre-discount evaluated.subtotal_paise versus zone min_order_paise,
+        // delivery only, emitting the checkout envelope (422
+        // DELIVERY_MIN_ORDER_NOT_MET, checkout message form, detail
+        // min_order_paise) so quote and checkout agree for identical inputs.
+        current_rust: "POST /api/v1/pricing/quote enforces the delivery minimum exactly as checkout does (D-05): below-minimum delivery quotes return 422 DELIVERY_MIN_ORDER_NOT_MET with the checkout message form and the min_order_paise detail; pickup and unserviceable-zone behavior is unchanged; the comparison basis is the pre-discount evaluated.subtotal_paise.",
+        required_resolution: "RESOLVED under D-05: canonical quote delivery-minimum enforcement implemented at the resolving HEAD; historical quote-succeeds divergence preserved in this comment.",
+        owner_gate: "RESOLVED — D-05 APPROVED (owner, 2026-12-11)",
     },
     ContractGap {
         id: "Q-2",

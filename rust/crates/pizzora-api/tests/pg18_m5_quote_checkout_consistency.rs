@@ -3,8 +3,10 @@
 //! Every ignored test uses a fresh isolated `pizzora_it_%` PostgreSQL database
 //! and the real HTTP router serially. Identical live quote and checkout inputs
 //! must share the core-pricing subtotal, discount, fee, tax, and total. The
-//! separate test records only current Q-1/Q-3 divergence, without treating it
-//! as parity, approval, or a production change.
+//! below-minimum test proves Q-1 parity (D-05 approved plan): quote and
+//! checkout agree for identical below-minimum inputs, both returning the
+//! canonical 422 DELIVERY_MIN_ORDER_NOT_MET envelope. The unavailable test
+//! asserts the Q-3 canonical contract (D-03).
 
 mod common;
 
@@ -510,7 +512,7 @@ async fn pg18_m5_quote03_flat_coupon_delivery_matches_checkout_and_db() {
 
 #[tokio::test]
 #[ignore = "Requires an explicitly granted serial slot on disposable live PostgreSQL 18.x"]
-async fn pg18_m5_quote03_below_min_and_unavailable_are_recorded_current_behavior() {
+async fn pg18_m5_quote03_below_min_parity_and_unavailable_contract() {
     let pool = setup_pool().await;
     let srv = TestServer::spawn_default(pool).await;
     let tag = &new_uuid_v4().simple().to_string()[..8];
@@ -521,20 +523,40 @@ async fn pg18_m5_quote03_below_min_and_unavailable_are_recorded_current_behavior
     let mut below_min_item = cart_item(&seed, 1, false);
     below_min_item.variant_id = regular_variant_id.clone();
     // 5000 variant + 5000 crust = 10000, below the zone minimum of 20000.
-    let below_min_quote = quote_ok(
-        &srv,
-        &seed,
-        vec![below_min_item.clone()],
-        FulfillmentType::Delivery,
-        None,
+    // Q-1 (D-05 approved plan): quote and checkout agree for identical
+    // below-minimum inputs — both return 422 DELIVERY_MIN_ORDER_NOT_MET with
+    // the same message form and the same `min_order_paise` detail.
+    let below_min_quote = srv
+        .client
+        .post(srv.url("/api/v1/pricing/quote"))
+        .bearer_auth(&seed.customer_token)
+        .json(&quote_request(
+            &seed,
+            vec![below_min_item.clone()],
+            FulfillmentType::Delivery,
+            None,
+        ))
+        .send()
+        .await
+        .expect("below-min quote");
+    let quote_envelope = expect_error_envelope(
+        below_min_quote,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "DELIVERY_MIN_ORDER_NOT_MET",
     )
     .await;
-    assert_eq!(below_min_quote.breakdown.subtotal_paise, 10_000);
-    let below_min_zone = below_min_quote
-        .delivery_zone
-        .as_ref()
-        .expect("current quote still resolves a serviceable zone");
-    assert_eq!(below_min_zone.min_order_paise, 20_000);
+    assert_eq!(
+        quote_envelope.error.message, "Minimum order amount for delivery to 560001 is Rs 200.",
+        "quote mirrors the checkout message form"
+    );
+    assert_eq!(
+        quote_envelope
+            .error
+            .details
+            .get("min_order_paise")
+            .map(String::as_str),
+        Some("20000")
+    );
 
     let below_min_checkout = srv
         .client
@@ -564,10 +586,16 @@ async fn pg18_m5_quote03_below_min_and_unavailable_are_recorded_current_behavior
             .map(String::as_str),
         Some("20000")
     );
+    // Quote/checkout agreement for identical below-minimum inputs: same code,
+    // same message, same details.
+    assert_eq!(quote_envelope.error.code, envelope.error.code);
+    assert_eq!(quote_envelope.error.message, envelope.error.message);
+    assert_eq!(quote_envelope.error.details, envelope.error.details);
 
     // Deactivating the base topping makes the otherwise valid low-value item
-    // unavailable. Both stateless quote and checkout currently return the
-    // singular generic code with no issue details. This records Q-3 only.
+    // unavailable. Both stateless quote and checkout return the canonical
+    // plural code (Q-3, D-03): the quote with first-issue message and
+    // issue_code/product_id details, checkout with the message only.
     let deactivate = srv
         .client
         .patch(srv.url(&format!(
