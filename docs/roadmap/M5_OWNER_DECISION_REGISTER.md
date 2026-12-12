@@ -103,7 +103,7 @@ What does `ZERO_ORDER_TOTAL` mean: must the **final payable total** be positive 
 | Should the pricing quote enforce the same guard? | **No guard** — quote remains stateless and returns the breakdown (ZT-A-11 documents quote/checkout consistency for the fee-only case) |
 | If B: exact status/code/message/details and cross-runtime rollout | N/A — Option B rejected |
 
-Activated work (not started): contract documentation plus focused tests ZT-A-01…12; no production behavior change.
+Activated work **completed 2026-12-12**: implementation `b4a6a1a` added the accepted-contract record and six focused live tests covering ZT-A-01…12 with no production behavior change; independent review **ACCEPT** `6cae44d`; integration merge `7e1d06e`. Final hermetic **155/0/105 across 53 groups**, selected live **43/0**, fmt/Clippy exit 0. Evidence: [M5_D01_ZERO_TOTAL_ACCEPTANCE_AND_VERIFICATION.md](../reviews/M5_D01_ZERO_TOTAL_ACCEPTANCE_AND_VERIFICATION.md).
 
 ## 5. D-02 — `T07-EXPIRY-WORKER` Phase 2: assertion-depth evidence scope
 
@@ -445,3 +445,4 @@ UD-10 / UD-11          ──separate owner decisions, NOT decided in this regis
 | 2026-12-11 | **D-03/Q-3 accepted.** Implementation `4eadf47`, independent **ACCEPT** `03865ff`, final hermetic **155/0/93 across 50 groups**, focused live **12/0**. B-20.2 implementation is under independent review; B-20.1/Q-1/Q-2 are ready; D-01 documentation/tests remain pending. M5-T07 remains `IN_PROGRESS`; UD-10/UD-11 and worker Phase 2 remain untouched. |
 | 2026-12-11 | **D-04B/B-20.2 accepted.** Correction `91d11a` resolved all initial-review findings; independent re-review **ACCEPT** `a119fcdc`; merge `fe8ac50`; final hermetic **155/0/95 across 51 groups**, selected live **33/0**. B-20.1 is next; D-01 documentation/tests remain pending. M5-T07 remains `IN_PROGRESS`. |
 | 2026-12-12 | **D-04A/B-20.1 accepted.** Implementation `f14f97b`; independent review **ACCEPT WITH LIMITATIONS** `4595c1a` with three retained P3 records; merge `750f061`; final hermetic **155/0/99 across 52 groups**, selected live **37/0**. VAL-05 and M5-T03 are complete. D-01 is committed on `m5-d01-impl` pending independent review. M5-T07 remains `IN_PROGRESS`; UD-10/UD-11 and worker Phase 2 remain untouched. |
+| 2026-12-12 | **D-01/T07-ZERO-TOTAL accepted.** Implementation `b4a6a1a`; independent review **ACCEPT** `6cae44d`; merge `7e1d06e`; final hermetic **155/0/105 across 53 groups**, selected live **43/0**. No production behavior changed. M5-T07 remains `IN_PROGRESS` only for UD-10; Q-1/Q-2 are ready and require an owner scheduling decision; UD-11 and worker Phase 2 remain untouched. |

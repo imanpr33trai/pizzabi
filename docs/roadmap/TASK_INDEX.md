@@ -1,7 +1,7 @@
 # Central Task Index
 
 Last synchronized: **2026-12-11**
-Next recommended task: **independently review D-01's committed zero-total evidence**, then schedule Q-1/Q-2 if the owner authorizes the next wave. Owner decisions D-01…D-05 are approved in [M5_OWNER_DECISION_REGISTER.md](M5_OWNER_DECISION_REGISTER.md). **Q-3, B-20.2, B-20.1, and M5-T03 are `COMPLETED`** with independent acceptance; D-01 is committed on `m5-d01-impl` pending review. Final merged verification: hermetic **155/0/99 across 52 groups**, selected live **37/0**. Worker-expiry Phase 2 is explicitly not authorized; UD-10/UD-11 remain blocked. M5-T07 remains `IN_PROGRESS`.
+Next recommended task: **owner scheduling decision for Q-1/Q-2** (both `READY` under D-05) or proceed to final T08.2 planning. The four-task cycle Q-3 → B-20.2 → B-20.1 → D-01 is complete and independently accepted. Final merged verification after D-01: hermetic **155/0/105 across 53 groups**, selected live **43/0**. Worker-expiry Phase 2 is explicitly not authorized; UD-10/UD-11 remain blocked. M5-T07 remains `IN_PROGRESS` only for UD-10.
 
 Status meanings and update rules are defined in [README.md](README.md). Existing implementation does not prove task completion. The M5 surface is largely implemented but remains unverified at the required contract depth.
 
@@ -117,7 +117,7 @@ Accepted commit `8ca662c` and M4 plan §0 supersede the earlier Better Auth/Rust
 | M5-T04 | M5 | Pricing quote APIs | IN_PROGRESS | HIGH | QUOTE-01–03 independently ACCEPT; Q-3 resolved with live evidence; Q-1/Q-2 ready; VAL-05 follows B-20; UD-10 for QUOTE-04 | [M5-T04](tasks/M5-T04.md) |
 | M5-T05 | M5 | Coupons and discounts | IN_PROGRESS | HIGH | Reviewed CPN-01–04 independently ACCEPT; T07 for reservation lifecycle; owner acceptance pending | [M5-T05](tasks/M5-T05.md) |
 | M5-T06 | M5 | Delivery zones and slots | IN_PROGRESS | HIGH | Reviewed ZONE/SLOT scope independently ACCEPT; T07 for reservation lifecycle; owner acceptance pending | [M5-T06](tasks/M5-T06.md) |
-| M5-T07 | M5 | Checkout and order creation | IN_PROGRESS | HIGH | CHK-01..06 current-contract evidence independently ACCEPT; Q-3 resolved; B-20 and D-01 evidence pending; UD-10 gated; Phase 2 not authorized | [M5-T07](tasks/M5-T07.md) |
+| M5-T07 | M5 | Checkout and order creation | IN_PROGRESS | HIGH | CHK-01..06 independently ACCEPT; Q-3/B-20/D-01 resolved with evidence; only UD-10 quote verification remains; Phase 2 not authorized | [M5-T07](tasks/M5-T07.md) |
 | M5-T08 | M5 | API contract and integration tests | PLANNED | HIGH | T08.1 baseline and T08.2 final evidence; final gate after T01–T07 | [M5-T08](tasks/M5-T08.md) |
 | **M5-T08.1** | M5 | **Commerce contract baseline and deterministic fixture/harness layer** | **COMPLETED** | **HIGH** | **None for hermetic baseline; independently verified 2026-12-07 at HEAD `920f9418`** | **[M5-T08.1](tasks/M5-T08.1.md)** |
 | M5-T08.2 | M5 | Exact-SHA live commerce matrix and evidence | PLANNED | HIGH | T01–T07, T08.1, reviewed fixes, live-PG authorization | [M5-T08.2](tasks/M5-T08.2.md) |
@@ -143,6 +143,7 @@ Accepted commit `8ca662c` and M4 plan §0 supersede the earlier Better Auth/Rust
 - **B-20.2 completed 2026-12-11:** inactive-existing modifiers now produce direct 400 `*_UNAVAILABLE` on hard paths and soft 200 issues on validate; public display stays active-only and foreign behavior is preserved. Original review `REQUEST CHANGES` was corrected; independent re-review **ACCEPT** `a119fcdc`. Final merged hermetic **155/0/95 across 51 groups**, selected live **33/0**. Evidence: [acceptance](../reviews/M5_B20_2_ACCEPTANCE_AND_VERIFICATION.md).
 - **B-20.1 completed 2026-12-12:** the Rust-only active-config exact-array rejection is removed; custom config-owned selections are accepted across all four entry points while ownership/activity/per-half checks remain. Independent review **ACCEPT WITH LIMITATIONS** `4595c1a` with three retained P3 records. Merged hermetic **155/0/99 across 52 groups**, selected live **37/0**. Evidence: [acceptance](../reviews/M5_B20_1_ACCEPTANCE_AND_VERIFICATION.md).
 - **M5-T03 completed 2026-12-12:** VAL-01–05 are complete after the B-20 reconciliations; the parent is `COMPLETED` with merged-state evidence and owner acceptance not separately recorded.
+- **D-01/T07-ZERO-TOTAL resolved 2026-12-12:** approved Option A contract documented and proven by six focused live tests covering ZT-A-01…12; no production change. Independent review **ACCEPT** `6cae44d`. Merged hermetic **155/0/105 across 53 groups**, selected live **43/0**. Evidence: [acceptance](../reviews/M5_D01_ZERO_TOTAL_ACCEPTANCE_AND_VERIFICATION.md).
 
 ## M5 verification-scenario registry
 
@@ -186,7 +187,7 @@ These stable IDs are verification children, not additional project-task records.
 - [M1-T07](tasks/M1-T07.md) remains blocked only for its unresolved shared-environment/UD-06 portion; accepted disposable M2 work is complete.
 - [M1-T08](tasks/M1-T08.md) is an umbrella owner-decision record and is not an executable implementation task.
 - Live-PG authorization is granted and the disposable environment was restored on 2026-12-11; details and remaining live slots are in [BLOCKED.md](BLOCKED.md). D-05 cleared the plan-review gate, leaving B-20.1/Q-1/Q-2 `READY` and B-20.2 active.
-- Exactly four tasks are `IN_PROGRESS`: [M5-T04](tasks/M5-T04.md), [M5-T05](tasks/M5-T05.md), [M5-T06](tasks/M5-T06.md), and [M5-T07](tasks/M5-T07.md). [Q-3](tasks/Q-3.md), [B-20.2](tasks/B-20.2.md), [B-20.1](tasks/B-20.1.md), and [M5-T03](tasks/M5-T03.md) are `COMPLETED` with independent acceptance. D-01 is committed on `m5-d01-impl` (`b4a6a1a`) pending independent review. T07 remains open for D-01 acceptance and UD-10; worker Phase 2 is not authorized. Q-1/Q-2 are `READY`. No task is `DEFERRED` or `UNKNOWN` at this snapshot. Accepted M4 follow-ups are intentionally not reclassified as new M5 tasks.
+- Exactly four tasks are `IN_PROGRESS`: [M5-T04](tasks/M5-T04.md), [M5-T05](tasks/M5-T05.md), [M5-T06](tasks/M5-T06.md), and [M5-T07](tasks/M5-T07.md). [Q-3](tasks/Q-3.md), [B-20.2](tasks/B-20.2.md), [B-20.1](tasks/B-20.1.md), and [M5-T03](tasks/M5-T03.md) are `COMPLETED` with independent acceptance. D-01/T07-ZERO-TOTAL is resolved and integrated (`7e1d06e`). T07 remains open only for UD-10; worker Phase 2 is not authorized. Q-1/Q-2 are `READY` and awaiting an owner scheduling decision. No task is `DEFERRED` or `UNKNOWN` at this snapshot. Accepted M4 follow-ups are intentionally not reclassified as new M5 tasks.
 
 ## Update checklist
 
