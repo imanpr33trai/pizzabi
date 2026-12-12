@@ -511,11 +511,14 @@ impl CartService {
     }
 }
 
-/// Validate that a half-and-half selection matches the configured halves.
+/// Validate that a half-and-half selection references a valid config for the item.
 ///
 /// Product ownership, active state, product_toppings membership, per-half limits
 /// and left/right overlap are enforced by `CartValidation::ensure_catalog_fk_references`
-/// in pizzora-core; this check preserves the API's exact-config requirement.
+/// in pizzora-core. The Rust-only exact left/right array-equality rule has been
+/// removed under owner decision D-04A: custom config-owned half selections that
+/// differ from the preset arrays are accepted when canonical rules allow them
+/// (reordered/subset arrays and product-allowed toppings outside the preset).
 pub fn ensure_half_and_half_config_matches(
     items: &[ParsedCartItem],
     lookup: &CatalogRefLookup,
@@ -537,17 +540,9 @@ pub fn ensure_half_and_half_config_matches(
         }
         if !config.is_active {
             // Writes have already been rejected by core FK validation. Direct
-            // validation must reach soft evaluation, and the exact-array rule
-            // applies only to active configs.
+            // validation must reach soft evaluation (B-20.2 behavior), and any
+            // exact-array requirement applies only to active configs.
             continue;
-        }
-        if item.half_and_half_left_topping_ids != config.left_topping_ids
-            || item.half_and_half_right_topping_ids != config.right_topping_ids
-        {
-            return Err(ApiError::validation(
-                "HALF_AND_HALF_TOPPING_MISMATCH",
-                "Half-and-half topping IDs must match the selected config.",
-            ));
         }
     }
     Ok(())
