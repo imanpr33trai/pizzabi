@@ -160,6 +160,24 @@ impl PricingService {
                     delivery_fee_paise: zone_row.try_get("delivery_fee_paise")?,
                     estimated_mins: zone_row.try_get("estimated_mins")?,
                 };
+                // Q-1 (D-05 approved plan): the quote enforces the delivery
+                // minimum exactly as checkout does — the pre-discount
+                // `evaluated.subtotal_paise` is compared against the zone
+                // minimum for delivery only, with the same error envelope
+                // (422 DELIVERY_MIN_ORDER_NOT_MET and the `min_order_paise`
+                // detail) so quote and checkout agree for identical inputs.
+                // Pickup and unserviceable-zone behavior is unchanged; the
+                // fee is only assigned after the minimum is met.
+                if evaluated.subtotal_paise < z.min_order_paise {
+                    return Err(ApiError::unprocessable(
+                        "DELIVERY_MIN_ORDER_NOT_MET",
+                        format!(
+                            "Minimum order amount for delivery to {pin} is Rs {}.",
+                            z.min_order_paise / 100
+                        ),
+                    )
+                    .with_detail("min_order_paise", z.min_order_paise.to_string()));
+                }
                 delivery_fee_paise = z.delivery_fee_paise;
                 resolved_zone = Some(z);
             }
