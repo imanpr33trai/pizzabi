@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Date | 2026-12-13 |
-| Status | **PLAN SUBMITTED TO OWNER — NO FINAL MATRIX EXECUTION AUTHORIZED YET** |
+| Status | **PLAN APPROVED BY OWNER 2026-12-13. Prerequisite verification authorized; final matrix execution still requires a fresh exact-SHA grant after prerequisites pass.** |
 | Planning HEAD | `c714d3cffe64c28da69248bb6ec0fa29fde7fada` (`rust-m4-auth`, synchronized with `origin/rust-m4-auth`) |
 | Candidate execution SHA | `c714d3cffe64c28da69248bb6ec0fa29fde7fada` |
 | Exact-SHA rule | Capture and record the actual HEAD immediately before execution. If any code/test change becomes necessary, stop, obtain disposition, integrate it, and re-baseline the plan; never attach results to a different SHA. |
@@ -42,6 +42,8 @@ M5 must not be declared complete merely because this matrix runs. Owner acceptan
 - T08.2 may record the current stateless quote and no-cart-version behavior as accepted temporary limitations, but must not claim those acceptance criteria as satisfied.
 
 **Owner decision requested:** either approve UD-10/UD-11 scopes before the final matrix, or explicitly authorize T08.2 to execute with those rows recorded as blocked limitations. Do not infer approval from this plan.
+
+**Owner disposition 2026-12-13:** approve the plan and the missing inventory/recipe verification tests; execute T08.2 with UD-10/UD-11 recorded as blocked rows; handle OpenAPI/DTO completeness by documentation-only expansion; keep CPN-05/SLOT-04 expiry assertions deferred under D-02.
 
 ## 4. Final execution commands
 
@@ -189,11 +191,19 @@ M5 exit may be claimed only when all of the following are true:
 7. Worker Phase 2 remains absent unless newly authorized.
 8. The owner separately records M5 acceptance. Execution of T08.2 does not itself constitute owner acceptance.
 
-## 10. Owner requests
+## 10. Owner decisions and authorized next steps
 
-1. Approve or amend this T08.2 plan.
-2. Decide UD-10/UD-11 disposition: approve now, or authorize execution with those rows recorded as blocked.
-3. Decide OpenAPI/DTO completeness handling: approve documentation-only expansion or accept the documented-subset limitation.
-4. Decide whether to authorize the missing owner inventory/recipe verification tests.
-5. Decide whether CPN-05/SLOT-04 expiry assertions remain deferred (current D-02 boundary) or require new authorization.
-6. Authorize execution of the final live matrix at the recorded exact SHA after the above decisions.
+On 2026-12-13 the owner:
+
+1. **Approved this T08.2 plan and the missing inventory/recipe verification tests.**
+2. **Authorized final-matrix execution with UD-10/UD-11 recorded as blocked rows.** No UD proposal may be implemented.
+3. **Approved documentation-only OpenAPI expansion** for missing commerce routes; no behavior change.
+4. **Kept CPN-05/SLOT-04 expiry assertions deferred** under the D-02 boundary; the committed-COD coupon cancellation question remains recorded, not implemented.
+
+Authorized sequence:
+
+1. Implement focused owner inventory/recipe verification tests for `M5-CHK-S01`–`S07`.
+2. Implement documentation-only OpenAPI expansion for the missing commerce routes.
+3. Independently review and integrate each prerequisite.
+4. Re-baseline the plan at the new exact SHA.
+5. Request the owner's final-matrix execution grant.
