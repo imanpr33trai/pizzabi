@@ -1,7 +1,7 @@
 # Central Task Index
 
-Last synchronized: **2026-12-11**
-Next recommended task: **owner scheduling decision for Q-1/Q-2** (both `READY` under D-05) or proceed to final T08.2 planning. The four-task cycle Q-3 → B-20.2 → B-20.1 → D-01 is complete and independently accepted. Final merged verification after D-01: hermetic **155/0/105 across 53 groups**, selected live **43/0**. Worker-expiry Phase 2 is explicitly not authorized; UD-10/UD-11 remain blocked. M5-T07 remains `IN_PROGRESS` only for UD-10.
+Last synchronized: **2026-12-13**
+Next recommended task: **Q-2 empty-quote parity**, using a fresh worktree after Q-1's accepted integration. Q-1 is complete with implementation `d83f2e6`, independent **ACCEPT** `3d2dcaa`, and merged verification hermetic **155/0/108 across 54 groups**, selected live **46/0**. Worker-expiry Phase 2 is not authorized; UD-10/UD-11 remain blocked. M5-T07 remains `IN_PROGRESS` only for UD-10.
 
 Status meanings and update rules are defined in [README.md](README.md). Existing implementation does not prove task completion. The M5 surface is largely implemented but remains unverified at the required contract depth.
 
@@ -11,10 +11,10 @@ Status meanings and update rules are defined in [README.md](README.md). Existing
 |---|---:|
 | `UNKNOWN` | 0 |
 | `PLANNED` | 3 |
-| `READY` | 2 |
+| `READY` | 1 |
 | `IN_PROGRESS` | 4 |
 | `BLOCKED` | 4 |
-| `COMPLETED` | 43 |
+| `COMPLETED` | 44 |
 | `DEFERRED` | 0 |
 | `CANCELLED` | 8 |
 | **Total registered task records** | **64** |
@@ -29,7 +29,7 @@ The eight cancelled records are seven explicitly superseded legacy M4 IDs plus M
 | [M2](milestones/M2.md) | 11 / 11 | 0 | 0 | 0 | 0 | 0 | Completed with UD-06 shared-environment boundary preserved separately |
 | [M3](milestones/M3.md) | 9 / 9 | 0 | 0 | 0 | 0 | 0 | Core implementation and historical verification complete |
 | [M4](milestones/M4.md) | 9 / 9 current | 0 | 0 | 0 | 7 legacy | 0 | Accepted and closed under the current owner baseline |
-| [M5](milestones/M5.md) | 7 / 17 | 2 | 2 | 2 | 0 | 4 | Active commerce milestone: Q-3/B-20.2/B-20.1/T03 completed and independently accepted; D-01 committed pending review; Q-1/Q-2 ready; UD-10/UD-11 blocked |
+| [M5](milestones/M5.md) | 8 / 17 | 1 | 2 | 2 | 0 | 4 | Active commerce milestone: Q-1 completed and independently accepted; Q-2 next; Q-3/B-20.2/B-20.1/T03 complete; UD-10/UD-11 blocked |
 
 ## M1 — Architecture and contract closure
 
@@ -123,7 +123,7 @@ Accepted commit `8ca662c` and M4 plan §0 supersede the earlier Better Auth/Rust
 | M5-T08.2 | M5 | Exact-SHA live commerce matrix and evidence | PLANNED | HIGH | T01–T07, T08.1, reviewed fixes, live-PG authorization | [M5-T08.2](tasks/M5-T08.2.md) |
 | B-20.1 | M5 | Reconcile exact-config half-and-half validation | COMPLETED | HIGH | D-04A implemented; review ACCEPT WITH LIMITATIONS `4595c1a`; merged hermetic 155/0/99, selected live 37/0 | [B-20.1](tasks/B-20.1.md) |
 | B-20.2 | M5 | Reconcile inactive catalog-row filtering | COMPLETED | HIGH | D-04B implemented; re-review ACCEPT `a119fcdc`; merged hermetic 155/0/95, selected live 33/0 | [B-20.2](tasks/B-20.2.md) |
-| Q-1 | M5 | Enforce delivery minimum in pricing quote | READY | HIGH | D-05 plan approved; implementation and T04/T06 verification not started | [Q-1](tasks/Q-1.md) |
+| Q-1 | M5 | Enforce delivery minimum in pricing quote | COMPLETED | HIGH | D-05 implemented; independent ACCEPT `3d2dcaa`; merged hermetic 155/0/108, selected live 46/0 | [Q-1](tasks/Q-1.md) |
 | Q-2 | M5 | Return canonical empty-cart quote behavior | READY | HIGH | D-05 plan approved; implementation and T04 verification not started | [Q-2](tasks/Q-2.md) |
 | Q-3 | M5 | Reconcile unavailable cart-item error contract | COMPLETED | HIGH | D-03 implemented `4eadf47`; independent ACCEPT `03865ff`; orchestrator live 12/0 and hermetic 155/0/93 | [Q-3](tasks/Q-3.md) |
 | UD-10 | M5 | Decide and conditionally implement quote identity/stale handling | BLOCKED | HIGH | **Explicit owner decision required; Option D is not accepted** | [UD-10](tasks/UD-10.md) |
@@ -144,6 +144,7 @@ Accepted commit `8ca662c` and M4 plan §0 supersede the earlier Better Auth/Rust
 - **B-20.1 completed 2026-12-12:** the Rust-only active-config exact-array rejection is removed; custom config-owned selections are accepted across all four entry points while ownership/activity/per-half checks remain. Independent review **ACCEPT WITH LIMITATIONS** `4595c1a` with three retained P3 records. Merged hermetic **155/0/99 across 52 groups**, selected live **37/0**. Evidence: [acceptance](../reviews/M5_B20_1_ACCEPTANCE_AND_VERIFICATION.md).
 - **M5-T03 completed 2026-12-12:** VAL-01–05 are complete after the B-20 reconciliations; the parent is `COMPLETED` with merged-state evidence and owner acceptance not separately recorded.
 - **D-01/T07-ZERO-TOTAL resolved 2026-12-12:** approved Option A contract documented and proven by six focused live tests covering ZT-A-01…12; no production change. Independent review **ACCEPT** `6cae44d`. Merged hermetic **155/0/105 across 53 groups**, selected live **43/0**. Evidence: [acceptance](../reviews/M5_D01_ZERO_TOTAL_ACCEPTANCE_AND_VERIFICATION.md).
+- **Q-1 completed 2026-12-12:** quote delivery minimum now enforces pre-discount subtotal against zone `min_order_paise`, with the checkout's exact `422 DELIVERY_MIN_ORDER_NOT_MET` message/detail and pickup/unserviceable behavior preserved. Implementation `d83f2e6`; independent review **ACCEPT** `3d2dcaa`; integration merge `14e79f0`. Final hermetic **155/0/108 across 54 groups**, selected live **46/0**. Evidence: [acceptance](../reviews/M5_Q1_ACCEPTANCE_AND_VERIFICATION.md).
 
 ## M5 verification-scenario registry
 
@@ -187,7 +188,7 @@ These stable IDs are verification children, not additional project-task records.
 - [M1-T07](tasks/M1-T07.md) remains blocked only for its unresolved shared-environment/UD-06 portion; accepted disposable M2 work is complete.
 - [M1-T08](tasks/M1-T08.md) is an umbrella owner-decision record and is not an executable implementation task.
 - Live-PG authorization is granted and the disposable environment was restored on 2026-12-11; details and remaining live slots are in [BLOCKED.md](BLOCKED.md). D-05 cleared the plan-review gate, leaving B-20.1/Q-1/Q-2 `READY` and B-20.2 active.
-- Exactly four tasks are `IN_PROGRESS`: [M5-T04](tasks/M5-T04.md), [M5-T05](tasks/M5-T05.md), [M5-T06](tasks/M5-T06.md), and [M5-T07](tasks/M5-T07.md). [Q-3](tasks/Q-3.md), [B-20.2](tasks/B-20.2.md), [B-20.1](tasks/B-20.1.md), and [M5-T03](tasks/M5-T03.md) are `COMPLETED` with independent acceptance. D-01/T07-ZERO-TOTAL is resolved and integrated (`7e1d06e`). T07 remains open only for UD-10; worker Phase 2 is not authorized. Q-1/Q-2 are `READY` and awaiting an owner scheduling decision. No task is `DEFERRED` or `UNKNOWN` at this snapshot. Accepted M4 follow-ups are intentionally not reclassified as new M5 tasks.
+- Exactly four tasks are `IN_PROGRESS`: [M5-T04](tasks/M5-T04.md), [M5-T05](tasks/M5-T05.md), [M5-T06](tasks/M5-T06.md), and [M5-T07](tasks/M5-T07.md). [Q-3](tasks/Q-3.md), [B-20.2](tasks/B-20.2.md), [B-20.1](tasks/B-20.1.md), [M5-T03](tasks/M5-T03.md), and [Q-1](tasks/Q-1.md) are `COMPLETED` with independent acceptance. D-01/T07-ZERO-TOTAL is resolved and integrated (`7e1d06e`). T07 remains open only for UD-10; worker Phase 2 is not authorized. Q-2 is `READY` and next after Q-1's integration. No task is `DEFERRED` or `UNKNOWN` at this snapshot. Accepted M4 follow-ups are intentionally not reclassified as new M5 tasks.
 
 ## Update checklist
 
