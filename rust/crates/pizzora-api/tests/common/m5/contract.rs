@@ -923,9 +923,11 @@ pub const KNOWN_CONTRACT_GAPS: &[ContractGap] = &[
     },
     ContractGap {
         id: "Q-2",
-        current_rust: "PricingQuoteRequest accepts items=[] and the service has no empty-cart guard; recorded expected contract is 400 EMPTY_CART.",
-        required_resolution: "Record empty-quote discrepancy for M5-T04; no live result is claimed by T08.1.",
-        owner_gate: "OPEN — RECORDED",
+        // Historical T08.1 baseline: PricingQuoteRequest accepted items=[] and
+        // the service returned a zero-value quote with no empty-cart guard.
+        current_rust: "IMPLEMENTED AT Q-2 HEAD under D-05: quote_price rejects items=[] at the quote entry before address/zone resolution with direct 400 EMPTY_CART and the accepted Kotlin message; nonempty quote and Q-1 delivery-minimum behavior are unchanged, and empty cart validation remains a separate canonical 200 response.",
+        required_resolution: "RESOLVED and live-verified under D-05: focused empty-quote/one-item/empty-validation suite 1/0, quote-core 2/0, and cart-validation 3/0 (total 6/0) on PostgreSQL 18.7; historical empty-quote acceptance is preserved in the comment above.",
+        owner_gate: "RESOLVED — D-05 APPROVED (owner, 2026-12-11)",
     },
     ContractGap {
         id: "Q-3",

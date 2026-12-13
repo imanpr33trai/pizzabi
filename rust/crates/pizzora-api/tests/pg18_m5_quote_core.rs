@@ -9,13 +9,13 @@
 //! (unserviceable zone, missing/foreign address, unavailable items,
 //! invalid/expired/unknown coupon, empty items). Q-1 delivery-minimum quote
 //! enforcement is reconciled here to the canonical checkout envelope (owner
-//! decision D-05 approved the M5 plan); Q-3 was resolved under D-03; Q-2
-//! (no EMPTY_CART guard on quote) remains recorded on the zone-free path.
+//! decision D-05 approved the M5 plan); Q-3 was resolved under D-03; Q-2 now
+//! rejects empty quote items with the canonical 400 EMPTY_CART envelope.
 //!
-//! Gated work that is deliberately NOT claimed here: Q-2 production changes
-//! (separate task), four-entry-point parity (VAL-05), and any quote
-//! identity/TTL/generation/binding/stale behavior (M5-QUOTE-04 is blocked on
-//! UD-10; the stateless response shape is recorded as the UD-10 baseline).
+//! Gated work that is deliberately NOT claimed here: four-entry-point parity
+//! (VAL-05) and any quote identity/TTL/generation/binding/stale behavior
+//! (M5-QUOTE-04 is blocked on UD-10; the stateless response shape is recorded
+//! as the UD-10 baseline).
 
 mod common;
 
@@ -893,14 +893,9 @@ async fn pg18_m5_quote02_error_matrix_and_observed_divergences() {
         "the zone minimum is carried in the details"
     );
 
-    // ---- Q-2 observed divergence (recorded on the zone-free path): an empty
-    // item list still quotes successfully instead of the canonical
-    // 400 EMPTY_CART. With Q-1 enforcement, a zone-resolving delivery quote
-    // now hits the delivery minimum first, so the Q-2 observation is isolated
-    // on a delivery request with no address and no pincode: no zone resolves,
-    // the delivery minimum does not apply, and the quote still accepts empty
-    // items.
-    let empty = quote_ok(
+    // ---- Q-2 reconciled: the empty-list guard runs at the quote boundary,
+    // independently of delivery-zone resolution or Q-1 minimum enforcement.
+    let empty = quote(
         &srv,
         &seed.customer_token,
         &PricingQuoteRequest {
@@ -912,11 +907,7 @@ async fn pg18_m5_quote02_error_matrix_and_observed_divergences() {
         },
     )
     .await;
-    assert!(empty.items.is_empty());
-    assert_eq!(empty.breakdown.subtotal_paise, 0);
-    assert_eq!(empty.breakdown.tax_paise, 0);
-    assert_eq!(empty.breakdown.delivery_fee_paise, 0);
-    assert_eq!(empty.breakdown.total_paise, 0);
+    expect_error(empty, StatusCode::BAD_REQUEST, "EMPTY_CART").await;
 
     // ---- Delivery without address or pincode resolves no zone and no fee ----
     let no_zone = quote_ok(

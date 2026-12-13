@@ -56,6 +56,12 @@ impl PricingService {
         user_id: Uuid,
         request: &PricingQuoteRequest,
     ) -> Result<PricingQuoteResponse, ApiError> {
+        if request.items.is_empty() {
+            return Err(ApiError::validation(
+                "EMPTY_CART",
+                "At least one cart item is required for a pricing quote.",
+            ));
+        }
         ensure_modifier_features_enabled(&request.items)?;
         let core_inputs = to_core_cart_inputs(&request.items);
         let parsed = CartValidation::validate_and_parse_inputs(&core_inputs)?;
