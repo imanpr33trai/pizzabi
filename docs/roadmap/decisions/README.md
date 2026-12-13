@@ -30,7 +30,7 @@ Earlier Better Auth/Better Auth RS/RustAuth framings are superseded, not pending
 | [RUST_PORT_M4_AUTH_PLAN.md](../../RUST_PORT_M4_AUTH_PLAN.md) §0 | Authoritative M4 D-1–D-11 record |
 | [RUST_PORT_M4_AUTH_SCHEMA.md](../../RUST_PORT_M4_AUTH_SCHEMA.md) | Existing-schema evidence and historical proposals; plan §0 controls any numbering conflict |
 | [RUST_PORT_M4_9_FINAL_SECURITY_REPORT.md](../../RUST_PORT_M4_9_FINAL_SECURITY_REPORT.md) | Historical M4 verification and accepted design bounds |
-| [RUST_PORT_M5_COMMERCE_PLAN.md](../../RUST_PORT_M5_COMMERCE_PLAN.md) | Current detailed M5 plan; planning complete, awaiting owner review, not evidence of implementation |
+| [RUST_PORT_M5_COMMERCE_PLAN.md](../../RUST_PORT_M5_COMMERCE_PLAN.md) | Current detailed M5 plan; owner-approved 2026-12-11 under D-05, with implementation/evidence tracked by the roadmap |
 
 ## Current unresolved decisions
 
@@ -38,7 +38,7 @@ Earlier Better Auth/Better Auth RS/RustAuth framings are superseded, not pending
 |---|---|---|
 | **UD-10** | `BLOCKED — OWNER DECISION REQUIRED` | Option D (server-owned quote identity, TTL, binding, stale HTTP 409) is only a proposal. Do not implement it without an explicit accepted decision. See M5 plan §7 and [tasks/UD-10.md](../tasks/UD-10.md). |
 | **UD-11** | `BLOCKED — OWNER DECISION REQUIRED` | Option B (server IDs, modifier-inclusive signature, version/`If-Match`, HTTP 409/fresh cart, mutation response) is only a proposal. Local versus durable undo is separately undecided. See M5 plan §8 and [tasks/UD-11.md](../tasks/UD-11.md). |
-| **M5 plan disposition** | Awaiting owner review | B-20 and Q-1/Q-2/Q-3 proposals are not implementation evidence or silent authorization. |
+| **M5 plan disposition** | **Owner-approved 2026-12-11 (D-05)** | Approval authorized the scoped B-20/Q reconciliations; each still requires implementation, independent review, and evidence. |
 | **UD-06** | Shared-environment history unattested | Disposable test evidence is not permission for shared-environment migration execution. |
 
 ## Decision-change procedure

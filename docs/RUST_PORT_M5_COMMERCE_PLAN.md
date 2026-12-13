@@ -6,7 +6,7 @@
 | Date | 2026-12-05 |
 | Branch | `rust-m4-auth` |
 | Base / audit HEAD | `920f9418af5453ace2178dab0d1dd2b742071b71` (`docs(m4.9): add final security report and update master plan`) |
-| Status | **PLANNING COMPLETE — AWAITING OWNER REVIEW. M5 NOT STARTED. UD-10 and UD-11 are OWNER DECISION REQUIRED. Live PostgreSQL execution is BLOCKED pending explicit owner authorization.** |
+| Status | **PLAN APPROVED BY OWNER 2026-12-11 (D-05). Implementation and evidence are in progress. UD-10 and UD-11 remain OWNER DECISION REQUIRED. Live execution is authorized only on the loopback-only disposable PostgreSQL environment documented in NEXT_TASK.md.** |
 | Scope | Rust backend only: `rust/crates/pizzora-*`, Rust tests/fixtures, read-only migrations, documentation |
 | Deliverables | This plan; M5 commerce test matrix; B-20 reconciliation record; UD-10/UD-11 owner briefs; exact-SHA evidence requirements |
 | Authority | `docs/RUST_BACKEND_PORT_ROADMAP.html` (M5), `docs/RUST_PORT_ARCHITECTURE.md`, accepted M3/M4 records, and the implemented Kotlin behavior of record where the roadmap says parity is required |
