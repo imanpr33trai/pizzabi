@@ -1,6 +1,12 @@
 # Next Recommended Task
 
-## Documentation reconciliation and T08.2 planning
+## Documentation-only OpenAPI expansion, then final T08.2 execution
+
+**Status:** the T08.2 inventory/recipe prerequisite is accepted and integrated at `a46ced8` with hermetic **155 passed / 0 failed / 114 ignored across 56 groups** and focused live **16/0**. The next authorized work is documentation-only OpenAPI expansion for missing commerce routes, followed by independent review and final exact-SHA planning.
+
+**Current handoff:** all Q-1/Q-2/Q-3 and B-20.1/B-20.2 parity reconciliations are complete. T08.2 plan §10 remains the authority for final-matrix scope, route coverage, lifecycle disposition, and exit criteria.
+
+**Gates:** worker Phase 2 is not authorized; UD-10/UD-11 remain blocked rows for final-matrix reporting.
 
 **Status:** Q-1 and Q-2 are complete and integrated. The next work is documentation-only consistency reconciliation, final CPN-05/SLOT-04 lifecycle classification, and submission of the exact-SHA T08.2 plan to the owner before executing the final live matrix.
 

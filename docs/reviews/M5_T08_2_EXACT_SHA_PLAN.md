@@ -202,8 +202,8 @@ On 2026-12-13 the owner:
 
 Authorized sequence:
 
-1. Implement focused owner inventory/recipe verification tests for `M5-CHK-S01`–`S07`.
-2. Implement documentation-only OpenAPI expansion for the missing commerce routes.
-3. Independently review and integrate each prerequisite.
+1. **DONE 2026-12-13:** focused owner inventory/recipe verification tests for `M5-CHK-S01`–`S07` are implemented, independently reviewed **ACCEPT** (`8d6a71c`), and merged at `a46ced8`. Evidence: [M5_T08_2_INVENTORY_RECIPE_ACCEPTANCE.md](M5_T08_2_INVENTORY_RECIPE_ACCEPTANCE.md). Final verification: hermetic **155 passed / 0 failed / 114 ignored across 56 groups**, focused live **16/0** including the prerequisite and checkout regressions.
+2. **NEXT:** implement documentation-only OpenAPI expansion for the missing commerce routes.
+3. Independently review and integrate the OpenAPI change.
 4. Re-baseline the plan at the new exact SHA.
 5. Request the owner's final-matrix execution grant.

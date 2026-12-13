@@ -1,7 +1,7 @@
 # Central Task Index
 
 Last synchronized: **2026-12-13**
-Next recommended task: **documentation consistency reconciliation, CPN-05/SLOT-04 lifecycle classification, and T08.2 exact-SHA planning**. Q-1 and Q-2 are complete with independent acceptance; Q-1 implementation `d83f2e6`, review **ACCEPT** `3d2dcaa`, merge `14e79f0`, hermetic **155/0/108 across 54 groups**, selected live **46/0**; Q-2 implementation `fb8e6b2`, review **ACCEPT** `d1d1917`, merge `9be12ad`, hermetic **155/0/109 across 55 groups**, selected live **47/0**. Worker-expiry Phase 2 is not authorized; UD-10/UD-11 remain blocked. M5-T07 remains `IN_PROGRESS` only for UD-10.
+Next recommended task: **documentation-only OpenAPI expansion for missing commerce routes**, then final T08.2 exact-SHA planning. Q-1 and Q-2 are complete with independent acceptance. The T08.2 inventory/recipe prerequisite is accepted and integrated at `a46ced8` with hermetic **155/0/114 across 56 groups**, focused live **16/0**. Worker-expiry Phase 2 is not authorized; UD-10/UD-11 remain blocked. M5-T07 remains `IN_PROGRESS` only for UD-10.
 
 Status meanings and update rules are defined in [README.md](README.md). Existing implementation does not prove task completion. The M5 surface is largely implemented but remains unverified at the required contract depth.
 
