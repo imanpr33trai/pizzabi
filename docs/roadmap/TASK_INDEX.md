@@ -1,7 +1,7 @@
 # Central Task Index
 
-Last synchronized: **2026-12-13**
-Next recommended task: **documentation-only OpenAPI expansion for missing commerce routes**, then final T08.2 exact-SHA planning. Q-1 and Q-2 are complete with independent acceptance. The T08.2 inventory/recipe prerequisite is accepted and integrated at `a46ced8` with hermetic **155/0/114 across 56 groups**, focused live **16/0**. Worker-expiry Phase 2 is not authorized; UD-10/UD-11 remain blocked. M5-T07 remains `IN_PROGRESS` only for UD-10.
+Last synchronized: **2026-12-14**
+Next recommended task: **obtain the owner's execution grant for the final T08.2 exact-SHA commerce matrix**. Q-1 and Q-2 are complete with independent acceptance. The T08.2 inventory/recipe prerequisite is accepted at `a46ced8`, and the OpenAPI expansion is accepted at `a94a295` with all 48 routes documented. Worker-expiry Phase 2 is not authorized; UD-10/UD-11 remain blocked. M5-T07 remains `IN_PROGRESS` only for UD-10.
 
 Status meanings and update rules are defined in [README.md](README.md). Existing implementation does not prove task completion. The M5 surface is largely implemented but remains unverified at the required contract depth.
 

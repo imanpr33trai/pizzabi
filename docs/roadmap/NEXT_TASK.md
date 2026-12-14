@@ -1,10 +1,10 @@
 # Next Recommended Task
 
-## Documentation-only OpenAPI expansion, then final T08.2 execution
+## Final T08.2 exact-SHA commerce matrix — awaiting owner execution grant
 
-**Status:** the T08.2 inventory/recipe prerequisite is accepted and integrated at `a46ced8` with hermetic **155 passed / 0 failed / 114 ignored across 56 groups** and focused live **16/0**. The next authorized work is documentation-only OpenAPI expansion for missing commerce routes, followed by independent review and final exact-SHA planning.
+**Status:** the T08.2 inventory/recipe and OpenAPI prerequisites are accepted and integrated. OpenAPI now documents all 48 commerce routes. Latest verification: hermetic **155 passed / 0 failed / 114 ignored across 56 groups**, focused contract suites commerce **17/0**, catalog **6/0**, delivery **4/0**, and independent route-pair proof **48/48 + 20/20**.
 
-**Current handoff:** all Q-1/Q-2/Q-3 and B-20.1/B-20.2 parity reconciliations are complete. T08.2 plan §10 remains the authority for final-matrix scope, route coverage, lifecycle disposition, and exit criteria.
+**Next action:** obtain the owner's execution grant for the final live commerce matrix at the exact integrated SHA, then run the plan's static, hermetic, and serial live suites with exact-name DB cleanup.
 
 **Gates:** worker Phase 2 is not authorized; UD-10/UD-11 remain blocked rows for final-matrix reporting.
 
