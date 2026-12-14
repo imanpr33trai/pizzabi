@@ -36,8 +36,8 @@ Earlier Better Auth/Better Auth RS/RustAuth framings are superseded, not pending
 
 | ID | State | Rule |
 |---|---|---|
-| **UD-10** | `BLOCKED — OWNER DECISION REQUIRED` | Option D (server-owned quote identity, TTL, binding, stale HTTP 409) is only a proposal. Do not implement it without an explicit accepted decision. See M5 plan §7 and [tasks/UD-10.md](../tasks/UD-10.md). |
-| **UD-11** | `BLOCKED — OWNER DECISION REQUIRED` | Option B (server IDs, modifier-inclusive signature, version/`If-Match`, HTTP 409/fresh cart, mutation response) is only a proposal. Local versus durable undo is separately undecided. See M5 plan §8 and [tasks/UD-11.md](../tasks/UD-11.md). |
+| **UD-10** | **Option D accepted 2026-12-14** | One authoritative `/api/v1/pricing/quote` route; server-issued opaque quote ID + canonical payload hash/generation; fixed TTL; user/cart/item-set binding with modifier-inclusive normalization; stale `409` with fresh quote and no residue; optional checkout verification; stateless identity with no quote table. No compatibility alias or quote-required checkout. |
+| **UD-11** | **Option B accepted 2026-12-14** | Server-generated line IDs canonical with client correlation keys; modifier-inclusive signature normalized to the core merge key; cart version/ETag/`If-Match`; stale `409` with fresh cart; mutation response with action/resulting ID/version/pricing; local-only undo; existing PUT-only cart route; optional version precondition during staged adoption. Any additive version column requires separate explicit migration approval. |
 | **M5 plan disposition** | **Owner-approved 2026-12-11 (D-05)** | Approval authorized the scoped B-20/Q reconciliations; each still requires implementation, independent review, and evidence. |
 | **UD-06** | Shared-environment history unattested | Disposable test evidence is not permission for shared-environment migration execution. |
 

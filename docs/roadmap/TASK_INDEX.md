@@ -1,7 +1,7 @@
 # Central Task Index
 
 Last synchronized: **2026-12-14**
-Next recommended task: **post-acceptance follow-up decisions for UD-10 and UD-11**, plus optional separately authorized CPN-05/SLOT-04 expiry-release assertions. M5 is accepted for exit at current scope with limitations open. M5-T07 remains `IN_PROGRESS` only for UD-10. Q-1 and Q-2 are complete with independent acceptance. The T08.2 inventory/recipe prerequisite is accepted at `a46ced8`, and the OpenAPI expansion is accepted at `a94a295` with all 48 routes documented. Worker-expiry Phase 2 is not authorized; UD-10/UD-11 remain blocked. M5-T07 remains `IN_PROGRESS` only for UD-10.
+Next recommended task: **UD-10 scoped stateless quote identity implementation planning**. UD-10 Option D is approved; UD-11 Option B is accepted but additive version-column migration approval is still required. M5-T07 remains `IN_PROGRESS` only for UD-10. Q-1 and Q-2 are complete with independent acceptance. The T08.2 inventory/recipe prerequisite is accepted at `a46ced8`, and the OpenAPI expansion is accepted at `a94a295` with all 48 routes documented. Worker-expiry Phase 2 is not authorized; UD-10/UD-11 remain blocked. M5-T07 remains `IN_PROGRESS` only for UD-10.
 
 Status meanings and update rules are defined in [README.md](README.md). Existing implementation does not prove task completion. The M5 surface is largely implemented but remains unverified at the required contract depth.
 
@@ -126,8 +126,8 @@ Accepted commit `8ca662c` and M4 plan §0 supersede the earlier Better Auth/Rust
 | Q-1 | M5 | Enforce delivery minimum in pricing quote | COMPLETED | HIGH | D-05 implemented; independent ACCEPT `3d2dcaa`; merged hermetic 155/0/108, selected live 46/0 | [Q-1](tasks/Q-1.md) |
 | Q-2 | M5 | Return canonical empty-cart quote behavior | COMPLETED | HIGH | D-05 implemented; independent ACCEPT `d1d1917`; merged hermetic 155/0/109, selected live 47/0 | [Q-2](tasks/Q-2.md) |
 | Q-3 | M5 | Reconcile unavailable cart-item error contract | COMPLETED | HIGH | D-03 implemented `4eadf47`; independent ACCEPT `03865ff`; orchestrator live 12/0 and hermetic 155/0/93 | [Q-3](tasks/Q-3.md) |
-| UD-10 | M5 | Decide and conditionally implement quote identity/stale handling | BLOCKED | HIGH | **Explicit owner decision required; Option D is not accepted** | [UD-10](tasks/UD-10.md) |
-| UD-11 | M5 | Decide and conditionally implement cart versioning/mutation behavior | BLOCKED | HIGH | **Explicit owner decision required; Option B and undo policy are not accepted** | [UD-11](tasks/UD-11.md) |
+| UD-10 | M5 | Decide and conditionally implement quote identity/stale handling | READY | HIGH | Option D accepted 2026-12-14; stateless identity, fixed TTL, binding, optional checkout verification, no quote table | [UD-10](tasks/UD-10.md) |
+| UD-11 | M5 | Decide and conditionally implement cart versioning/mutation behavior | BLOCKED | HIGH | Option B accepted 2026-12-14; additive version-column migration needs separate approval | [UD-11](tasks/UD-11.md) |
 
 ### M5 dependency notes
 
