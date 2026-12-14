@@ -6,7 +6,7 @@
 
 **Next action:** M5 exit review and owner acceptance. Do not claim M5 complete prematurely. UD-10/UD-11 remain blocked owner decisions, CPN-05/SLOT-04 expiry-release assertions remain missing, and worker Phase 2 remains unauthorized.
 
-**Evidence:** [T08.2 plan](../reviews/M5_T08_2_EXACT_SHA_PLAN.md), [final matrix report](../reviews/M5_T08_2_FINAL_MATRIX_REPORT.md), [independent review](../reviews/M5_T08_2_FINAL_INDEPENDENT_REVIEW.md), [acceptance record](../reviews/M5_T08_2_ACCEPTANCE_AND_VERIFICATION.md).
+**Evidence:** [T08.2 plan](../reviews/M5_T08_2_EXACT_SHA_PLAN.md), [final matrix report](../reviews/M5_T08_2_FINAL_MATRIX_REPORT.md), [independent review](../reviews/M5_T08_2_FINAL_INDEPENDENT_REVIEW.md), [acceptance record](../reviews/M5_T08_2_ACCEPTANCE_AND_VERIFICATION.md), and the [M5 exit review bundle](../reviews/M5_EXIT_REVIEW.md).
 
 **Status:** Q-1 and Q-2 are complete and integrated. The next work is documentation-only consistency reconciliation, final CPN-05/SLOT-04 lifecycle classification, and submission of the exact-SHA T08.2 plan to the owner before executing the final live matrix.
 
