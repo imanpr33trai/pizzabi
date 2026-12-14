@@ -6,7 +6,7 @@ pub fn build_openapi_document(server_url: &str) -> Value {
     } else {
         server_url
     };
-    json!({
+    let mut document = json!({
         "openapi": "3.1.0",
         "info": {
             "title": "PIZZORA Platform API",
@@ -188,5 +188,102 @@ pub fn build_openapi_document(server_url: &str) -> Value {
             "/api/v1/owner/reports/operations": { "get": { "summary": "Asia/Kolkata range operational SLA and stock report (Owner)", "tags": ["Reports"] } },
             "/api/v1/owner/audit-logs": { "get": { "summary": "Paginated immutable audit trail (Owner)", "tags": ["Audit"] } }
         }
-    })
+    });
+
+    // T08.2 owner-approved documentation-only expansion. Keeping these entries
+    // outside the large base json! literal avoids its recursion limit while
+    // preserving the exact same OpenAPI paths and methods.
+    let paths = document["paths"]
+        .as_object_mut()
+        .expect("OpenAPI paths must be an object");
+    for (path, operation) in [
+        (
+            "/api/v1/owner/categories/{id}",
+            json!({
+                "patch": { "summary": "Update category (Owner)", "tags": ["Owner"] },
+                "delete": { "summary": "Delete category (Owner)", "tags": ["Owner"] }
+            }),
+        ),
+        (
+            "/api/v1/owner/products/{id}",
+            json!({
+                "patch": { "summary": "Update product (Owner)", "tags": ["Owner"] },
+                "delete": { "summary": "Delete product (Owner)", "tags": ["Owner"] }
+            }),
+        ),
+        (
+            "/api/v1/owner/products/{id}/variants",
+            json!({
+                "post": { "summary": "Add size variant to product (Owner)", "tags": ["Owner"] }
+            }),
+        ),
+        (
+            "/api/v1/owner/variants/{id}",
+            json!({
+                "patch": { "summary": "Update product size variant (Owner)", "tags": ["Owner"] }
+            }),
+        ),
+        (
+            "/api/v1/owner/products/{id}/images/{imgId}",
+            json!({
+                "delete": { "summary": "Delete product image (Owner)", "tags": ["Images"] }
+            }),
+        ),
+        (
+            "/api/v1/owner/crusts",
+            json!({
+                "get": { "summary": "List all crust options (Owner)", "tags": ["Owner"] },
+                "post": { "summary": "Create crust option (Owner)", "tags": ["Owner"] }
+            }),
+        ),
+        (
+            "/api/v1/owner/crusts/{id}",
+            json!({
+                "patch": { "summary": "Update crust option (Owner)", "tags": ["Owner"] }
+            }),
+        ),
+        (
+            "/api/v1/owner/toppings",
+            json!({
+                "get": { "summary": "List all toppings (Owner)", "tags": ["Owner"] },
+                "post": { "summary": "Create topping (Owner)", "tags": ["Owner"] }
+            }),
+        ),
+        (
+            "/api/v1/owner/toppings/{id}",
+            json!({
+                "patch": { "summary": "Update topping (Owner)", "tags": ["Owner"] }
+            }),
+        ),
+        (
+            "/api/v1/owner/coupons/{id}",
+            json!({
+                "patch": { "summary": "Update promotional coupon (Owner)", "tags": ["Owner"] },
+                "delete": { "summary": "Delete promotional coupon (Owner)", "tags": ["Owner"] }
+            }),
+        ),
+        (
+            "/api/v1/owner/delivery-zones/{id}",
+            json!({
+                "patch": { "summary": "Update delivery zone (Owner)", "tags": ["Owner"] },
+                "delete": { "summary": "Delete delivery zone (Owner)", "tags": ["Owner"] }
+            }),
+        ),
+        (
+            "/api/v1/owner/slots/{id}",
+            json!({
+                "patch": { "summary": "Update scheduled time slot (Owner)", "tags": ["Owner"] },
+                "delete": { "summary": "Delete scheduled time slot (Owner)", "tags": ["Owner"] }
+            }),
+        ),
+        (
+            "/api/v1/owner/inventory/{id}",
+            json!({
+                "patch": { "summary": "Update ingredient details or active state (Owner)", "tags": ["Inventory"] }
+            }),
+        ),
+    ] {
+        paths.insert(path.to_owned(), operation);
+    }
+    document
 }

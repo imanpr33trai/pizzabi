@@ -605,36 +605,26 @@ async fn zone_and_slot_service_validation_is_hermetic() {
 }
 
 #[test]
-fn openapi_baseline_covers_only_the_paths_actually_documented_by_rust() {
+fn openapi_baseline_covers_every_commerce_route() {
     let document = build_openapi_document("https://api.example.invalid");
     let paths = document["paths"].as_object().expect("OpenAPI paths");
 
-    // This is the current documented subset. Item routes and crust/topping
-    // administration are intentionally not asserted as present; the omission is
-    // recorded in KNOWN_CONTRACT_GAPS instead of changing production OpenAPI.
-    for path in [
-        "/api/v1/catalog/categories",
-        "/api/v1/catalog/menu",
-        "/api/v1/cart",
-        "/api/v1/cart/validate",
-        "/api/v1/coupons/available",
-        "/api/v1/pricing/quote",
-        "/api/v1/checkout",
-        "/api/v1/delivery-zones/check",
-        "/api/v1/slots",
-        "/api/v1/owner/categories",
-        "/api/v1/owner/products",
-        "/api/v1/owner/products/{id}/images/presign",
-        "/api/v1/owner/products/{id}/images/confirm",
-        "/api/v1/owner/coupons",
-        "/api/v1/owner/delivery-zones",
-        "/api/v1/owner/slots",
-        "/api/v1/owner/inventory",
-        "/api/v1/owner/inventory/adjust",
-        "/api/v1/owner/inventory/ledger",
-        "/api/v1/owner/recipes",
-    ] {
-        assert!(paths.contains_key(path), "missing OpenAPI path {path}");
+    // Owner-approved T08.2 documentation expansion: every one of the 48
+    // commerce route contracts must have its exact path and method documented.
+    // The earlier documented subset is historical, not a current assertion.
+    for route in COMMERCE_ROUTES {
+        let path = paths
+            .get(route.path)
+            .unwrap_or_else(|| panic!("missing OpenAPI path {} for {}", route.path, route.id));
+        assert!(
+            path.as_object()
+                .unwrap_or_else(|| panic!("OpenAPI path {} is not an object", route.path))
+                .contains_key(route.method.to_ascii_lowercase().as_str()),
+            "OpenAPI {} must document {} for {}",
+            route.path,
+            route.method,
+            route.id
+        );
     }
 
     assert!(paths["/api/v1/cart"]
