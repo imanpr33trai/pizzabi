@@ -1,12 +1,12 @@
 # Next Recommended Task
 
-## M5 exit review and owner acceptance
+## Post-acceptance follow-up decisions — UD-10, UD-11, and lifecycle gaps
 
-**Status:** T08.2 is complete at exact SHA `4e29d7f2c332a0c49e9e04a9dc911859c7563424`. Static/hermetic verification passed with workspace **155 passed / 0 failed / 114 ignored across 56 groups** and the final live commerce matrix passed **97/0**. Independent review **ACCEPT** reproduced the matrix with no P0/P1/P2 findings; all 48 routes have evidence or explicit blocked limitations.
+**Status:** owner accepted M5 for exit at current scope on 2026-12-14 in [M5_OWNER_ACCEPTANCE.md](../reviews/M5_OWNER_ACCEPTANCE.md). T08.2 is complete with independent **ACCEPT** and final matrix **97/0** at exact SHA `4e29d7f2c332a0c49e9e04a9dc911859c7563424`. Acceptance does not complete unresolved decisions or lifecycle criteria.
 
-**Next action:** M5 exit review and owner acceptance. Do not claim M5 complete prematurely. UD-10/UD-11 remain blocked owner decisions, CPN-05/SLOT-04 expiry-release assertions remain missing, and worker Phase 2 remains unauthorized.
+**Next eligible decisions:** UD-10 and UD-11 explicit owner decisions; optional separately authorized CPN-05/SLOT-04 expiry-release assertions; and the committed-COD cancellation coupon-treatment business-contract question.
 
-**Evidence:** [T08.2 plan](../reviews/M5_T08_2_EXACT_SHA_PLAN.md), [final matrix report](../reviews/M5_T08_2_FINAL_MATRIX_REPORT.md), [independent review](../reviews/M5_T08_2_FINAL_INDEPENDENT_REVIEW.md), [acceptance record](../reviews/M5_T08_2_ACCEPTANCE_AND_VERIFICATION.md), and the [M5 exit review bundle](../reviews/M5_EXIT_REVIEW.md).
+**Gates preserved:** no UD proposal may be implemented without explicit approval. Worker Phase 2 remains unauthorized under D-02.
 
 **Status:** Q-1 and Q-2 are complete and integrated. The next work is documentation-only consistency reconciliation, final CPN-05/SLOT-04 lifecycle classification, and submission of the exact-SHA T08.2 plan to the owner before executing the final live matrix.
 

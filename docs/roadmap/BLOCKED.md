@@ -2,7 +2,7 @@
 
 This register preserves unresolved decisions, divergences, missing authorization, and legacy constraints. An entry is resolved only with evidence. `PLANNED` parent tasks may contain blocked substeps; the table makes those limits explicit.
 
-Last reviewed: **2026-12-14** (owner decisions D-01…D-05 approved. T08.2 is complete with independent ACCEPT and final matrix 97/0 at 4e29d7f. M5-T07 remains open only for UD-10; UD-11 remains open.)
+Last reviewed: **2026-12-14** (owner decisions D-01…D-05 approved. M5 is accepted for exit at current scope with limitations open. UD-10/UD-11 and CPN-05/SLOT-04 expiry-release assertions remain follow-up decisions, not completed criteria.)
 
 ## Active M5 blockers and open divergences
 

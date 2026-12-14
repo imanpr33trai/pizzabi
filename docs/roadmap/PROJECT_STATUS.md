@@ -1,7 +1,7 @@
 # Project Status
 
-Last roadmap update: **2026-12-14** (T08.2 exact-SHA final matrix independently accepted)
-Snapshot type: **T08.2 accepted at exact SHA 4e29d7f with hermetic 155/0/114 across 56 groups and final live matrix 97/0 on disposable PostgreSQL 18.7; M5 exit review and owner acceptance next**
+Last roadmap update: **2026-12-14** (M5 owner accepted for exit at current scope)
+Snapshot type: **M5 accepted at current scope with limitations open; T08.2 final matrix 97/0 at 4e29d7f, hermetic 155/0/114 across 56 groups; post-acceptance UD-10/UD-11 and lifecycle follow-up decisions next**
 
 ## Current phase
 
@@ -16,8 +16,8 @@ Snapshot type: **T08.2 accepted at exact SHA 4e29d7f with hermetic 155/0/114 acr
 - **Q-2 accepted integration:** implementation `fb8e6b2` plus independent review **ACCEPT** `d1d1917` merged at `9be12ad819995e2944eb1bba97ca4105a162d32a`; quote-only `400 EMPTY_CART` guard with cart-validation behavior preserved. Final evidence: [M5_Q2_ACCEPTANCE_AND_VERIFICATION.md](../reviews/M5_Q2_ACCEPTANCE_AND_VERIFICATION.md).
 - **T08.2 accepted integration:** exact-SHA final matrix at `4e29d7f2c332a0c49e9e04a9dc911859c7563424` with live **97/0** and independent **ACCEPT**. Final evidence: [M5_T08_2_FINAL_MATRIX_REPORT.md](../reviews/M5_T08_2_FINAL_MATRIX_REPORT.md) and [M5_T08_2_ACCEPTANCE_AND_VERIFICATION.md](../reviews/M5_T08_2_ACCEPTANCE_AND_VERIFICATION.md).
 - **Active milestone:** [M5 — Catalog, Cart and Commerce APIs](milestones/M5.md), verification and gap closure of the existing Rust commerce surface.
-- **Current accepted milestone:** [M4 — Custom Authentication Consolidation and Hardening](milestones/M4.md). The current owner baseline supplied for this roadmap records M4.1–M4.9 as accepted and closed. Older reports that say “awaiting owner acceptance” remain unmodified historical records.
-- **Current next task:** M5 exit review and owner acceptance using the [M5 exit review bundle](../reviews/M5_EXIT_REVIEW.md). T08.2 is complete at exact SHA `4e29d7f2c332a0c49e9e04a9dc911859c7563424` with independent **ACCEPT** and final matrix **97/0**. The inventory/recipe prerequisite is accepted at `a46ced8`, and the OpenAPI expansion is accepted at `a94a295` with all 48 commerce routes documented. M5-T07 remains `IN_PROGRESS` only for UD-10; worker Phase 2 is not authorized.
+- **Current accepted milestones:** [M4 — Custom Authentication Consolidation and Hardening](milestones/M4.md) and [M5 — Catalog, Cart and Commerce APIs](milestones/M5.md). M4.1–M4.9 are accepted and closed; M5 is accepted for exit at current scope 2026-12-14 with limitations open in [M5_OWNER_ACCEPTANCE.md](../reviews/M5_OWNER_ACCEPTANCE.md).
+- **Current next task:** post-acceptance follow-up decisions for UD-10, UD-11, CPN-05/SLOT-04 expiry-release assertions, and committed-COD cancellation coupon treatment. Owner accepted M5 for exit at current scope on 2026-12-14 in [M5_OWNER_ACCEPTANCE.md](../reviews/M5_OWNER_ACCEPTANCE.md). T08.2 is complete at exact SHA `4e29d7f2c332a0c49e9e04a9dc911859c7563424` with independent **ACCEPT** and final matrix **97/0**. M5-T07 remains `IN_PROGRESS` only for UD-10; worker Phase 2 is not authorized.
 - **M5 implementation state:** the hermetic foundation, accepted T01–T07 current-contract evidence, **Q-3's plural unavailable-item contract**, **B-20.2's inactive-modifier reconciliation**, **B-20.1's exact-config reconciliation**, **M5-T03's VAL-01–05 program**, **D-01's approved zero-total contract/evidence**, **Q-1's delivery-minimum quote parity**, **Q-2's quote-only empty-cart contract**, and **T08.2's exact-SHA final matrix** are in place. Final matrix: hermetic **155/0/114 across 56 groups**, live **97/0**, independent **ACCEPT**, zero leftover test DBs. No M5 completion or UD-10/UD-11 decision is claimed.
 
 ## Verified Git snapshot

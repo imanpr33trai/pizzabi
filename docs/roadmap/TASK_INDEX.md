@@ -1,7 +1,7 @@
 # Central Task Index
 
 Last synchronized: **2026-12-14**
-Next recommended task: **M5 exit review and owner acceptance**. T08.2 is complete at exact SHA `4e29d7f2c332a0c49e9e04a9dc911859c7563424` with independent **ACCEPT** and final matrix **97/0**; UD-10/UD-11 and CPN-05/SLOT-04 expiry-release limitations remain explicit. M5-T07 remains `IN_PROGRESS` only for UD-10. Q-1 and Q-2 are complete with independent acceptance. The T08.2 inventory/recipe prerequisite is accepted at `a46ced8`, and the OpenAPI expansion is accepted at `a94a295` with all 48 routes documented. Worker-expiry Phase 2 is not authorized; UD-10/UD-11 remain blocked. M5-T07 remains `IN_PROGRESS` only for UD-10.
+Next recommended task: **post-acceptance follow-up decisions for UD-10 and UD-11**, plus optional separately authorized CPN-05/SLOT-04 expiry-release assertions. M5 is accepted for exit at current scope with limitations open. M5-T07 remains `IN_PROGRESS` only for UD-10. Q-1 and Q-2 are complete with independent acceptance. The T08.2 inventory/recipe prerequisite is accepted at `a46ced8`, and the OpenAPI expansion is accepted at `a94a295` with all 48 routes documented. Worker-expiry Phase 2 is not authorized; UD-10/UD-11 remain blocked. M5-T07 remains `IN_PROGRESS` only for UD-10.
 
 Status meanings and update rules are defined in [README.md](README.md). Existing implementation does not prove task completion. The M5 surface is largely implemented but remains unverified at the required contract depth.
 
@@ -29,7 +29,7 @@ The eight cancelled records are seven explicitly superseded legacy M4 IDs plus M
 | [M2](milestones/M2.md) | 11 / 11 | 0 | 0 | 0 | 0 | 0 | Completed with UD-06 shared-environment boundary preserved separately |
 | [M3](milestones/M3.md) | 9 / 9 | 0 | 0 | 0 | 0 | 0 | Core implementation and historical verification complete |
 | [M4](milestones/M4.md) | 9 / 9 current | 0 | 0 | 0 | 7 legacy | 0 | Accepted and closed under the current owner baseline |
-| [M5](milestones/M5.md) | 10 / 17 | 0 | 2 | 2 | 0 | 4 | Active commerce milestone: all Q/B-20 reconciliations and T08.2 complete; T04/T05/T06/T07 and UD-10/UD-11 remain open |
+| [M5](milestones/M5.md) | 10 / 17 | 0 | 2 | 2 | 0 | 4 | **ACCEPTED AT CURRENT SCOPE 2026-12-14** with limitations open; T04/T05/T06/T07 and UD-10/UD-11 remain follow-up work |
 
 ## M1 — Architecture and contract closure
 
