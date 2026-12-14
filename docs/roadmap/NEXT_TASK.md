@@ -4,15 +4,11 @@
 
 **Status:** owner accepted M5 for exit at current scope on 2026-12-14 in [M5_OWNER_ACCEPTANCE.md](../reviews/M5_OWNER_ACCEPTANCE.md). T08.2 is complete with independent **ACCEPT** and final matrix **97/0** at exact SHA `4e29d7f2c332a0c49e9e04a9dc911859c7563424`. Acceptance does not complete unresolved decisions or lifecycle criteria.
 
-**Next eligible decisions:** UD-10 and UD-11 explicit owner decisions using the [UD-10/UD-11 owner briefs](../reviews/UD10_UD11_OWNER_BRIEFS.md); optional separately authorized CPN-05/SLOT-04 expiry-release assertions; and the committed-COD cancellation coupon-treatment business-contract question.
+**Next eligible decisions:** scoped implementation planning for UD-10 (Option D) and UD-11 (Option B, with the authorized additive cart-version column migration); optional separately authorized CPN-05/SLOT-04 expiry-release assertions; and the committed-COD cancellation coupon-treatment business-contract question.
 
-**Gates preserved:** no UD proposal may be implemented without explicit approval. Worker Phase 2 remains unauthorized under D-02.
+**UD decisions recorded (2026-12-14):** the owner accepted **UD-10 Option D** (single authoritative quote route; opaque quote ID + canonical payload hash/generation; fixed TTL; user/cart/item-set binding; stale `409` with fresh quote; optional checkout verification; stateless with no quote table) and **UD-11 Option B** (server-generated canonical line IDs with client correlation keys; modifier-inclusive signature normalized to the core merge key; cart version/ETag/`If-Match`; stale `409` with fresh cart; mutation response; local-only undo; existing PUT-only route; optional precondition during adoption), and **authorized UD-11's additive cart-version column migration** (forward-only, existing migrations immutable, rollback evidence required). Both tasks are `READY`; no implementation has started.
 
-**Status:** Q-1 and Q-2 are complete and integrated. The next work is documentation-only consistency reconciliation, final CPN-05/SLOT-04 lifecycle classification, and submission of the exact-SHA T08.2 plan to the owner before executing the final live matrix.
-
-**Completed parity scope:** Q-1 implementation `d83f2e6`, independent **ACCEPT** `3d2dcaa`, merge `14e79f0`, hermetic **155/0/108 across 54 groups**, selected live **46/0**; Q-2 implementation `fb8e6b2`, independent **ACCEPT** `d1d1917`, merge `9be12ad`, hermetic **155/0/109 across 55 groups**, selected live **47/0**.
-
-**Gates:** Worker Phase 2 is not authorized. UD-10/UD-11 remain blocked pending explicit owner decisions.
+**Gates preserved:** durable server undo, new mutation routes, mandatory preconditions before rollout approval, a quote table, quote-required checkout, and worker Phase 2 remain unauthorized without further explicit owner decisions.
 
 ## State at this handoff
 
@@ -38,7 +34,7 @@
 
 ## Why T07 is not complete
 
-All executable current-contract CHK-01..06 evidence remains independently accepted. Q-3, B-20.2, B-20.1, D-01/T07-ZERO-TOTAL, Q-1, and Q-2 are resolved. D-01 Option A approves the existing final-payable-total behavior and required only documentation/tests, which are integrated. D-02 closes worker expiry at Phase 1 scope and explicitly does not authorize Phase 2. UD-10 quote verification remains blocked. No real-money payment action is authorized.
+All executable current-contract CHK-01..06 evidence remains independently accepted. Q-3, B-20.2, B-20.1, D-01/T07-ZERO-TOTAL, Q-1, and Q-2 are resolved. D-01 Option A approves the existing final-payable-total behavior and required only documentation/tests, which are integrated. D-02 closes worker expiry at Phase 1 scope and explicitly does not authorize Phase 2. UD-10 quote verification is the only remaining criterion: UD-10 Option D was accepted 2026-12-14 and the task is `READY` for scoped implementation planning, which has not started. No real-money payment action is authorized.
 
 ## Disposable PostgreSQL environment (authorized by the owner on 2026-12-07)
 
@@ -66,7 +62,7 @@ The owner instructed "proceed to next task", authorizing the M5 disposable live 
 - **B-20.2:** **resolved** — independent re-review **ACCEPT** `a119fcdc`; merged hermetic **155/0/95 across 51 groups**, selected live **33/0**.
 - **B-20.1:** **resolved** — independent review **ACCEPT WITH LIMITATIONS** `4595c1a`; merged hermetic **155/0/99 across 52 groups**, selected live **37/0**.
 - **Q-1:** **resolved** — implementation `d83f2e6`, independent **ACCEPT** `3d2dcaa`; merged hermetic **155/0/108 across 54 groups**, selected live **46/0**.
-- **Still gated:** UD-10 quote verification. Documentation reconciliation and T08.2 planning are next.
+- **Still gated:** nothing is blocked on decisions anymore; UD-10 and UD-11 are `READY` for scoped implementation planning. CPN-05/SLOT-04 expiry-release assertions and worker Phase 2 remain unauthorized without further owner decisions.
 
 ## Verification record (2026-12-14, T08.2 final exact-SHA matrix + independent review)
 
@@ -197,8 +193,8 @@ Cleanup evidence: leftover `pizzora_it_0731dbecc0d7` dropped by exact name; fina
 
 ## Outstanding gates (current)
 
-- **UD-10 / UD-11:** separate owner decisions still required; Options D/B are proposals, not approvals.
-- **M5 plan review:** resolved under D-05. Q-1/Q-2/Q-3, B-20.1/B-20.2, and T08.2 are complete and independently accepted. M5 exit review and owner acceptance remain next.
+- **UD-10 / UD-11:** decided 2026-12-14 — UD-10 Option D and UD-11 Option B accepted with UD-11's additive cart-version column migration authorized. Both are `READY`; scoped implementation planning is next and no implementation has started.
+- **M5 plan review:** resolved under D-05. Q-1/Q-2/Q-3, B-20.1/B-20.2, and T08.2 are complete and independently accepted. M5 exit was accepted at current scope on 2026-12-14.
 - **T07-ZERO-TOTAL:** resolved under D-01 with integrated documentation/tests and independent **ACCEPT**.
 - **T07-EXPIRY-WORKER:** resolved at Phase 1 scope under D-02; Phase 2 is not authorized.
 - **UD-06:** shared environments remain off limits.

@@ -1,7 +1,7 @@
 # Central Task Index
 
 Last synchronized: **2026-12-14**
-Next recommended task: **UD-10 scoped stateless quote identity implementation planning**. UD-10 Option D is approved; UD-11 Option B is accepted but additive version-column migration approval is still required. M5-T07 remains `IN_PROGRESS` only for UD-10. Q-1 and Q-2 are complete with independent acceptance. The T08.2 inventory/recipe prerequisite is accepted at `a46ced8`, and the OpenAPI expansion is accepted at `a94a295` with all 48 routes documented. Worker-expiry Phase 2 is not authorized; UD-10/UD-11 remain blocked. M5-T07 remains `IN_PROGRESS` only for UD-10.
+Next recommended task: **scoped implementation planning for UD-10 (Option D) and UD-11 (Option B)**, both owner-approved on 2026-12-14 including UD-11's additive cart-version column migration. M5-T07 remains `IN_PROGRESS` only for UD-10. Q-1 and Q-2 are complete with independent acceptance. The T08.2 inventory/recipe prerequisite is accepted at `a46ced8`, and the OpenAPI expansion is accepted at `a94a295` with all 48 routes documented. Worker-expiry Phase 2 is not authorized.
 
 Status meanings and update rules are defined in [README.md](README.md). Existing implementation does not prove task completion. The M5 surface is largely implemented but remains unverified at the required contract depth.
 
@@ -127,7 +127,7 @@ Accepted commit `8ca662c` and M4 plan §0 supersede the earlier Better Auth/Rust
 | Q-2 | M5 | Return canonical empty-cart quote behavior | COMPLETED | HIGH | D-05 implemented; independent ACCEPT `d1d1917`; merged hermetic 155/0/109, selected live 47/0 | [Q-2](tasks/Q-2.md) |
 | Q-3 | M5 | Reconcile unavailable cart-item error contract | COMPLETED | HIGH | D-03 implemented `4eadf47`; independent ACCEPT `03865ff`; orchestrator live 12/0 and hermetic 155/0/93 | [Q-3](tasks/Q-3.md) |
 | UD-10 | M5 | Decide and conditionally implement quote identity/stale handling | READY | HIGH | Option D accepted 2026-12-14; stateless identity, fixed TTL, binding, optional checkout verification, no quote table | [UD-10](tasks/UD-10.md) |
-| UD-11 | M5 | Decide and conditionally implement cart versioning/mutation behavior | BLOCKED | HIGH | Option B accepted 2026-12-14; additive version-column migration needs separate approval | [UD-11](tasks/UD-11.md) |
+| UD-11 | M5 | Decide and conditionally implement cart versioning/mutation behavior | READY | HIGH | Option B accepted and additive version-column migration authorized 2026-12-14; scoped implementation planning next | [UD-11](tasks/UD-11.md) |
 
 ### M5 dependency notes
 
@@ -157,7 +157,7 @@ These stable IDs are verification children, not additional project-task records.
 | M5-CART-01 | [M5-T02](tasks/M5-T02.md) | Ownership/isolation and principal-derived user ID | COMPLETED — independently ACCEPT 2026-12-08 |
 | M5-CART-02 | [M5-T02](tasks/M5-T02.md) | Replace/clear/merge/limits/response shape | COMPLETED — independently ACCEPT 2026-12-08; no-version baseline only |
 | M5-CART-03 | [M5-T02](tasks/M5-T02.md) | Persistence and modifier fields | COMPLETED — independently ACCEPT 2026-12-08; regenerated IDs observed only |
-| M5-CART-04 | [M5-T02](tasks/M5-T02.md) | Concurrent whole-cart replacement; UD-11 conditional assertions | COMPLETED — current contract independently ACCEPT; UD-11 portion remains blocked |
+| M5-CART-04 | [M5-T02](tasks/M5-T02.md) | Concurrent whole-cart replacement; UD-11 conditional assertions | COMPLETED — current contract independently ACCEPT; UD-11 version-precondition work is now READY under UD-11 Option B |
 | M5-VAL-01 | [M5-T03](tasks/M5-T03.md) | Validation is read-only and returns `cart_id=null` | COMPLETED — independently ACCEPT 2026-12-08 |
 | M5-VAL-02 | [M5-T03](tasks/M5-T03.md) | Unavailable/inactive issue matrix | COMPLETED — B-20.2 inactive semantics independently ACCEPT 2026-12-11; B-20.1 exact-config reconciliation remains READY |
 | M5-VAL-03 | [M5-T03](tasks/M5-T03.md) | Modifier persistence and legacy payload behavior | COMPLETED — independently ACCEPT 2026-12-08 |
@@ -186,7 +186,7 @@ These stable IDs are verification children, not additional project-task records.
 
 ## Blocked/deferred summary
 
-- [UD-10](tasks/UD-10.md) and [UD-11](tasks/UD-11.md) are blocked on explicit owner decisions; proposals are not approvals.
+- [UD-10](tasks/UD-10.md) and [UD-11](tasks/UD-11.md) are `READY` as of 2026-12-14 (UD-10 Option D; UD-11 Option B plus the authorized additive cart-version column migration). Their scoped implementation plans are the next work; no implementation has started.
 - [M1-T07](tasks/M1-T07.md) remains blocked only for its unresolved shared-environment/UD-06 portion; accepted disposable M2 work is complete.
 - [M1-T08](tasks/M1-T08.md) is an umbrella owner-decision record and is not an executable implementation task.
 - Live-PG authorization is granted and the disposable environment was restored on 2026-12-11; details and remaining live slots are in [BLOCKED.md](BLOCKED.md). D-05 cleared the plan-review gate, leaving B-20.1/Q-1/Q-2 `READY` and B-20.2 active.
