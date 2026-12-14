@@ -13,8 +13,8 @@ use pizzora_api::dto::{
     CreateScheduledSlotRequest, CreateToppingRequest, CreateVariantRequest, CrustOptionDto,
     DeliveryZoneCheckResponse, DeliveryZoneDto, DeliveryZoneQuoteDto, HalfAndHalfConfigDto,
     PriceBreakdownDto, PricingQuoteRequest, PricingQuoteResponse, ProductDto, ProductImageDto,
-    ProductVariantDto, PublicMenuResponse, ReplaceCartRequest, SauceOptionDto, ScheduledSlotDto,
-    StandardToppingDto, ToppingDto, ValidateCartRequest,
+    ProductVariantDto, PublicMenuResponse, QuoteIdentityDto, ReplaceCartRequest, SauceOptionDto,
+    ScheduledSlotDto, StandardToppingDto, ToppingDto, ValidateCartRequest,
 };
 use pizzora_core::{
     DiscountType, FulfillmentType, OrderStatus, PaymentMethod, PaymentStatus, ScheduleType,
@@ -430,6 +430,16 @@ pub fn applied_coupon_summary() -> AppliedCouponSummaryDto {
     }
 }
 
+/// UD-10 (Option D): opaque signed quote identity fixture.
+pub fn quote_identity_dto() -> QuoteIdentityDto {
+    QuoteIdentityDto {
+        quote_id: "qz1.eyJ2IjoxfQ.c2ln".to_owned(),
+        payload_hash: "deadbeef".to_owned(),
+        issued_at: "2026-01-01T00:00:00Z".to_owned(),
+        expires_at: "2026-01-01T00:15:00Z".to_owned(),
+    }
+}
+
 pub fn pricing_quote_response() -> PricingQuoteResponse {
     PricingQuoteResponse {
         items: vec![cart_item_view()],
@@ -439,6 +449,7 @@ pub fn pricing_quote_response() -> PricingQuoteResponse {
         delivery_zone: Some(delivery_zone_quote_dto()),
         is_accepting_orders: true,
         gst_bps: 500,
+        quote_identity: quote_identity_dto(),
     }
 }
 

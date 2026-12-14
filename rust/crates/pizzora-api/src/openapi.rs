@@ -50,6 +50,44 @@ pub fn build_openapi_document(server_url: &str) -> Value {
                         "dependencies": { "type": "object" },
                         "service": { "type": "string" }
                     }
+                },
+                "QuoteIdentityDto": {
+                    "type": "object",
+                    "description": "UD-10 (Option D): stateless HMAC-signed quote identity attached to every 200 pricing quote. Supply quote_id at checkout via the X-Quote-Token header; the token is verified after the idempotency replay check and before any write.",
+                    "required": ["quote_id", "payload_hash", "issued_at", "expires_at"],
+                    "properties": {
+                        "quote_id": {
+                            "type": "string",
+                            "description": "Opaque signed token with the qz1.<payload>.<hmac> shape; carries the canonical item-set hash, persisted-cart fingerprint, issue/expiry times."
+                        },
+                        "payload_hash": {
+                            "type": "string",
+                            "description": "Hex SHA-256 of the canonical merged item-set string (observability; the token is authoritative)."
+                        },
+                        "issued_at": { "type": "string", "description": "RFC3339 issue time (UTC)." },
+                        "expires_at": {
+                            "type": "string",
+                            "description": "RFC3339 expiry (UTC); the TTL is a fixed server-owned 900 seconds."
+                        }
+                    }
+                },
+                "QuoteStaleConflict": {
+                    "type": "object",
+                    "description": "409 QUOTE_STALE body: the standard error envelope plus a top-level quote field with a freshly computed PricingQuoteResponse. No order, payment, inventory, coupon, or slot residue is created.",
+                    "required": ["error", "correlation_id", "timestamp", "quote"],
+                    "properties": {
+                        "error": {
+                            "type": "object",
+                            "properties": {
+                                "code": { "type": "string" },
+                                "message": { "type": "string" },
+                                "details": { "type": "object" }
+                            }
+                        },
+                        "correlation_id": { "type": "string" },
+                        "timestamp": { "type": "string" },
+                        "quote": { "type": "object", "description": "Freshly computed PricingQuoteResponse (including its QuoteIdentityDto)." }
+                    }
                 }
             }
         },
@@ -118,7 +156,26 @@ pub fn build_openapi_document(server_url: &str) -> Value {
                 "get": { "summary": "List active non-expired coupons with customer usage limits and eligibility", "tags": ["Coupons"] }
             },
             "/api/v1/pricing/quote": {
-                "post": { "summary": "Compute authoritative integer-paise price breakdown", "tags": ["Pricing"] }
+                "post": {
+                    "summary": "Compute authoritative integer-paise price breakdown",
+                    "description": "UD-10 (Option D): the 200 response includes a stateless signed QuoteIdentityDto (opaque qz1 token, canonical payload hash, issue/expiry with a fixed 900s TTL) bound to the user, persisted-cart fingerprint, and merged item-set.",
+                    "tags": ["Pricing"],
+                    "responses": {
+                        "200": {
+                            "description": "PricingQuoteResponse with quote_identity",
+                            "content": {
+                                "application/json": {
+                                    "schema": {
+                                        "type": "object",
+                                        "properties": {
+                                            "quote_identity": { "$ref": "#/components/schemas/QuoteIdentityDto" }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             },
             "/api/v1/owner/coupons": {
                 "get": { "summary": "List all coupons (Owner)", "tags": ["Owner"] },
@@ -139,7 +196,34 @@ pub fn build_openapi_document(server_url: &str) -> Value {
                 "put": { "summary": "Replace relational ingredient recipe for a variant, crust, or topping (Owner)", "tags": ["Recipes"] }
             },
             "/api/v1/checkout": {
-                "post": { "summary": "Create transactional order, reservations, payment attempt, and outbox event (requires Idempotency-Key)", "tags": ["Checkout"] }
+                "post": {
+                    "summary": "Create transactional order, reservations, payment attempt, and outbox event (requires Idempotency-Key)",
+                    "description": "UD-10 (Option D): an optional X-Quote-Token header carries the opaque quote identity from POST /api/v1/pricing/quote. A supplied token is verified after the idempotency replay check and before any write: malformed or foreign tokens return 400 QUOTE_INVALID; expired, cart-mismatched, or item-set-mismatched tokens return 409 QUOTE_STALE with an embedded fresh quote (QuoteStaleConflict) and no residue. Absent tokens keep legacy behavior; a valid token also replays idempotent requests unchanged.",
+                    "tags": ["Checkout"],
+                    "parameters": [
+                        {
+                            "name": "X-Quote-Token",
+                            "in": "header",
+                            "required": false,
+                            "description": "Opaque qz1 quote identity issued by /api/v1/pricing/quote; optional.",
+                            "schema": { "type": "string" }
+                        }
+                    ],
+                    "responses": {
+                        "400": {
+                            "description": "QUOTE_INVALID: malformed, unverifiable, or foreign-user token; no residue",
+                            "content": {
+                                "application/json": { "schema": { "$ref": "#/components/schemas/ApiErrorEnvelope" } }
+                            }
+                        },
+                        "409": {
+                            "description": "QUOTE_STALE: expired or binding-mismatched token; embeds a fresh quote and no residue",
+                            "content": {
+                                "application/json": { "schema": { "$ref": "#/components/schemas/QuoteStaleConflict" } }
+                            }
+                        }
+                    }
+                }
             },
             "/api/v1/orders": { "get": { "summary": "List customer order history", "tags": ["Orders"] } },
             "/api/v1/orders/{id}": { "get": { "summary": "Get detailed order breakdown", "tags": ["Orders"] } },

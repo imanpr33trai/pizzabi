@@ -517,6 +517,17 @@ pub struct PriceBreakdownDto {
     pub modifier_extra_paise: i64,
 }
 
+/// UD-10 (Option D): stateless quote identity attached to every 200 quote.
+/// `quote_id` is the full opaque HMAC-signed token to supply at checkout via
+/// `X-Quote-Token`; the remaining fields are display/observability metadata.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct QuoteIdentityDto {
+    pub quote_id: String,
+    pub payload_hash: String,
+    pub issued_at: String,
+    pub expires_at: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PricingQuoteResponse {
     pub items: Vec<CartItemViewDto>,
@@ -529,6 +540,7 @@ pub struct PricingQuoteResponse {
     #[serde(default = "default_true")]
     pub is_accepting_orders: bool,
     pub gst_bps: i32,
+    pub quote_identity: QuoteIdentityDto,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

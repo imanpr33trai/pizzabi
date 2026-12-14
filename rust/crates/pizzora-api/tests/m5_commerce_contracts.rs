@@ -135,7 +135,13 @@ fn known_gap_register_preserves_owner_decisions_and_recorded_divergences() {
     for gap in KNOWN_CONTRACT_GAPS {
         assert!(!gap.current_rust.is_empty());
         assert!(!gap.required_resolution.is_empty());
-        if gap.id == "UD-10" || gap.id == "UD-11" {
+        if gap.id == "UD-10" {
+            assert_eq!(
+                gap.owner_gate,
+                "RESOLVED — UD-10 OPTION D APPROVED AND IMPLEMENTED"
+            );
+        }
+        if gap.id == "UD-11" {
             assert_eq!(gap.owner_gate, "OWNER DECISION REQUIRED");
         }
     }
@@ -286,7 +292,7 @@ fn cart_dto_fixtures_round_trip_and_preserve_the_ud11_baseline() {
 }
 
 #[test]
-fn pricing_dto_fixtures_round_trip_and_preserve_ud10_and_quote_gaps() {
+fn pricing_dto_fixtures_round_trip_and_carry_ud10_quote_identity() {
     let request = round_trip(&pricing_quote_request());
     assert_eq!(request["fulfillment_type"], "DELIVERY");
     assert_eq!(request["address_id"], ADDRESS_ID);
@@ -303,20 +309,18 @@ fn pricing_dto_fixtures_round_trip_and_preserve_ud10_and_quote_gaps() {
     assert_eq!(response["applied_coupon"]["code"], COUPON_CODE);
     assert_eq!(response["delivery_zone"]["min_order_paise"], 20_000);
 
-    // UD-10 remains unresolved: no identity, TTL, generation, or binding is added.
-    for absent in [
-        "quote_id",
-        "quote_hash",
-        "generation",
-        "issued_at",
-        "expires_at",
-        "cart_version",
-    ] {
-        assert!(
-            response.get(absent).is_none(),
-            "UD-10 field {absent} must not be introduced by T08.1"
-        );
-    }
+    // UD-10 (Option D, approved 2026-12-14): every 200 quote carries the
+    // stateless signed identity; idempotency keys remain a separate header.
+    let identity = &response["quote_identity"];
+    assert!(
+        identity["quote_id"]
+            .as_str()
+            .is_some_and(|v| v.starts_with("qz1.")),
+        "quote_id must be the opaque qz1 token"
+    );
+    assert_eq!(identity["payload_hash"], "deadbeef");
+    assert_eq!(identity["issued_at"], "2026-01-01T00:00:00Z");
+    assert_eq!(identity["expires_at"], "2026-01-01T00:15:00Z");
 
     // Q-2 is recorded, not fixed: the empty request fixture is serializable and
     // its live service outcome is intentionally not asserted by this hermetic task.
@@ -488,12 +492,22 @@ async fn cart_service_validation_is_hermetic() {
 
 #[tokio::test]
 async fn checkout_service_idempotency_key_validation_is_hermetic() {
-    let service = CheckoutService::new(lazy_pool(), Arc::new(MockObjectStorageClient::new()));
+    let service = CheckoutService::new(
+        lazy_pool(),
+        Arc::new(MockObjectStorageClient::new()),
+        "ud10-hermetic-signing-secret-min-32-bytes!".into(),
+    );
     let customer = uuid::Uuid::parse_str(CUSTOMER_ID).expect("customer UUID");
 
     for missing in [None, Some("   ")] {
         let error = service
-            .checkout(customer, missing, &checkout_request(), &audit_context())
+            .checkout(
+                customer,
+                missing,
+                None,
+                &checkout_request(),
+                &audit_context(),
+            )
             .await
             .expect_err("missing idempotency key must fail before DB");
         assert_eq!(api_error_code(error), "MISSING_IDEMPOTENCY_KEY");
@@ -504,6 +518,7 @@ async fn checkout_service_idempotency_key_validation_is_hermetic() {
         .checkout(
             customer,
             Some(too_long.as_str()),
+            None,
             &checkout_request(),
             &audit_context(),
         )

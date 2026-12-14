@@ -87,10 +87,19 @@ pub async fn checkout(
 ) -> Result<(StatusCode, Json<CheckoutResponse>), ApiError> {
     require_permission(&state, &principal, "checkout:create").await?;
     let idemp_key = header_str(&headers, "idempotency-key");
+    // UD-10 (Option D): optional quote identity. Absent/blank keeps legacy
+    // behavior; a supplied token is verified before any write.
+    let quote_token = header_str(&headers, "x-quote-token");
     let audit = build_audit_context(Some(&principal), &meta);
     let resp = state
         .checkout_service
-        .checkout(principal.user_id, idemp_key.as_deref(), &body, &audit)
+        .checkout(
+            principal.user_id,
+            idemp_key.as_deref(),
+            quote_token.as_deref(),
+            &body,
+            &audit,
+        )
         .await?;
     let status = if resp.idempotent_replay {
         StatusCode::OK
