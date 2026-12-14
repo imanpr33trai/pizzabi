@@ -877,9 +877,14 @@ pub struct ContractGap {
 pub const KNOWN_CONTRACT_GAPS: &[ContractGap] = &[
     ContractGap {
         id: "UD-10",
-        current_rust: "PricingQuoteResponse has no quote identity, hash, TTL, generation, or cart/session binding.",
-        required_resolution: "Owner must decide quote identity and stale-quote policy before implementation.",
-        owner_gate: "OWNER DECISION REQUIRED",
+        // Historical T08.1 baseline (2026-12-06): PricingQuoteResponse had no
+        // quote identity, hash, TTL, generation, or cart/session binding.
+        // Resolved under UD-10 Option D (owner decisions 2026-12-14): the
+        // stateless HMAC quote identity with fixed TTL, user/cart-fingerprint/
+        // item-set binding, and optional checkout verification is implemented.
+        current_rust: "PricingQuoteResponse carries a stateless qz1 HMAC identity (opaque quote_id, payload hash, issue/expiry); checkout verifies an optional X-Quote-Token before any write.",
+        required_resolution: "Resolved: UD-10 Option D accepted and implemented; stale checkout returns 409 QUOTE_STALE with a fresh quote and no residue.",
+        owner_gate: "RESOLVED — UD-10 OPTION D APPROVED AND IMPLEMENTED",
     },
     ContractGap {
         id: "UD-11",

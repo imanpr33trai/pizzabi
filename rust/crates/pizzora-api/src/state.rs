@@ -150,9 +150,12 @@ impl AppState {
         let images_service =
             ProductImagesService::new(pool.clone(), storage.clone(), cache_store.clone());
         let cart_service = CartService::new(pool.clone(), storage.clone());
-        let pricing_service = PricingService::new(pool.clone(), storage.clone());
+        let quote_signing_secret: Arc<str> = Arc::from(config.auth.jwt_secret());
+        let pricing_service =
+            PricingService::new(pool.clone(), storage.clone(), quote_signing_secret.clone());
         let recipe_service = RecipeService::new(pool.clone());
-        let checkout_service = CheckoutService::new(pool.clone(), storage.clone());
+        let checkout_service =
+            CheckoutService::new(pool.clone(), storage.clone(), quote_signing_secret.clone());
         let config_service = RestaurantConfigService::new(pool.clone(), cache_store.clone());
         let zones_service = DeliveryZoneService::new(pool.clone());
         let slots_service = ScheduledSlotService::new(pool.clone());

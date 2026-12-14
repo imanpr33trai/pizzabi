@@ -23,8 +23,8 @@ use crate::dto::{
     DailySalesBucketDto, DependencyHealth, EventsReplayResponse, HealthReadinessResponse,
     KdsTicketDto, KdsTicketItemDto, KdsTicketsResponse, OperationalStockMovementDto,
     OperationsReportResponse, PriceBreakdownDto, PricingQuoteResponse, PublicMenuResponse,
-    ReadinessState, RealtimeEventDto, SalesReportResponse, ScheduledSlotDto, TopSellingProductDto,
-    WsEventsFrame,
+    QuoteIdentityDto, ReadinessState, RealtimeEventDto, SalesReportResponse, ScheduledSlotDto,
+    TopSellingProductDto, WsEventsFrame,
 };
 use crate::error::ApiErrorEnvelope;
 use crate::listener::HttpValidationListener;
@@ -163,10 +163,20 @@ fn dto_round_trips_and_wire_field_names_match_ktor_and_android_contracts() {
         delivery_zone: None,
         is_accepting_orders: true,
         gst_bps: 500,
+        quote_identity: QuoteIdentityDto {
+            quote_id: "qz1.eyJ2IjoxfQ.c2ln".to_owned(),
+            payload_hash: "deadbeef".to_owned(),
+            issued_at: "2026-01-01T00:00:00Z".to_owned(),
+            expires_at: "2026-01-01T00:15:00Z".to_owned(),
+        },
     };
     let quote_rt: PricingQuoteResponse =
         serde_json::from_slice(&serde_json::to_vec(&quote).unwrap()).unwrap();
     assert_eq!(quote_rt, quote);
+    assert_eq!(
+        quote_rt.quote_identity.quote_id, "qz1.eyJ2IjoxfQ.c2ln",
+        "UD-10 quote identity must round-trip"
+    );
 
     let kds = KdsTicketsResponse {
         tickets: vec![KdsTicketDto {
@@ -1313,4 +1323,144 @@ async fn http_client_ip_spoofing_router_integration_and_state_initialization() {
             resp.status()
         );
     }
+}
+
+// ---------- UD-10: stateless quote identity (Option D) ----------
+
+#[test]
+fn quote_identity_round_trip_and_tamper_detection() {
+    use crate::services::quote_identity::{issue, verify, QuoteIdentityError};
+
+    let secret = "ud10-unit-secret-minimum-32-bytes-long!!";
+    let user = pizzora_db::new_uuid_v4();
+    let token = issue(secret, user, "ph-abc", "cfp-123", 1_000_000).expect("issue");
+    assert!(token.quote_id.starts_with("qz1."), "opaque token prefix");
+
+    verify(
+        &token.quote_id,
+        secret,
+        user,
+        "cfp-123",
+        "ph-abc",
+        1_000_000,
+    )
+    .expect("fresh valid token must verify");
+
+    // Byte-flip the payload: signature must fail as Invalid, not panic.
+    let tampered = token
+        .quote_id
+        .chars()
+        .enumerate()
+        .map(|(i, c)| if i == 12 { 'A' } else { c })
+        .collect::<String>();
+    assert_eq!(
+        verify(&tampered, secret, user, "cfp-123", "ph-abc", 1_000_000),
+        Err(QuoteIdentityError::Invalid)
+    );
+}
+
+#[test]
+fn quote_identity_expiry_user_and_binding_boundaries() {
+    use crate::services::quote_identity::{issue, verify, QuoteIdentityError};
+
+    let secret = "ud10-unit-secret-minimum-32-bytes-long!!";
+    let user = pizzora_db::new_uuid_v4();
+    let iat = 10 * 900; // arbitrary
+    let token = issue(secret, user, "ph", "cfp", iat).expect("issue");
+    let expires = iat + 900;
+
+    // Valid one second before expiry; stale exactly at expiry.
+    assert_eq!(
+        verify(&token.quote_id, secret, user, "cfp", "ph", expires - 1),
+        Ok(())
+    );
+    assert_eq!(
+        verify(&token.quote_id, secret, user, "cfp", "ph", expires),
+        Err(QuoteIdentityError::Stale)
+    );
+
+    // A different user's token is invalid, not stale.
+    assert_eq!(
+        verify(
+            &token.quote_id,
+            secret,
+            pizzora_db::new_uuid_v4(),
+            "cfp",
+            "ph",
+            iat + 1
+        ),
+        Err(QuoteIdentityError::Invalid)
+    );
+
+    // Cart fingerprint or item-set change makes the token stale.
+    assert_eq!(
+        verify(&token.quote_id, secret, user, "cfp-new", "ph", iat + 1),
+        Err(QuoteIdentityError::Stale)
+    );
+    assert_eq!(
+        verify(&token.quote_id, secret, user, "cfp", "ph-new", iat + 1),
+        Err(QuoteIdentityError::Stale)
+    );
+
+    // Malformed and wrong-version tokens are invalid.
+    assert_eq!(
+        verify("garbage", secret, user, "cfp", "ph", iat),
+        Err(QuoteIdentityError::Invalid)
+    );
+    assert_eq!(
+        verify(
+            &token.quote_id.replacen("qz1", "qz2", 1),
+            secret,
+            user,
+            "cfp",
+            "ph",
+            iat
+        ),
+        Err(QuoteIdentityError::Invalid)
+    );
+
+    // TTL is the approved fixed 900 seconds.
+    assert_eq!(
+        crate::services::quote_identity::QUOTE_IDENTITY_TTL_SECS,
+        900
+    );
+}
+
+#[test]
+fn canonical_item_set_hash_is_order_insensitive_and_discriminates() {
+    use crate::services::quote_identity::canonical_item_set_hash;
+    use pizzora_core::ParsedCartItem;
+    use uuid::Uuid;
+
+    let product = pizzora_db::new_uuid_v4();
+    let variant = pizzora_db::new_uuid_v4();
+    let crust = pizzora_db::new_uuid_v4();
+    let t1 = pizzora_db::new_uuid_v4();
+    let t2 = pizzora_db::new_uuid_v4();
+    let cheese = pizzora_db::new_uuid_v4();
+
+    let line = |toppings: Vec<Uuid>| ParsedCartItem {
+        item_id: None,
+        product_id: product,
+        variant_id: variant,
+        crust_id: crust,
+        topping_ids: toppings,
+        quantity: 2,
+        cheese_id: Some(cheese),
+        sauce_id: None,
+        standard_topping_ids: vec![t1, t2],
+        half_and_half_config_id: None,
+        half_and_half_left_topping_ids: vec![],
+        half_and_half_right_topping_ids: vec![],
+    };
+
+    // Modifier ID sets are already normalized (distinct+sorted) by
+    // validate_and_parse_inputs; item order must not change the hash.
+    let a = canonical_item_set_hash(&[line(vec![t1, t2]), line(vec![])]);
+    let b = canonical_item_set_hash(&[line(vec![]), line(vec![t1, t2])]);
+    assert_eq!(a, b, "item order is not part of the canonical hash");
+
+    // A different configuration must produce a different hash.
+    let different = canonical_item_set_hash(&[line(vec![t1]), line(vec![])]);
+    assert_ne!(a, different);
 }

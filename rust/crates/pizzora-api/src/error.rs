@@ -34,7 +34,13 @@ pub struct ApiError {
     pub message: String,
     pub details: BTreeMap<String, String>,
     pub retry_after_secs: Option<u64>,
-    pub correlation_id: Option<String>,
+    /// Boxed to keep `ApiError` small (clippy `result_large_err`); envelope
+    /// behavior is unchanged.
+    pub correlation_id: Option<Box<str>>,
+    /// UD-10: on `QUOTE_STALE`, the response body additionally embeds a freshly
+    /// computed quote under a top-level `quote` key beside the error envelope.
+    /// Boxed to keep `ApiError` small (clippy `result_large_err`).
+    pub stale_quote: Option<Box<crate::dto::PricingQuoteResponse>>,
 }
 
 impl ApiError {
@@ -46,7 +52,13 @@ impl ApiError {
             details: BTreeMap::new(),
             retry_after_secs: None,
             correlation_id: None,
+            stale_quote: None,
         }
+    }
+
+    pub fn with_stale_quote(mut self, quote: crate::dto::PricingQuoteResponse) -> Self {
+        self.stale_quote = Some(Box::new(quote));
+        self
     }
 
     pub fn with_details(mut self, details: BTreeMap<String, String>) -> Self {
@@ -65,7 +77,7 @@ impl ApiError {
     }
 
     pub fn with_correlation_id(mut self, correlation_id: impl Into<String>) -> Self {
-        self.correlation_id = Some(correlation_id.into());
+        self.correlation_id = Some(Box::from(correlation_id.into()));
         self
     }
 
@@ -125,7 +137,20 @@ impl ApiError {
     pub fn into_response_with_correlation(self, correlation_id: &str) -> Response {
         let envelope = self.to_envelope(correlation_id);
 
-        let mut resp = (self.status, Json(envelope)).into_response();
+        let mut resp = match self.stale_quote {
+            Some(quote) => {
+                let mut value = match serde_json::to_value(&envelope) {
+                    Ok(v) => v,
+                    Err(_) => return ApiError::internal().into_response(),
+                };
+                match serde_json::to_value(&quote) {
+                    Ok(q) => value["quote"] = q,
+                    Err(_) => return ApiError::internal().into_response(),
+                }
+                (self.status, Json(value)).into_response()
+            }
+            None => (self.status, Json(envelope)).into_response(),
+        };
         if let Ok(cid_val) = HeaderValue::from_str(correlation_id) {
             resp.headers_mut()
                 .insert(HeaderName::from_static("x-request-id"), cid_val);
@@ -143,7 +168,8 @@ impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
         let resolved_cid = self
             .correlation_id
-            .clone()
+            .as_ref()
+            .map(|s| s.to_string())
             .or_else(crate::middleware::current_request_correlation_id)
             .unwrap_or_else(|| new_uuid_v4().to_string());
         self.into_response_with_correlation(&resolved_cid)

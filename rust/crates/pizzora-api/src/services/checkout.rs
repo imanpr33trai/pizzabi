@@ -15,12 +15,17 @@ use sha2::{Digest, Sha256};
 use sqlx::{PgPool, Row as _};
 use uuid::Uuid;
 
-use crate::dto::{CheckoutRequest, CheckoutResponse};
+use crate::dto::{CheckoutRequest, CheckoutResponse, PricingQuoteRequest};
 use crate::error::ApiError;
 use crate::extractors::parse_uuid_param;
 use crate::services::cart::{
     ensure_half_and_half_config_matches, ensure_modifier_features_enabled,
     load_extended_catalog_ref_lookup, to_core_cart_inputs,
+};
+use crate::services::pricing::PricingService;
+use crate::services::quote_identity::{
+    canonical_item_set_hash, canonical_item_set_string, load_cart_fingerprint, verify,
+    QuoteIdentityError,
 };
 use crate::services::recipes::{CheckoutRecipeLineDemandInput, RecipeService};
 use crate::services::slots::fulfillment_type_as_str;
@@ -32,17 +37,29 @@ const PAYMENT_WINDOW_SECONDS: i64 = 15 * 60;
 pub struct CheckoutService {
     pool: PgPool,
     storage: Arc<dyn ObjectStorageClient>,
+    /// UD-10: HMAC secret for stateless quote identity verification (reuses
+    /// the configured `jwt_secret`; no new secret surface).
+    signing_secret: Arc<str>,
 }
 
 impl CheckoutService {
-    pub fn new(pool: PgPool, storage: Arc<dyn ObjectStorageClient>) -> Self {
-        Self { pool, storage }
+    pub fn new(
+        pool: PgPool,
+        storage: Arc<dyn ObjectStorageClient>,
+        signing_secret: Arc<str>,
+    ) -> Self {
+        Self {
+            pool,
+            storage,
+            signing_secret,
+        }
     }
 
     pub async fn checkout(
         &self,
         customer_id: Uuid,
         raw_idempotency_key: Option<&str>,
+        raw_quote_token: Option<&str>,
         request: &CheckoutRequest,
         audit: &AuditContext,
     ) -> Result<CheckoutResponse, ApiError> {
@@ -107,6 +124,54 @@ impl CheckoutService {
                 order: detail,
                 idempotent_replay: true,
             });
+        }
+
+        // UD-10 (Option D): optional quote-identity verification. Runs after
+        // the idempotency replay check and before any write. A malformed or
+        // foreign token is 400 QUOTE_INVALID; an expired or binding-mismatched
+        // token is 409 QUOTE_STALE with a fresh quote embedded. The open
+        // transaction is rolled back on return, leaving no order/payment/
+        // inventory/coupon/slot residue.
+        if let Some(token) = raw_quote_token.map(str::trim).filter(|s| !s.is_empty()) {
+            let expected_item_set_hash = canonical_item_set_hash(&merged_items);
+            let expected_fingerprint = load_cart_fingerprint(&mut tx, customer_id).await?;
+            match verify(
+                token,
+                &self.signing_secret,
+                customer_id,
+                &expected_fingerprint,
+                &expected_item_set_hash,
+                Utc::now().timestamp(),
+            ) {
+                Ok(()) => {}
+                Err(QuoteIdentityError::Invalid) => {
+                    return Err(ApiError::validation(
+                        "QUOTE_INVALID",
+                        "The supplied quote identity is invalid for this user.",
+                    ));
+                }
+                Err(QuoteIdentityError::Stale) => {
+                    let fresh_request = PricingQuoteRequest {
+                        items: request.items.clone(),
+                        fulfillment_type: request.fulfillment_type,
+                        address_id: request.address_id.clone(),
+                        pincode: None,
+                        coupon_code: request.coupon_code.clone(),
+                    };
+                    let fresh_quote = PricingService::new(
+                        self.pool.clone(),
+                        self.storage.clone(),
+                        self.signing_secret.clone(),
+                    )
+                    .quote_price(customer_id, &fresh_request)
+                    .await?;
+                    return Err(ApiError::conflict(
+                        "QUOTE_STALE",
+                        "The quote is no longer current; a fresh quote is attached.",
+                    )
+                    .with_stale_quote(fresh_quote));
+                }
+            }
         }
 
         let settings_row = sqlx::query(
@@ -798,35 +863,9 @@ fn compute_request_hash(
         Some(c) => CouponEvaluator::normalize_code(c).unwrap_or_else(|_| c.to_ascii_uppercase()),
         None => String::new(),
     };
-    let sorted_ids = |ids: &[Uuid]| -> String {
-        let mut values: Vec<String> = ids.iter().map(ToString::to_string).collect();
-        values.sort();
-        values.join(",")
-    };
-    let optional_id = |id: Option<Uuid>| -> String {
-        id.map(|value| value.to_string())
-            .unwrap_or_else(|| "none".to_owned())
-    };
-    let mut item_parts: Vec<String> = merged
-        .iter()
-        .map(|i| {
-            format!(
-                "{}:{}:{}:{}:{}:cheese={}:sauce={}:standard={}:hah_config={}:hah_left={}:hah_right={}",
-                i.product_id,
-                i.variant_id,
-                i.crust_id,
-                sorted_ids(&i.topping_ids),
-                i.quantity,
-                optional_id(i.cheese_id),
-                optional_id(i.sauce_id),
-                sorted_ids(&i.standard_topping_ids),
-                optional_id(i.half_and_half_config_id),
-                sorted_ids(&i.half_and_half_left_topping_ids),
-                sorted_ids(&i.half_and_half_right_topping_ids),
-            )
-        })
-        .collect();
-    item_parts.sort();
+    // UD-10: the item-set canonicalization is shared with the quote identity
+    // so the checkout request hash and the quote payload hash cannot drift.
+    let item_set = canonical_item_set_string(merged);
 
     let canonical = format!(
         "{}|{}|{}|{}|{}|{}|{}",
@@ -846,7 +885,7 @@ fn compute_request_hash(
             PaymentMethod::Cod => "COD",
         },
         normalized_coupon,
-        item_parts.join(";")
+        item_set
     );
     Ok(hex::encode(Sha256::digest(canonical.as_bytes())))
 }

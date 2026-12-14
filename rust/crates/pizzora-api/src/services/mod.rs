@@ -8,6 +8,7 @@ pub mod images;
 pub mod kitchen;
 pub mod owner;
 pub mod pricing;
+pub mod quote_identity;
 pub mod realtime;
 pub mod recipes;
 pub mod reporting;

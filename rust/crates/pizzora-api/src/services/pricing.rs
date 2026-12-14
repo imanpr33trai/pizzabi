@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use chrono::Utc;
 use pizzora_core::{
     CartValidation, EvaluatedCartItem, FulfillmentType, PricedLineInput, PricingEngine,
 };
@@ -16,6 +17,7 @@ use crate::services::cart::{
     ensure_half_and_half_config_matches, ensure_modifier_features_enabled, evaluate_cart_for_api,
     evaluated_summary_to_item_dtos, load_extended_catalog_ref_lookup, to_core_cart_inputs,
 };
+use crate::services::quote_identity::{canonical_item_set_hash, issue, load_cart_fingerprint};
 use crate::storage::ObjectStorageClient;
 
 fn sum_extended_modifier_paise(
@@ -44,11 +46,22 @@ fn sum_extended_modifier_paise(
 pub struct PricingService {
     pool: PgPool,
     storage: Arc<dyn ObjectStorageClient>,
+    /// UD-10: HMAC secret for the stateless quote identity (reuses the
+    /// configured `jwt_secret`; no new secret surface).
+    signing_secret: Arc<str>,
 }
 
 impl PricingService {
-    pub fn new(pool: PgPool, storage: Arc<dyn ObjectStorageClient>) -> Self {
-        Self { pool, storage }
+    pub fn new(
+        pool: PgPool,
+        storage: Arc<dyn ObjectStorageClient>,
+        signing_secret: Arc<str>,
+    ) -> Self {
+        Self {
+            pool,
+            storage,
+            signing_secret,
+        }
     }
 
     pub async fn quote_price(
@@ -259,6 +272,19 @@ impl PricingService {
                 )
             })?;
 
+        // UD-10 (Option D): attach a stateless signed identity bound to the
+        // user, the persisted-cart fingerprint, and the canonical merged
+        // item-set hash, with a fixed server-owned TTL.
+        let item_set_hash = canonical_item_set_hash(&merged);
+        let cart_fingerprint = load_cart_fingerprint(&mut conn, user_id).await?;
+        let quote_identity = issue(
+            &self.signing_secret,
+            user_id,
+            &item_set_hash,
+            &cart_fingerprint,
+            Utc::now().timestamp(),
+        )?;
+
         Ok(PricingQuoteResponse {
             items: evaluated_summary_to_item_dtos(&evaluated, &lookup),
             fulfillment_type: request.fulfillment_type,
@@ -289,6 +315,7 @@ impl PricingService {
             delivery_zone: resolved_zone,
             is_accepting_orders,
             gst_bps,
+            quote_identity,
         })
     }
 }
