@@ -260,28 +260,35 @@ fn openapi_owner_catalog_methods_match_the_documented_subset() {
         );
     }
 
-    // Item-level routes are intentionally absent from the hand-written
-    // document. These assertions make the recorded OPENAPI-ITEM-ROUTES gap
-    // executable: if the OpenAPI document is expanded later, this test must be
-    // updated together with the KNOWN_CONTRACT_GAPS register.
+    // Owner-approved T08.2 expansion: item-level catalog, crust, topping, and
+    // image routes are now documented. The former absence assertion is only a
+    // historical baseline; every newly documented method must be present.
     let gap_registered = KNOWN_CONTRACT_GAPS
         .iter()
         .any(|gap| gap.id == "OPENAPI-ITEM-ROUTES");
     assert!(gap_registered, "OPENAPI-ITEM-ROUTES must stay registered");
-    for absent in [
-        "/api/v1/owner/categories/{id}",
-        "/api/v1/owner/products/{id}",
-        "/api/v1/owner/products/{id}/variants",
-        "/api/v1/owner/variants/{id}",
-        "/api/v1/owner/crusts",
-        "/api/v1/owner/crusts/{id}",
-        "/api/v1/owner/toppings",
-        "/api/v1/owner/toppings/{id}",
-        "/api/v1/owner/products/{id}/images/{imgId}",
+    for (path, methods) in [
+        ("/api/v1/owner/categories/{id}", &["patch", "delete"][..]),
+        ("/api/v1/owner/products/{id}", &["patch", "delete"][..]),
+        ("/api/v1/owner/products/{id}/variants", &["post"][..]),
+        ("/api/v1/owner/variants/{id}", &["patch"][..]),
+        ("/api/v1/owner/crusts", &["get", "post"][..]),
+        ("/api/v1/owner/crusts/{id}", &["patch"][..]),
+        ("/api/v1/owner/toppings", &["get", "post"][..]),
+        ("/api/v1/owner/toppings/{id}", &["patch"][..]),
+        (
+            "/api/v1/owner/products/{id}/images/{imgId}",
+            &["delete"][..],
+        ),
     ] {
-        assert!(
-            !paths.contains_key(absent),
-            "{absent} appeared in OpenAPI; update the OPENAPI-ITEM-ROUTES gap and this baseline"
-        );
+        for method in methods {
+            assert!(
+                paths[path]
+                    .as_object()
+                    .unwrap_or_else(|| panic!("missing OpenAPI path {path}"))
+                    .contains_key(*method),
+                "OpenAPI {path} must document {method}"
+            );
+        }
     }
 }

@@ -945,8 +945,10 @@ pub const KNOWN_CONTRACT_GAPS: &[ContractGap] = &[
     },
     ContractGap {
         id: "OPENAPI-ITEM-ROUTES",
-        current_rust: "The hand-written OpenAPI document contains primary commerce paths but omits several owner item routes and some CRUD methods.",
-        required_resolution: "Treat OpenAPI completeness as live/documentation follow-up; do not alter production OpenAPI in T08.1.",
-        owner_gate: "UNVERIFIED — DOCUMENTATION GAP",
+        // Historical T08.1 baseline: the hand-written document contained only a
+        // primary subset and omitted owner item routes and several CRUD methods.
+        current_rust: "RESOLVED under owner-approved T08.2 documentation-only expansion: all 48 COMMERCE_ROUTES paths and methods are present, including the 20 formerly missing owner item/CRUD entries; no router or service behavior changed.",
+        required_resolution: "Complete commerce OpenAPI documentation and hermetic presence/method assertions implemented; exact validation commands and the historical subset are recorded in docs/reviews/T08_2_OPENAPI_EXPANSION.md.",
+        owner_gate: "RESOLVED — DOCUMENTATION-ONLY T08.2 APPROVED (owner, 2026-12-13)",
     },
 ];

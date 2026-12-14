@@ -157,18 +157,20 @@ fn openapi_coupon_methods_match_the_documented_subset() {
         );
     }
 
-    // The owner coupon item routes are intentionally absent from the
-    // hand-written document. These assertions make the recorded
-    // OPENAPI-ITEM-ROUTES gap executable for the coupon surface: if the
-    // OpenAPI document is expanded later, this test must be updated together
-    // with the KNOWN_CONTRACT_GAPS register.
+    // Owner-approved T08.2 expansion: the coupon item route is now documented
+    // with update and delete methods. The former absence assertion is only a
+    // historical baseline; the positive collection checks above are unchanged.
     let gap_registered = KNOWN_CONTRACT_GAPS
         .iter()
         .any(|gap| gap.id == "OPENAPI-ITEM-ROUTES");
     assert!(gap_registered, "OPENAPI-ITEM-ROUTES must stay registered");
-    assert!(
-        !paths.contains_key("/api/v1/owner/coupons/{id}"),
-        "/api/v1/owner/coupons/{{id}} appeared in OpenAPI; update the OPENAPI-ITEM-ROUTES gap and \
-         this baseline"
-    );
+    for method in ["patch", "delete"] {
+        assert!(
+            paths["/api/v1/owner/coupons/{id}"]
+                .as_object()
+                .expect("coupon item path in OpenAPI")
+                .contains_key(method),
+            "OpenAPI /api/v1/owner/coupons/{{id}} must document {method}"
+        );
+    }
 }
