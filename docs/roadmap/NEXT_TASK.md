@@ -4,7 +4,7 @@
 
 **Status:** owner accepted M5 for exit at current scope on 2026-12-14 in [M5_OWNER_ACCEPTANCE.md](../reviews/M5_OWNER_ACCEPTANCE.md). T08.2 is complete with independent **ACCEPT** and final matrix **97/0** at exact SHA `4e29d7f2c332a0c49e9e04a9dc911859c7563424`. Acceptance does not complete unresolved decisions or lifecycle criteria.
 
-**Next eligible decisions:** UD-10 and UD-11 explicit owner decisions; optional separately authorized CPN-05/SLOT-04 expiry-release assertions; and the committed-COD cancellation coupon-treatment business-contract question.
+**Next eligible decisions:** UD-10 and UD-11 explicit owner decisions using the [UD-10/UD-11 owner briefs](../reviews/UD10_UD11_OWNER_BRIEFS.md); optional separately authorized CPN-05/SLOT-04 expiry-release assertions; and the committed-COD cancellation coupon-treatment business-contract question.
 
 **Gates preserved:** no UD proposal may be implemented without explicit approval. Worker Phase 2 remains unauthorized under D-02.
 
