@@ -1,7 +1,7 @@
 # Central Task Index
 
 Last synchronized: **2026-12-14**
-Next recommended task: **implement UD-10 Option D** under the approved scoped plan; UD-11 planning follows separately (Option B accepted with the additive cart-version column migration authorized). M5-T07 remains `IN_PROGRESS` only for UD-10. Q-1 and Q-2 are complete with independent acceptance. The T08.2 inventory/recipe prerequisite is accepted at `a46ced8`, and the OpenAPI expansion is accepted at `a94a295` with all 48 routes documented. Worker-expiry Phase 2 is not authorized.
+Next recommended task: **UD-11 scoped implementation planning** (Option B accepted; additive cart-version column migration authorized) — the last open owner-decision implementation in M5. UD-10 is complete at merged `127ca1b`; M5-T04 and M5-T07 are `COMPLETED`; only T05/T06 lifecycle gaps (CPN-05/SLOT-04 expiry-release assertions) and UD-11 remain. Worker-expiry Phase 2 is not authorized.
 
 Status meanings and update rules are defined in [README.md](README.md). Existing implementation does not prove task completion. The M5 surface is largely implemented but remains unverified at the required contract depth.
 
@@ -29,7 +29,7 @@ The eight cancelled records are seven explicitly superseded legacy M4 IDs plus M
 | [M2](milestones/M2.md) | 11 / 11 | 0 | 0 | 0 | 0 | 0 | Completed with UD-06 shared-environment boundary preserved separately |
 | [M3](milestones/M3.md) | 9 / 9 | 0 | 0 | 0 | 0 | 0 | Core implementation and historical verification complete |
 | [M4](milestones/M4.md) | 9 / 9 current | 0 | 0 | 0 | 7 legacy | 0 | Accepted and closed under the current owner baseline |
-| [M5](milestones/M5.md) | 10 / 17 | 0 | 2 | 2 | 0 | 4 | **ACCEPTED AT CURRENT SCOPE 2026-12-14** with limitations open; T04/T05/T06/T07 and UD-10/UD-11 remain follow-up work |
+| [M5](milestones/M5.md) | 13 / 17 | 1 | 1 | 0 | 0 | 2 | **ACCEPTED AT CURRENT SCOPE 2026-12-14** with limitations open; UD-10/T04/T07 complete at `127ca1b`; T05/T06 lifecycle gaps and UD-11 planning remain |
 
 ## M1 — Architecture and contract closure
 
@@ -114,10 +114,10 @@ Accepted commit `8ca662c` and M4 plan §0 supersede the earlier Better Auth/Rust
 | M5-T01 | M5 | Catalog/product APIs | COMPLETED | HIGH | M5-T08.1 (satisfied); live execution completed 2026-12-07 under owner instruction on a disposable PG 18.7 environment | [M5-T01](tasks/M5-T01.md) |
 | M5-T02 | M5 | Cart create/update/read/replace-clear | COMPLETED | HIGH | Current contract independently ACCEPT 2026-12-08; UD-11 remains an open owner decision | [M5-T02](tasks/M5-T02.md) |
 | M5-T03 | M5 | Cart validation and persistence | COMPLETED | HIGH | VAL-01–05 complete; B-20.2/B-20.1 reconciliations independently accepted; merged hermetic 155/0/99, selected live 37/0 | [M5-T03](tasks/M5-T03.md) |
-| M5-T04 | M5 | Pricing quote APIs | IN_PROGRESS | HIGH | QUOTE-01–03 independently ACCEPT; Q-3 resolved with live evidence; Q-1/Q-2 ready; VAL-05 follows B-20; UD-10 for QUOTE-04 | [M5-T04](tasks/M5-T04.md) |
+| M5-T04 | M5 | Pricing quote APIs | COMPLETED | HIGH | QUOTE-01–04 complete: QUOTE-04 resolved under UD-10 Option D with independent ACCEPT and live 10/0 at merged `127ca1b` | [M5-T04](tasks/M5-T04.md) |
 | M5-T05 | M5 | Coupons and discounts | IN_PROGRESS | HIGH | Reviewed CPN-01–04 independently ACCEPT; T07 for reservation lifecycle; owner acceptance pending | [M5-T05](tasks/M5-T05.md) |
 | M5-T06 | M5 | Delivery zones and slots | IN_PROGRESS | HIGH | Reviewed ZONE/SLOT scope independently ACCEPT; T07 for reservation lifecycle; owner acceptance pending | [M5-T06](tasks/M5-T06.md) |
-| M5-T07 | M5 | Checkout and order creation | IN_PROGRESS | HIGH | CHK-01..06 independently ACCEPT; Q-3/B-20/D-01 resolved with evidence; only UD-10 quote verification remains; Phase 2 not authorized | [M5-T07](tasks/M5-T07.md) |
+| M5-T07 | M5 | Checkout and order creation | COMPLETED | HIGH | CHK-01..06, Q-3/B-20/D-01, and UD-10 quote verification all accepted; worker expiry closed at Phase 1 (D-02) | [M5-T07](tasks/M5-T07.md) |
 | M5-T08 | M5 | API contract and integration tests | PLANNED | HIGH | T08.1 baseline and T08.2 final evidence; final gate after T01–T07 | [M5-T08](tasks/M5-T08.md) |
 | **M5-T08.1** | M5 | **Commerce contract baseline and deterministic fixture/harness layer** | **COMPLETED** | **HIGH** | **None for hermetic baseline; independently verified 2026-12-07 at HEAD `920f9418`** | **[M5-T08.1](tasks/M5-T08.1.md)** |
 | M5-T08.2 | M5 | Exact-SHA live commerce matrix and evidence | COMPLETED | HIGH | Exact-SHA matrix 97/0 with independent ACCEPT at 4e29d7f; UD-10/UD-11 and expiry-release limitations explicit | [M5-T08.2](tasks/M5-T08.2.md) |
@@ -126,7 +126,7 @@ Accepted commit `8ca662c` and M4 plan §0 supersede the earlier Better Auth/Rust
 | Q-1 | M5 | Enforce delivery minimum in pricing quote | COMPLETED | HIGH | D-05 implemented; independent ACCEPT `3d2dcaa`; merged hermetic 155/0/108, selected live 46/0 | [Q-1](tasks/Q-1.md) |
 | Q-2 | M5 | Return canonical empty-cart quote behavior | COMPLETED | HIGH | D-05 implemented; independent ACCEPT `d1d1917`; merged hermetic 155/0/109, selected live 47/0 | [Q-2](tasks/Q-2.md) |
 | Q-3 | M5 | Reconcile unavailable cart-item error contract | COMPLETED | HIGH | D-03 implemented `4eadf47`; independent ACCEPT `03865ff`; orchestrator live 12/0 and hermetic 155/0/93 | [Q-3](tasks/Q-3.md) |
-| UD-10 | M5 | Decide and conditionally implement quote identity/stale handling | READY | HIGH | Option D accepted and scoped plan approved as written 2026-12-14; implementation authorized, no quote table | [UD-10](tasks/UD-10.md) |
+| UD-10 | M5 | Decide and conditionally implement quote identity/stale handling | COMPLETED | HIGH | Option D implemented `1c0266f`, independent ACCEPT, integrated at `127ca1b`; live UD-10 suite 10/0; QUOTE-04 resolved | [UD-10](tasks/UD-10.md) |
 | UD-11 | M5 | Decide and conditionally implement cart versioning/mutation behavior | READY | HIGH | Option B accepted and additive version-column migration authorized 2026-12-14; scoped implementation planning next | [UD-11](tasks/UD-11.md) |
 
 ### M5 dependency notes
