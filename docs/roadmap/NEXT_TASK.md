@@ -1,12 +1,12 @@
 # Next Recommended Task
 
-## Final T08.2 exact-SHA commerce matrix — awaiting owner execution grant
+## M5 exit review and owner acceptance
 
-**Status:** the T08.2 inventory/recipe and OpenAPI prerequisites are accepted and integrated. OpenAPI now documents all 48 commerce routes. Latest verification: hermetic **155 passed / 0 failed / 114 ignored across 56 groups**, focused contract suites commerce **17/0**, catalog **6/0**, delivery **4/0**, and independent route-pair proof **48/48 + 20/20**.
+**Status:** T08.2 is complete at exact SHA `4e29d7f2c332a0c49e9e04a9dc911859c7563424`. Static/hermetic verification passed with workspace **155 passed / 0 failed / 114 ignored across 56 groups** and the final live commerce matrix passed **97/0**. Independent review **ACCEPT** reproduced the matrix with no P0/P1/P2 findings; all 48 routes have evidence or explicit blocked limitations.
 
-**Next action:** obtain the owner's execution grant for the final live commerce matrix at the exact integrated SHA, then run the plan's static, hermetic, and serial live suites with exact-name DB cleanup.
+**Next action:** M5 exit review and owner acceptance. Do not claim M5 complete prematurely. UD-10/UD-11 remain blocked owner decisions, CPN-05/SLOT-04 expiry-release assertions remain missing, and worker Phase 2 remains unauthorized.
 
-**Gates:** worker Phase 2 is not authorized; UD-10/UD-11 remain blocked rows for final-matrix reporting.
+**Evidence:** [T08.2 plan](../reviews/M5_T08_2_EXACT_SHA_PLAN.md), [final matrix report](../reviews/M5_T08_2_FINAL_MATRIX_REPORT.md), [independent review](../reviews/M5_T08_2_FINAL_INDEPENDENT_REVIEW.md), [acceptance record](../reviews/M5_T08_2_ACCEPTANCE_AND_VERIFICATION.md).
 
 **Status:** Q-1 and Q-2 are complete and integrated. The next work is documentation-only consistency reconciliation, final CPN-05/SLOT-04 lifecycle classification, and submission of the exact-SHA T08.2 plan to the owner before executing the final live matrix.
 
@@ -16,6 +16,7 @@
 
 ## State at this handoff
 
+- **T08.2 completed (2026-12-14)** — final exact-SHA commerce matrix at `4e29d7f2c332a0c49e9e04a9dc911859c7563424`: static/hermetic **155 passed / 0 failed / 114 ignored across 56 groups**, live **97/0**, independent review **ACCEPT** with no P0/P1/P2 findings. All 48 routes have evidence or explicit blocked limitations. Final disposable DB inventory is zero after exact-name cleanup. Evidence: [M5_T08_2_ACCEPTANCE_AND_VERIFICATION.md](../reviews/M5_T08_2_ACCEPTANCE_AND_VERIFICATION.md).
 - **Q-2 completed (2026-12-13)** — quote-only early guard rejects `items=[]` with direct `400 EMPTY_CART` and the accepted Kotlin message, before feature checks, parsing, DB acquisition, address lookup, and zone resolution. Nonempty quote and Q-1 behavior are unchanged; empty cart validation remains a separate canonical 200 response. Implementation `fb8e6b2`; independent review **ACCEPT** `d1d1917`; integration merge `9be12ad`. Final hermetic **155/0/109 across 55 groups**, selected live **47/0**, fmt/Clippy exit 0. Evidence: [M5_Q2_ACCEPTANCE_AND_VERIFICATION.md](../reviews/M5_Q2_ACCEPTANCE_AND_VERIFICATION.md).
 - **Q-1 completed (2026-12-12)** — delivery-minimum quote enforcement at the established zone boundary, with the checkout's exact `422 DELIVERY_MIN_ORDER_NOT_MET` message/detail and pickup/unserviceable behavior preserved. Implementation `d83f2e6`; independent review **ACCEPT** `3d2dcaa`; integration merge `14e79f0`. Final hermetic **155/0/108 across 54 groups**, selected live **46/0**, fmt/Clippy exit 0. Evidence: [M5_Q1_ACCEPTANCE_AND_VERIFICATION.md](../reviews/M5_Q1_ACCEPTANCE_AND_VERIFICATION.md).
 - **D-01/T07-ZERO-TOTAL resolved (2026-12-12)** — approved Option A contract documentation and six focused live tests covering ZT-A-01…12, with no production behavior change. Implementation `b4a6a1a`; independent review **ACCEPT** `6cae44d`; merge `7e1d06e`. Final hermetic **155/0/105 across 53 groups**, selected live **43/0**, fmt/Clippy exit 0. Evidence: [M5_D01_ZERO_TOTAL_ACCEPTANCE_AND_VERIFICATION.md](../reviews/M5_D01_ZERO_TOTAL_ACCEPTANCE_AND_VERIFICATION.md). M5-T07 remains `IN_PROGRESS` only for UD-10.
@@ -23,7 +24,7 @@
 - **D-01/T07-ZERO-TOTAL accepted and integrated (2026-12-12)** — accepted Option A contract documentation plus six focused live tests covering ZT-A-01…12; independent review **ACCEPT** `6cae44d`; merge `7e1d06e`; final hermetic **155/0/105 across 53 groups**, selected live **43/0**, fmt/Clippy exit 0. No production change.
 - **[B-20.2](tasks/B-20.2.md) `COMPLETED` (2026-12-11)** — inactive-existing modifiers now produce direct 400 `*_UNAVAILABLE` on hard paths and soft 200 issues on validate; public display stays active-only and foreign behavior is preserved. Initial review `REQUEST CHANGES` was corrected at `91d11a`; independent re-review **ACCEPT** `a119fcdc`; merge `fe8ac50`. Final hermetic **155/0/95 across 51 groups**, selected live **33/0**, fmt/Clippy exit 0. Evidence: [M5_B20_2_ACCEPTANCE_AND_VERIFICATION.md](../reviews/M5_B20_2_ACCEPTANCE_AND_VERIFICATION.md).
 - **[Q-3](tasks/Q-3.md) `COMPLETED` (2026-12-11)** — plural `422 CART_ITEMS_UNAVAILABLE` implemented on quote and checkout; quote includes first-issue message + `issue_code`/`product_id`, checkout includes the issue message with empty details. Implementation `4eadf47`; independent **ACCEPT** `03865ff`; final hermetic **155/0/93 across 50 groups**, focused live **12/0**, fmt/Clippy exit 0. Evidence: [M5_Q3_ACCEPTANCE_AND_VERIFICATION.md](../reviews/M5_Q3_ACCEPTANCE_AND_VERIFICATION.md).
-- **[M5-PLAN-REVIEW](BLOCKED.md) `RESOLVED`** — the owner approved the M5 plan as written (D-05). Q-1 and Q-2 are complete. D-01 Option A and D-02 Phase 1 closure are also approved; no UD-10/UD-11 or worker Phase 2 work is authorized.
+- **[M5-PLAN-REVIEW](BLOCKED.md) `RESOLVED`** — the owner approved the M5 plan as written (D-05). Q-1 and Q-2 are complete. D-01 Option A and D-02 Phase 1 closure are also approved; no UD-10/UD-11 or worker Phase 2 work is authorized. T08.2 is complete with independent **ACCEPT**.
 - **[M5-T08.1](tasks/M5-T08.1.md) `COMPLETED`** — independently verified baseline (48-route inventory, deterministic fixtures, offline harness) under `rust/crates/pizzora-api/tests/common/m5/`.
 - **[M5-T01](tasks/M5-T01.md) `COMPLETED`** (2026-12-07) — hermetic slice (`tests/m5_catalog_contracts.rs`, 6 tests) plus live verification (`tests/pg18_m5_catalog.rs`, 5 tests, 5/0 passed serially).
 - **[M5-T06](tasks/M5-T06.md) `IN_PROGRESS`** — reviewed live scope is independently **ACCEPT** with final combined verification passed on 2026-12-08 (hermetic **155/0/59**, selected live **38/0**); its T07-dependent reservation lifecycle remains open.
@@ -33,7 +34,7 @@
 - **[M5-T04](tasks/M5-T04.md) `IN_PROGRESS`** — QUOTE-01–03 independently **ACCEPT** on 2026-12-09. Q-1/Q-2/Q-3 are resolved with focused live evidence; only UD-10 remains. Earlier evidence: [reviews/M5_T04_ACCEPTANCE_AND_VERIFICATION.md](../reviews/M5_T04_ACCEPTANCE_AND_VERIFICATION.md).
 - **[M5-T07](tasks/M5-T07.md) `IN_PROGRESS`** — current-contract CHK-01..06 independently **ACCEPT** on 2026-12-10. Q-3 is resolved; B-20 evidence and D-01 ZT-A documentation/tests remain; UD-10 stays gated. D-02 closes worker expiry at Phase 1 scope and does not authorize Phase 2. Earlier evidence: [reviews/M5_T07_FINAL_ACCEPTANCE_AND_VERIFICATION.md](../reviews/M5_T07_FINAL_ACCEPTANCE_AND_VERIFICATION.md).
 - **No hermetic M5 authoring remains.** The pre-DB checkout cart-parse/`EMPTY_CART` and env-flag `FEATURE_DISABLED` paths belong to T07/T02/T03/T04, whose prerequisites are incomplete — do not pull them forward.
-- **Hermetic workspace state after Q-3 + B-20.2 + B-20.1 + D-01 + Q-1 + Q-2:** **155 passed / 0 failed / 109 ignored across 55 groups** under the owner-authorized stable 1.100.1 toolchain. The nineteen new ignored live tests and six binaries are Q-3 (3), B-20.2 (2), B-20.1 (4), D-01 (6), Q-1 (3), and Q-2 (1).
+- **Hermetic workspace state after Q-3 + B-20.2 + B-20.1 + D-01 + Q-1 + Q-2 + T08.2:** **155 passed / 0 failed / 114 ignored across 56 groups** under the owner-authorized stable 1.100.1 toolchain. T08.2 added five ignored inventory/recipe tests to the prior 109-ignored baseline.
 
 ## Why T07 is not complete
 
@@ -66,6 +67,15 @@ The owner instructed "proceed to next task", authorizing the M5 disposable live 
 - **B-20.1:** **resolved** — independent review **ACCEPT WITH LIMITATIONS** `4595c1a`; merged hermetic **155/0/99 across 52 groups**, selected live **37/0**.
 - **Q-1:** **resolved** — implementation `d83f2e6`, independent **ACCEPT** `3d2dcaa`; merged hermetic **155/0/108 across 54 groups**, selected live **46/0**.
 - **Still gated:** UD-10 quote verification. Documentation reconciliation and T08.2 planning are next.
+
+## Verification record (2026-12-14, T08.2 final exact-SHA matrix + independent review)
+
+- Owner authorized final-matrix execution on 2026-12-14 at exact SHA `4e29d7f2c332a0c49e9e04a9dc911859c7563424`.
+- Static/hermetic verification passed: workspace **155 passed / 0 failed / 114 ignored across 56 groups**; focused contracts catalog **6/0**, coupons **3/0**, delivery **4/0**, commerce **17/0**.
+- Serial live matrix passed **97/0** across catalog, cart, validation, coupons, delivery, quote, checkout, Phase 8, Q-1/Q-2/Q-3, B-20.1/B-20.2, D-01, owner inventory/recipes, HTTP contracts, VAL-03, four dedicated VAL-04 processes, workers, capture, and retry.
+- All 48 `COMMERCE_ROUTES` have executed evidence or explicit blocked limitations. UD-10/UD-11 remain blocked. CPN-05/SLOT-04 remain PARTIALLY SATISFIED. Worker Phase 2 remains unauthorized.
+- Independent review **ACCEPT** reproduced the exact matrix with no P0/P1/P2 findings; four P3 records retained. Review-run leftovers were dropped by exact name, and final `pizzora_it_%` count is zero.
+- Evidence: [final matrix report](../reviews/M5_T08_2_FINAL_MATRIX_REPORT.md), [independent review](../reviews/M5_T08_2_FINAL_INDEPENDENT_REVIEW.md), [orchestrator acceptance](../reviews/M5_T08_2_ACCEPTANCE_AND_VERIFICATION.md).
 
 ## Verification record (2026-12-13, Q-2 implementation + independent review + final integration)
 
@@ -188,7 +198,7 @@ Cleanup evidence: leftover `pizzora_it_0731dbecc0d7` dropped by exact name; fina
 ## Outstanding gates (current)
 
 - **UD-10 / UD-11:** separate owner decisions still required; Options D/B are proposals, not approvals.
-- **M5 plan review:** resolved under D-05. Q-1/Q-2/Q-3 and B-20.1/B-20.2 are complete and independently accepted.
+- **M5 plan review:** resolved under D-05. Q-1/Q-2/Q-3, B-20.1/B-20.2, and T08.2 are complete and independently accepted. M5 exit review and owner acceptance remain next.
 - **T07-ZERO-TOTAL:** resolved under D-01 with integrated documentation/tests and independent **ACCEPT**.
 - **T07-EXPIRY-WORKER:** resolved at Phase 1 scope under D-02; Phase 2 is not authorized.
 - **UD-06:** shared environments remain off limits.
@@ -197,6 +207,6 @@ Cleanup evidence: leftover `pizzora_it_0731dbecc0d7` dropped by exact name; fina
 ## Repository state at handoff
 
 - Branch `rust-m4-auth`; decision register `7e538f1` pushed; Q-3 implementation `4eadf47` and independent review `03865ff` fast-forwarded onto the branch. The final orchestrator acceptance record and roadmap synchronization form the documentation-only closeout commit.
-- B-20.2/B-20.1/D-01/Q-1/Q-2 implementation and review histories are merged (`fe8ac50`, `750f061`, `7e1d06e`, `14e79f0`, then `9be12ad`); the Q-2 acceptance report and roadmap synchronization form the documentation-only closeout. Documentation consistency reconciliation and T08.2 planning are next.
+- B-20.2/B-20.1/D-01/Q-1/Q-2 implementation and review histories are merged (`fe8ac50`, `750f061`, `7e1d06e`, `14e79f0`, `9be12ad`, then `a94a295`). T08.2's final matrix evidence and roadmap synchronization form the documentation-only closeout. M5 exit review and owner acceptance are next.
 - The unrelated `app/schemas/com.example.core.database.PizzoraDatabase/4.json` remains untracked and is not part of this work.
 - No production/shared database state was changed. The disposable PG 18.7 environment was restored after a sandbox reset, and Q-3's final test database was dropped by exact name.

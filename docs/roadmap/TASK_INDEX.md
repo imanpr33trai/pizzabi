@@ -1,7 +1,7 @@
 # Central Task Index
 
 Last synchronized: **2026-12-14**
-Next recommended task: **obtain the owner's execution grant for the final T08.2 exact-SHA commerce matrix**. Q-1 and Q-2 are complete with independent acceptance. The T08.2 inventory/recipe prerequisite is accepted at `a46ced8`, and the OpenAPI expansion is accepted at `a94a295` with all 48 routes documented. Worker-expiry Phase 2 is not authorized; UD-10/UD-11 remain blocked. M5-T07 remains `IN_PROGRESS` only for UD-10.
+Next recommended task: **M5 exit review and owner acceptance**. T08.2 is complete at exact SHA `4e29d7f2c332a0c49e9e04a9dc911859c7563424` with independent **ACCEPT** and final matrix **97/0**; UD-10/UD-11 and CPN-05/SLOT-04 expiry-release limitations remain explicit. M5-T07 remains `IN_PROGRESS` only for UD-10. Q-1 and Q-2 are complete with independent acceptance. The T08.2 inventory/recipe prerequisite is accepted at `a46ced8`, and the OpenAPI expansion is accepted at `a94a295` with all 48 routes documented. Worker-expiry Phase 2 is not authorized; UD-10/UD-11 remain blocked. M5-T07 remains `IN_PROGRESS` only for UD-10.
 
 Status meanings and update rules are defined in [README.md](README.md). Existing implementation does not prove task completion. The M5 surface is largely implemented but remains unverified at the required contract depth.
 
@@ -10,11 +10,11 @@ Status meanings and update rules are defined in [README.md](README.md). Existing
 | Status | Count |
 |---|---:|
 | `UNKNOWN` | 0 |
-| `PLANNED` | 3 |
+| `PLANNED` | 2 |
 | `READY` | 0 |
 | `IN_PROGRESS` | 4 |
 | `BLOCKED` | 4 |
-| `COMPLETED` | 45 |
+| `COMPLETED` | 46 |
 | `DEFERRED` | 0 |
 | `CANCELLED` | 8 |
 | **Total registered task records** | **64** |
@@ -29,7 +29,7 @@ The eight cancelled records are seven explicitly superseded legacy M4 IDs plus M
 | [M2](milestones/M2.md) | 11 / 11 | 0 | 0 | 0 | 0 | 0 | Completed with UD-06 shared-environment boundary preserved separately |
 | [M3](milestones/M3.md) | 9 / 9 | 0 | 0 | 0 | 0 | 0 | Core implementation and historical verification complete |
 | [M4](milestones/M4.md) | 9 / 9 current | 0 | 0 | 0 | 7 legacy | 0 | Accepted and closed under the current owner baseline |
-| [M5](milestones/M5.md) | 9 / 17 | 0 | 2 | 2 | 0 | 4 | Active commerce milestone: all Q/B-20 reconciliations completed and independently accepted; lifecycle reconciliation, documentation consistency, T08.2 planning, and UD-10/UD-11 remain |
+| [M5](milestones/M5.md) | 10 / 17 | 0 | 2 | 2 | 0 | 4 | Active commerce milestone: all Q/B-20 reconciliations and T08.2 complete; T04/T05/T06/T07 and UD-10/UD-11 remain open |
 
 ## M1 — Architecture and contract closure
 
@@ -120,7 +120,7 @@ Accepted commit `8ca662c` and M4 plan §0 supersede the earlier Better Auth/Rust
 | M5-T07 | M5 | Checkout and order creation | IN_PROGRESS | HIGH | CHK-01..06 independently ACCEPT; Q-3/B-20/D-01 resolved with evidence; only UD-10 quote verification remains; Phase 2 not authorized | [M5-T07](tasks/M5-T07.md) |
 | M5-T08 | M5 | API contract and integration tests | PLANNED | HIGH | T08.1 baseline and T08.2 final evidence; final gate after T01–T07 | [M5-T08](tasks/M5-T08.md) |
 | **M5-T08.1** | M5 | **Commerce contract baseline and deterministic fixture/harness layer** | **COMPLETED** | **HIGH** | **None for hermetic baseline; independently verified 2026-12-07 at HEAD `920f9418`** | **[M5-T08.1](tasks/M5-T08.1.md)** |
-| M5-T08.2 | M5 | Exact-SHA live commerce matrix and evidence | PLANNED | HIGH | T01–T07, T08.1, reviewed fixes, live-PG authorization | [M5-T08.2](tasks/M5-T08.2.md) |
+| M5-T08.2 | M5 | Exact-SHA live commerce matrix and evidence | COMPLETED | HIGH | Exact-SHA matrix 97/0 with independent ACCEPT at 4e29d7f; UD-10/UD-11 and expiry-release limitations explicit | [M5-T08.2](tasks/M5-T08.2.md) |
 | B-20.1 | M5 | Reconcile exact-config half-and-half validation | COMPLETED | HIGH | D-04A implemented; review ACCEPT WITH LIMITATIONS `4595c1a`; merged hermetic 155/0/99, selected live 37/0 | [B-20.1](tasks/B-20.1.md) |
 | B-20.2 | M5 | Reconcile inactive catalog-row filtering | COMPLETED | HIGH | D-04B implemented; re-review ACCEPT `a119fcdc`; merged hermetic 155/0/95, selected live 33/0 | [B-20.2](tasks/B-20.2.md) |
 | Q-1 | M5 | Enforce delivery minimum in pricing quote | COMPLETED | HIGH | D-05 implemented; independent ACCEPT `3d2dcaa`; merged hermetic 155/0/108, selected live 46/0 | [Q-1](tasks/Q-1.md) |
@@ -146,6 +146,7 @@ Accepted commit `8ca662c` and M4 plan §0 supersede the earlier Better Auth/Rust
 - **D-01/T07-ZERO-TOTAL resolved 2026-12-12:** approved Option A contract documented and proven by six focused live tests covering ZT-A-01…12; no production change. Independent review **ACCEPT** `6cae44d`. Merged hermetic **155/0/105 across 53 groups**, selected live **43/0**. Evidence: [acceptance](../reviews/M5_D01_ZERO_TOTAL_ACCEPTANCE_AND_VERIFICATION.md).
 - **Q-1 completed 2026-12-12:** quote delivery minimum now enforces pre-discount subtotal against zone `min_order_paise`, with the checkout's exact `422 DELIVERY_MIN_ORDER_NOT_MET` message/detail and pickup/unserviceable behavior preserved. Implementation `d83f2e6`; independent review **ACCEPT** `3d2dcaa`; integration merge `14e79f0`. Final hermetic **155/0/108 across 54 groups**, selected live **46/0**. Evidence: [acceptance](../reviews/M5_Q1_ACCEPTANCE_AND_VERIFICATION.md).
 - **Q-2 completed 2026-12-13:** quote-only empty-list rejection returns direct `400 EMPTY_CART` with the accepted Kotlin message at the quote boundary, before feature checks/DB/address/zone work; cart validation retains its separate canonical empty response. Implementation `fb8e6b2`; independent review **ACCEPT** `d1d1917`; integration merge `9be12ad`. Final hermetic **155/0/109 across 55 groups**, selected live **47/0**. Evidence: [acceptance](../reviews/M5_Q2_ACCEPTANCE_AND_VERIFICATION.md).
+- **T08.2 completed 2026-12-14:** final exact-SHA commerce matrix at `4e29d7f2c332a0c49e9e04a9dc911859c7563424` with independent **ACCEPT**. Static/hermetic workspace **155 passed / 0 failed / 114 ignored across 56 groups**; live matrix **97 passed / 0 failed**. All 48 COMMERCE_ROUTES have executed evidence or explicit blocked limitations. Database cleanup by exact name leaves zero `pizzora_it_%` databases. Evidence: [M5_T08_2_FINAL_MATRIX_REPORT.md](../reviews/M5_T08_2_FINAL_MATRIX_REPORT.md), [M5_T08_2_FINAL_INDEPENDENT_REVIEW.md](../reviews/M5_T08_2_FINAL_INDEPENDENT_REVIEW.md), and [M5_T08_2_ACCEPTANCE_AND_VERIFICATION.md](../reviews/M5_T08_2_ACCEPTANCE_AND_VERIFICATION.md).
 
 ## M5 verification-scenario registry
 
