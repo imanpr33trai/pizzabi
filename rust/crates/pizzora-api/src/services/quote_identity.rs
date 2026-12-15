@@ -88,6 +88,14 @@ pub fn canonical_item_set_hash(merged: &[ParsedCartItem]) -> String {
     hex::encode(Sha256::digest(canonical.as_bytes()))
 }
 
+/// UD-11 (Option B): canonical modifier-inclusive signature for a single
+/// merged cart line — the same normalization as the item-set hash and the
+/// core merge key, so the signature is stable across replaces for identical
+/// configurations even though server line IDs regenerate.
+pub fn canonical_line_signature(line: &ParsedCartItem) -> String {
+    canonical_item_set_hash(std::slice::from_ref(line))
+}
+
 /// Persisted-cart fingerprint for quote binding: `<cart_id>:<updated_at
 /// unix micros>`, or `none` when the user has no cart row.
 pub async fn load_cart_fingerprint(

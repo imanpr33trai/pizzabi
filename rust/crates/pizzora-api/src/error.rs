@@ -41,6 +41,10 @@ pub struct ApiError {
     /// computed quote under a top-level `quote` key beside the error envelope.
     /// Boxed to keep `ApiError` small (clippy `result_large_err`).
     pub stale_quote: Option<Box<crate::dto::PricingQuoteResponse>>,
+    /// UD-11: on `CART_VERSION_CONFLICT`, the response body additionally embeds
+    /// the fresh cart under a top-level `cart` key beside the error envelope.
+    /// Boxed to keep `ApiError` small (clippy `result_large_err`).
+    pub stale_cart: Option<Box<crate::dto::CartResponseDto>>,
 }
 
 impl ApiError {
@@ -53,11 +57,17 @@ impl ApiError {
             retry_after_secs: None,
             correlation_id: None,
             stale_quote: None,
+            stale_cart: None,
         }
     }
 
     pub fn with_stale_quote(mut self, quote: crate::dto::PricingQuoteResponse) -> Self {
         self.stale_quote = Some(Box::new(quote));
+        self
+    }
+
+    pub fn with_stale_cart(mut self, cart: crate::dto::CartResponseDto) -> Self {
+        self.stale_cart = Some(Box::new(cart));
         self
     }
 
