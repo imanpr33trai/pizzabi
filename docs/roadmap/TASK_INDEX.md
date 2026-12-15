@@ -1,9 +1,9 @@
 # Central Task Index
 
-Last synchronized: **2026-12-14**
-Next recommended task: **owner decision on CPN-05/SLOT-04 expiry-release assertions** — the last open M5 work. UD-10 (`127ca1b`) and UD-11 (`47633642`) are implemented, independently reviewed **ACCEPT**, and integrated; M5-T04 and M5-T07 are `COMPLETED`; M5-T05/T06 remain `IN_PROGRESS` solely for their expiry-release lifecycle gaps, which are unauthorized without a new owner scope decision. Worker-expiry Phase 2 remains not authorized.
+Last synchronized: **2026-12-15**
+Next recommended task: **none is `READY`.** The next owner question is the committed-COD cancellation coupon-treatment business contract. The next executable M5 item, only after separate owner authorization, is the final [M5-T08](tasks/M5-T08.md) parent consolidation at the current integration HEAD; T08.1/T08.2 and T01–T07 are complete but do not close the parent. CPN-05/SLOT-04 expiry-release evidence is complete at integration commit `57431b4`; Worker-expiry Phase 2 remains not authorized.
 
-Status meanings and update rules are defined in [README.md](README.md). Existing implementation does not prove task completion. The M5 surface is largely implemented but remains unverified at the required contract depth.
+Status meanings and update rules are defined in [README.md](README.md). Existing implementation does not prove task completion. The M5 implementation scenarios now have executed evidence, but the [M5-T08](tasks/M5-T08.md) parent still lacks final-HEAD consolidation.
 
 ## Status counts
 
@@ -12,14 +12,15 @@ Status meanings and update rules are defined in [README.md](README.md). Existing
 | `UNKNOWN` | 0 |
 | `PLANNED` | 2 |
 | `READY` | 0 |
-| `IN_PROGRESS` | 4 |
-| `BLOCKED` | 4 |
-| `COMPLETED` | 46 |
+| `IN_PROGRESS` | 0 |
+| `BLOCKED` | 2 |
+| `COMPLETED` | 52 |
 | `DEFERRED` | 0 |
 | `CANCELLED` | 8 |
+| **Active** | **56** |
 | **Total registered task records** | **64** |
 
-The eight cancelled records are seven explicitly superseded legacy M4 IDs plus M1-T06, whose Better Auth direction was removed by accepted D-1/D-10. They remain visible for traceability. Numbered M5 verification scenarios and M5.0–M5.7 implementation checkpoints are indexed separately below and are not double-counted as project tasks. Counts were recomputed from the actual task rows on 2026-12-11; the previous table's PLANNED/total discrepancy (which omitted M1-T03 from the status sum) is corrected.
+The eight cancelled records are seven explicitly superseded legacy M4 IDs plus M1-T06, whose Better Auth direction was removed by accepted D-1/D-10. They remain visible for traceability. Numbered M5 verification scenarios and M5.0–M5.7 implementation checkpoints are indexed separately below and are not double-counted as project tasks. Counts were recomputed from the actual task rows on 2026-12-15. `M1-T03` and `M5-T08` are the two `PLANNED` records; `M1-T07` and `M1-T08` are the two `BLOCKED` records.
 
 ## Milestone progress
 
@@ -29,7 +30,7 @@ The eight cancelled records are seven explicitly superseded legacy M4 IDs plus M
 | [M2](milestones/M2.md) | 11 / 11 | 0 | 0 | 0 | 0 | 0 | Completed with UD-06 shared-environment boundary preserved separately |
 | [M3](milestones/M3.md) | 9 / 9 | 0 | 0 | 0 | 0 | 0 | Core implementation and historical verification complete |
 | [M4](milestones/M4.md) | 9 / 9 current | 0 | 0 | 0 | 7 legacy | 0 | Accepted and closed under the current owner baseline |
-| [M5](milestones/M5.md) | 14 / 17 | 0 | 2 | 0 | 0 | 1 | **ACCEPTED AT CURRENT SCOPE 2026-12-14** with limitations open; UD-10 (`127ca1b`) and UD-11 (`47633642`) implemented and integrated; only T05/T06 expiry-release lifecycle gaps remain |
+| [M5](milestones/M5.md) | 16 / 17 | 0 | 1 | 0 | 0 | 0 | **ACCEPTED AT CURRENT SCOPE 2026-12-14**; UD-10 (`127ca1b`), UD-11 (`47633642`), and the bounded CPN-05/SLOT-04 follow-up (`57431b4`) are complete; only the T08 parent final-HEAD consolidation remains `PLANNED` |
 
 ## M1 — Architecture and contract closure
 
@@ -42,7 +43,7 @@ The eight cancelled records are seven explicitly superseded legacy M4 IDs plus M
 | M1-T05 | M1 | Document preserved client integration requirements | COMPLETED | MEDIUM | Historical architecture documentation only; no client execution in this roadmap | [M1-T05](tasks/M1-T05.md) |
 | M1-T06 | M1 | Resolve Better Auth architecture | CANCELLED | HIGH | Superseded by accepted M4 D-1/D-10; custom auth retained and Better Auth RS not adopted | [M1-T06](tasks/M1-T06.md) |
 | M1-T07 | M1 | Resolve database ownership and migration decisions | BLOCKED | HIGH | Lineage resolved; UD-06 shared-environment history and any shared execution remain gated | [M1-T07](tasks/M1-T07.md) |
-| M1-T08 | M1 | Obtain owner decisions for unresolved blockers | BLOCKED | HIGH | Explicit owner decisions, including currently applicable UD-10/UD-11 | [M1-T08](tasks/M1-T08.md) |
+| M1-T08 | M1 | Obtain owner decisions for unresolved blockers | BLOCKED | HIGH | Explicit owner decisions, including currently applicable committed-COD treatment, final T08 parent scope, and any Worker Phase 2 scope | [M1-T08](tasks/M1-T08.md) |
 | M1-T09 | M1 | Produce RUST_PORT_ARCHITECTURE.md | COMPLETED | HIGH | M1 reconciliation | [M1-T09](tasks/M1-T09.md) |
 | M1-T10 | M1 | Reconcile Rust-port conflicts against accepted contracts | COMPLETED | HIGH | C-01–C-13 conflict register | [M1-T10](tasks/M1-T10.md) |
 | M1-T11 | M1 | Produce RUST_PORT_M1_REPORT.md | COMPLETED | MEDIUM | M1 evidence and owner review | [M1-T11](tasks/M1-T11.md) |
@@ -115,12 +116,12 @@ Accepted commit `8ca662c` and M4 plan §0 supersede the earlier Better Auth/Rust
 | M5-T02 | M5 | Cart create/update/read/replace-clear | COMPLETED | HIGH | Current contract independently ACCEPT 2026-12-08; UD-11 versioning resolved and integrated at `47633642` | [M5-T02](tasks/M5-T02.md) |
 | M5-T03 | M5 | Cart validation and persistence | COMPLETED | HIGH | VAL-01–05 complete; B-20.2/B-20.1 reconciliations independently accepted; merged hermetic 155/0/99, selected live 37/0 | [M5-T03](tasks/M5-T03.md) |
 | M5-T04 | M5 | Pricing quote APIs | COMPLETED | HIGH | QUOTE-01–04 complete: QUOTE-04 resolved under UD-10 Option D with independent ACCEPT and live 10/0 at merged `127ca1b` | [M5-T04](tasks/M5-T04.md) |
-| M5-T05 | M5 | Coupons and discounts | IN_PROGRESS | HIGH | Reviewed CPN-01–04 independently ACCEPT; T07 for reservation lifecycle; owner acceptance pending | [M5-T05](tasks/M5-T05.md) |
-| M5-T06 | M5 | Delivery zones and slots | IN_PROGRESS | HIGH | Reviewed ZONE/SLOT scope independently ACCEPT; T07 for reservation lifecycle; owner acceptance pending | [M5-T06](tasks/M5-T06.md) |
+| M5-T05 | M5 | Coupons and discounts | COMPLETED | HIGH | CPN-01–04 independently ACCEPT 2026-12-08; CPN-05 expiry-release assertions independently accepted and integrated at `57431b4` on 2026-12-15 | [M5-T05](tasks/M5-T05.md) |
+| M5-T06 | M5 | Delivery zones and slots | COMPLETED | HIGH | Reviewed ZONE/SLOT scope independently ACCEPT 2026-12-08; SLOT-04 expiry-release assertions independently accepted and integrated at `57431b4` on 2026-12-15 | [M5-T06](tasks/M5-T06.md) |
 | M5-T07 | M5 | Checkout and order creation | COMPLETED | HIGH | CHK-01..06, Q-3/B-20/D-01, and UD-10 quote verification all accepted; worker expiry closed at Phase 1 (D-02) | [M5-T07](tasks/M5-T07.md) |
-| M5-T08 | M5 | API contract and integration tests | PLANNED | HIGH | T08.1 baseline and T08.2 final evidence; final gate after T01–T07 | [M5-T08](tasks/M5-T08.md) |
+| M5-T08 | M5 | API contract and integration tests | PLANNED | HIGH | T08.1 baseline and T08.2 final evidence are complete; the parent's exact final-HEAD consolidation was not rerun after UD-10, UD-11, and `57431b4` and requires separate owner scope | [M5-T08](tasks/M5-T08.md) |
 | **M5-T08.1** | M5 | **Commerce contract baseline and deterministic fixture/harness layer** | **COMPLETED** | **HIGH** | **None for hermetic baseline; independently verified 2026-12-07 at HEAD `920f9418`** | **[M5-T08.1](tasks/M5-T08.1.md)** |
-| M5-T08.2 | M5 | Exact-SHA live commerce matrix and evidence | COMPLETED | HIGH | Exact-SHA matrix 97/0 with independent ACCEPT at 4e29d7f; UD-10/UD-11 and expiry-release limitations explicit | [M5-T08.2](tasks/M5-T08.2.md) |
+| M5-T08.2 | M5 | Exact-SHA live commerce matrix and evidence | COMPLETED | HIGH | Exact-SHA matrix 97/0 with independent ACCEPT at 4e29d7f; its recorded limitations were later addressed by UD-10/UD-11 and bounded expiry-release work, but not by rerunning the parent matrix | [M5-T08.2](tasks/M5-T08.2.md) |
 | B-20.1 | M5 | Reconcile exact-config half-and-half validation | COMPLETED | HIGH | D-04A implemented; review ACCEPT WITH LIMITATIONS `4595c1a`; merged hermetic 155/0/99, selected live 37/0 | [B-20.1](tasks/B-20.1.md) |
 | B-20.2 | M5 | Reconcile inactive catalog-row filtering | COMPLETED | HIGH | D-04B implemented; re-review ACCEPT `a119fcdc`; merged hermetic 155/0/95, selected live 33/0 | [B-20.2](tasks/B-20.2.md) |
 | Q-1 | M5 | Enforce delivery minimum in pricing quote | COMPLETED | HIGH | D-05 implemented; independent ACCEPT `3d2dcaa`; merged hermetic 155/0/108, selected live 46/0 | [Q-1](tasks/Q-1.md) |
@@ -133,10 +134,10 @@ Accepted commit `8ca662c` and M4 plan §0 supersede the earlier Better Auth/Rust
 
 - T08.1 is deliberately independent of T01–T07. The parent T08 dependency line in the detailed plan applies to final completion, not to the hermetic baseline. **T08.1 is now completed and independently verified (2026-12-07); its 48-row `COMMERCE_ROUTES` inventory and `common::m5` fixtures/harness are the reusable foundation for T01–T07 authoring.**
 - T01 is **completed** (2026-12-07, hermetic + live): `tests/m5_catalog_contracts.rs` pins the `M5-CAT-001`–`021` inventory, pre-DB create-path validation, and the executable OpenAPI item-route gap; `tests/pg18_m5_catalog.rs` proves visibility, inactive-row exclusion, owner lists, CRUD/soft-deactivation, RBAC 401/403/success, cache invalidation, and modifier wire fields against live disposable PostgreSQL. See [M5-T01](tasks/M5-T01.md) §15.
-- T06's hermetic slice is done (2026-12-07): `tests/m5_delivery_contracts.rs` pins the `M5-ZONE-001`–`005`/`M5-SLOT-001`–`005` inventory, completes zone/slot create-path validation coverage (`INVALID_AREA_NAME`, `INVALID_MIN_ORDER`, `INVALID_TIME`, `INVALID_CUTOFF_MINUTES`), and extends the executable OpenAPI item-route gap to the delivery surface. **Live evidence is also complete** for ZONE-01, SLOT-01, SLOT-02, SLOT-03, and the SLOT-04 in-use delete guard (`tests/pg18_m5_delivery.rs`, 5/5 passed serially on the disposable PG 18.7 environment). SLOT-04's reservation lifecycle still requires M5-T07, so T06 stays `IN_PROGRESS`; independent review is **ACCEPT** for the reviewed live scope and final combined verification passed on 2026-12-08. Evidence: [reviews/M5_T06_INDEPENDENT_REVIEW.md](../reviews/M5_T06_INDEPENDENT_REVIEW.md) and [reviews/M5_T06_ACCEPTANCE_AND_VERIFICATION.md](../reviews/M5_T06_ACCEPTANCE_AND_VERIFICATION.md).
-- T05's hermetic slice is done (2026-12-07): `tests/m5_coupons_contracts.rs` pins the `M5-CPN-001`–`005` inventory, completes the coupon create-path pre-DB validation coverage, and extends the executable OpenAPI item-route gap to the coupon surface. **Live evidence is also complete** for CPN-01, CPN-02, CPN-03, and CPN-04 (`tests/pg18_m5_coupons.rs`, 4/4 passed serially on the disposable PG 18.7 environment on 2026-12-08, including three final-global-use races with DB invariants). CPN-05's reservation lifecycle still requires M5-T07, so T05 stays `IN_PROGRESS`; independent review is **ACCEPT** for CPN-01–04 and final combined verification passed on 2026-12-08. Evidence: [reviews/M5_T05_INDEPENDENT_REVIEW.md](../reviews/M5_T05_INDEPENDENT_REVIEW.md) and [reviews/M5_T05_ACCEPTANCE_AND_VERIFICATION.md](../reviews/M5_T05_ACCEPTANCE_AND_VERIFICATION.md).
+- T06's hermetic slice is done (2026-12-07): `tests/m5_delivery_contracts.rs` pins the `M5-ZONE-001`–`005`/`M5-SLOT-001`–`005` inventory, completes zone/slot create-path validation coverage (`INVALID_AREA_NAME`, `INVALID_MIN_ORDER`, `INVALID_TIME`, `INVALID_CUTOFF_MINUTES`), and extends the executable OpenAPI item-route gap to the delivery surface. **Live evidence is also complete** for ZONE-01, SLOT-01, SLOT-02, SLOT-03, and the SLOT-04 in-use delete guard (`tests/pg18_m5_delivery.rs`, 5/5 passed serially on the disposable PG 18.7 environment). The separately authorized 2026-12-15 expiry-release assertions completed SLOT-04 at `57431b4`; independent review is **ACCEPT** for the reviewed live scope and final combined verification passed on 2026-12-08. Evidence: [reviews/M5_T06_INDEPENDENT_REVIEW.md](../reviews/M5_T06_INDEPENDENT_REVIEW.md), [reviews/M5_T06_ACCEPTANCE_AND_VERIFICATION.md](../reviews/M5_T06_ACCEPTANCE_AND_VERIFICATION.md), and [reviews/M5_CPN05_SLOT04_ACCEPTANCE_AND_VERIFICATION.md](../reviews/M5_CPN05_SLOT04_ACCEPTANCE_AND_VERIFICATION.md).
+- T05's hermetic slice is done (2026-12-07): `tests/m5_coupons_contracts.rs` pins the `M5-CPN-001`–`005` inventory, completes the coupon create-path pre-DB validation coverage, and extends the executable OpenAPI item-route gap to the coupon surface. **Live evidence is also complete** for CPN-01, CPN-02, CPN-03, and CPN-04 (`tests/pg18_m5_coupons.rs`, 4/4 passed serially on the disposable PG 18.7 environment on 2026-12-08, including three final-global-use races with DB invariants). The separately authorized 2026-12-15 expiry-release assertions completed CPN-05 at `57431b4`; independent review is **ACCEPT** for CPN-01–04 and final combined verification passed on 2026-12-08. Evidence: [reviews/M5_T05_INDEPENDENT_REVIEW.md](../reviews/M5_T05_INDEPENDENT_REVIEW.md), [reviews/M5_T05_ACCEPTANCE_AND_VERIFICATION.md](../reviews/M5_T05_ACCEPTANCE_AND_VERIFICATION.md), and [reviews/M5_CPN05_SLOT04_ACCEPTANCE_AND_VERIFICATION.md](../reviews/M5_CPN05_SLOT04_ACCEPTANCE_AND_VERIFICATION.md).
 - **No hermetic M5 authoring remains after 2026-12-07.** The pre-DB checkout cart-parse/`EMPTY_CART` and env-flag `FEATURE_DISABLED` paths belong to T07/T02/T03/T04, whose prerequisites are incomplete; all other outstanding M5 verification requires the authorized disposable PostgreSQL environment.
-- T05/T06 fixture and CRUD work can precede T07, but their full reservation commit/release acceptance cannot finish until T07 lifecycle paths exist. The index does not treat the plan's ordering arrows as permission to declare those tasks complete early.
+- T05/T06 fixture and CRUD work preceded T07; the T07 lifecycle paths were accepted, and the owner's separate 2026-12-15 bounded expiry-release scope completed CPN-05/SLOT-04 at `57431b4`. That separate scope does not authorize Worker Phase 2.
 - “Delete cart” means **replace/clear through `PUT /api/v1/cart` with an empty item list**. No `DELETE /api/v1/cart` route is authorized.
 - B-20 plan review is not the same as an unresolved owner policy decision. UD-10 and UD-11 are explicit owner decisions. D-05 approved the M5 plan on 2026-12-11; D-04A/D-04B authorize the two B-20 reconciliations with no migration.
 - **Q-3 completed 2026-12-11:** quote and checkout emit plural `422 CART_ITEMS_UNAVAILABLE`; quote includes first-issue message plus `issue_code`/`product_id`, checkout includes the issue message with empty details. Implementation `4eadf47`; independent review **ACCEPT** `03865ff`; final hermetic **155/0/93 across 50 groups**, focused live **12/0**. Evidence: [implementation](../reviews/M5_Q3_IMPLEMENTATION_REPORT.md), [review](../reviews/M5_Q3_INDEPENDENT_REVIEW.md), [acceptance](../reviews/M5_Q3_ACCEPTANCE_AND_VERIFICATION.md).
@@ -155,42 +156,43 @@ These stable IDs are verification children, not additional project-task records.
 | Scenario ID | Parent | Purpose | Status |
 |---|---|---|---|
 | M5-CART-01 | [M5-T02](tasks/M5-T02.md) | Ownership/isolation and principal-derived user ID | COMPLETED — independently ACCEPT 2026-12-08 |
-| M5-CART-02 | [M5-T02](tasks/M5-T02.md) | Replace/clear/merge/limits/response shape | COMPLETED — independently ACCEPT 2026-12-08; no-version baseline only |
+| M5-CART-02 | [M5-T02](tasks/M5-T02.md) | Replace/clear/merge/limits/response shape | COMPLETED — independently ACCEPT 2026-12-08; UD-11 version behavior later implemented at `47633642` |
 | M5-CART-03 | [M5-T02](tasks/M5-T02.md) | Persistence and modifier fields | COMPLETED — independently ACCEPT 2026-12-08; regenerated IDs observed only |
 | M5-CART-04 | [M5-T02](tasks/M5-T02.md) | Concurrent whole-cart replacement; UD-11 conditional assertions | COMPLETED — current contract independently ACCEPT; UD-11 version preconditions implemented and verified (live UD-11 suite 11/0 at `47633642`) |
 | M5-VAL-01 | [M5-T03](tasks/M5-T03.md) | Validation is read-only and returns `cart_id=null` | COMPLETED — independently ACCEPT 2026-12-08 |
-| M5-VAL-02 | [M5-T03](tasks/M5-T03.md) | Unavailable/inactive issue matrix | COMPLETED — B-20.2 inactive semantics independently ACCEPT 2026-12-11; B-20.1 exact-config reconciliation remains READY |
+| M5-VAL-02 | [M5-T03](tasks/M5-T03.md) | Unavailable/inactive issue matrix | COMPLETED — B-20.2 and B-20.1 independently accepted 2026-12-11/12 |
 | M5-VAL-03 | [M5-T03](tasks/M5-T03.md) | Modifier persistence and legacy payload behavior | COMPLETED — independently ACCEPT 2026-12-08 |
 | M5-VAL-04 | [M5-T03](tasks/M5-T03.md) | Feature-disabled behavior | COMPLETED — independently ACCEPT with dedicated-process isolation |
 | M5-VAL-05 | [M5-T03](tasks/M5-T03.md) | B-20.1/B-20.2 parity across four entry points | COMPLETED — B-20.2/B-20.1 independently accepted; merged selected live 37/0 |
 | M5-QUOTE-01 | [M5-T04](tasks/M5-T04.md) | Canonical totals and item views | COMPLETED — independently ACCEPT 2026-12-09 |
-| M5-QUOTE-02 | [M5-T04](tasks/M5-T04.md) | Q-1/Q-2/Q-3 and other error parity | COMPLETED — Q-3 canonical behavior implemented and independently ACCEPT 2026-12-11; Q-1/Q-2 remain READY, not applied |
+| M5-QUOTE-02 | [M5-T04](tasks/M5-T04.md) | Q-1/Q-2/Q-3 and other error parity | COMPLETED — Q-1/Q-2/Q-3 implemented and independently ACCEPT 2026-12-11/12/13 |
 | M5-QUOTE-03 | [M5-T04](tasks/M5-T04.md) | Quote versus checkout total consistency | COMPLETED — independently ACCEPT 2026-12-09 |
-| M5-QUOTE-04 | [M5-T04](tasks/M5-T04.md), [UD-10](tasks/UD-10.md) | Conditional quote identity/TTL/binding/stale behavior | BLOCKED — UD-10 |
-| M5-CPN-01 | [M5-T05](tasks/M5-T05.md) | Available list and remaining/eligibility display | PLANNED |
-| M5-CPN-02 | [M5-T05](tasks/M5-T05.md) | Eligibility negative matrix | PLANNED |
-| M5-CPN-03 | [M5-T05](tasks/M5-T05.md) | Owner CRUD and soft-deactivation | PLANNED |
-| M5-CPN-04 | [M5-T05](tasks/M5-T05.md) | Concurrent final coupon use | PLANNED |
-| M5-CPN-05 | [M5-T05](tasks/M5-T05.md), [M5-T07](tasks/M5-T07.md) | Reservation commit/release lifecycle | PLANNED — completion also needs T07 |
-| M5-ZONE-01 | [M5-T06](tasks/M5-T06.md) | Pincode, serviceability, CRUD, and minimum boundaries | PLANNED |
-| M5-SLOT-01 | [M5-T06](tasks/M5-T06.md) | Public listing, owner CRUD, and capacity | PLANNED |
-| M5-SLOT-02 | [M5-T06](tasks/M5-T06.md) | Scheduled-slot validation at checkout | PLANNED |
-| M5-SLOT-03 | [M5-T06](tasks/M5-T06.md), [M5-T07](tasks/M5-T07.md) | Concurrent final seat | PLANNED |
-| M5-SLOT-04 | [M5-T06](tasks/M5-T06.md), [M5-T07](tasks/M5-T07.md) | Reservation lifecycle and in-use deletion guard | PLANNED — completion also needs T07 |
+| M5-QUOTE-04 | [M5-T04](tasks/M5-T04.md), [UD-10](tasks/UD-10.md) | Conditional quote identity/TTL/binding/stale behavior | COMPLETED — UD-10 Option D independently ACCEPT and integrated at `127ca1b`; live UD-10 suite 10/0 |
+| M5-CPN-01 | [M5-T05](tasks/M5-T05.md) | Available list and remaining/eligibility display | COMPLETED — independently ACCEPT 2026-12-08 |
+| M5-CPN-02 | [M5-T05](tasks/M5-T05.md) | Eligibility negative matrix | COMPLETED — independently ACCEPT 2026-12-08 |
+| M5-CPN-03 | [M5-T05](tasks/M5-T05.md) | Owner CRUD and soft-deactivation | COMPLETED — independently ACCEPT 2026-12-08 |
+| M5-CPN-04 | [M5-T05](tasks/M5-T05.md) | Concurrent final coupon use | COMPLETED — independently ACCEPT 2026-12-08 |
+| M5-CPN-05 | [M5-T05](tasks/M5-T05.md), [M5-T07](tasks/M5-T07.md) | Reservation commit/release lifecycle | COMPLETED — prior accepted lifecycle plus bounded 2026-12-15 expiry-release assertions at `57431b4`; Worker Phase 2 remains unauthorized |
+| M5-ZONE-01 | [M5-T06](tasks/M5-T06.md) | Pincode, serviceability, CRUD, and minimum boundaries | COMPLETED — independently ACCEPT 2026-12-08 |
+| M5-SLOT-01 | [M5-T06](tasks/M5-T06.md) | Public listing, owner CRUD, and capacity | COMPLETED — independently ACCEPT 2026-12-08 |
+| M5-SLOT-02 | [M5-T06](tasks/M5-T06.md) | Scheduled-slot validation at checkout | COMPLETED — independently ACCEPT 2026-12-08 |
+| M5-SLOT-03 | [M5-T06](tasks/M5-T06.md), [M5-T07](tasks/M5-T07.md) | Concurrent final seat | COMPLETED — independently ACCEPT 2026-12-08/09 |
+| M5-SLOT-04 | [M5-T06](tasks/M5-T06.md), [M5-T07](tasks/M5-T07.md) | Reservation lifecycle and in-use deletion guard | COMPLETED — in-use guard accepted 2026-12-07; bounded 2026-12-15 expiry-release assertions at `57431b4`; Worker Phase 2 remains unauthorized |
 | M5-CHK-01 | [M5-T07](tasks/M5-T07.md) | Idempotency and concurrent replay | COMPLETED — independently ACCEPT 2026-12-09 |
 | M5-CHK-02 | [M5-T07](tasks/M5-T07.md) | Validation and store/address/zone state | COMPLETED — independently ACCEPT 2026-12-09; Q-3 plural contract implemented and ACCEPT 2026-12-11 |
 | M5-CHK-03 | [M5-T07](tasks/M5-T07.md) | Inventory and rollback/concurrency | COMPLETED — independently ACCEPT 2026-12-10 |
 | M5-CHK-04 | [M5-T07](tasks/M5-T07.md) | Coupon/slot rollback | COMPLETED — independently ACCEPT 2026-12-09 |
 | M5-CHK-05 | [M5-T07](tasks/M5-T07.md) | Snapshots, statuses, and clear-cart behavior | COMPLETED — independently ACCEPT 2026-12-09; payment lifecycle remains CHK-06 |
-| M5-CHK-06 | [M5-T07](tasks/M5-T07.md) | Payment/cancel/expiry lifecycle | COMPLETED — current-contract payment failure/cancellation/worker expiry independently ACCEPT; D-02 closes at Phase 1 scope and Phase 2 is not authorized |
+| M5-CHK-06 | [M5-T07](tasks/M5-T07.md) | Payment/cancel/expiry lifecycle | COMPLETED — current-contract payment failure/cancellation/worker expiry independently ACCEPT; D-02 closes at Phase 1 scope, and the separate 2026-12-15 bounded CPN-05/SLOT-04 assertions at `57431b4` do not authorize Phase 2 |
 
 ## Blocked/deferred summary
 
-- [UD-10](tasks/UD-10.md) and [UD-11](tasks/UD-11.md) are `READY` as of 2026-12-14 (UD-10 Option D; UD-11 Option B plus the authorized additive cart-version column migration). Their scoped implementation plans are the next work; no implementation has started.
 - [M1-T07](tasks/M1-T07.md) remains blocked only for its unresolved shared-environment/UD-06 portion; accepted disposable M2 work is complete.
 - [M1-T08](tasks/M1-T08.md) is an umbrella owner-decision record and is not an executable implementation task.
-- Live-PG authorization is granted and the disposable environment was restored on 2026-12-11; details and remaining live slots are in [BLOCKED.md](BLOCKED.md). D-05 cleared the plan-review gate, leaving B-20.1/Q-1/Q-2 `READY` and B-20.2 active.
-- Exactly four tasks are `IN_PROGRESS`: [M5-T04](tasks/M5-T04.md), [M5-T05](tasks/M5-T05.md), [M5-T06](tasks/M5-T06.md), and [M5-T07](tasks/M5-T07.md). [Q-3](tasks/Q-3.md), [B-20.2](tasks/B-20.2.md), [B-20.1](tasks/B-20.1.md), [M5-T03](tasks/M5-T03.md), [Q-1](tasks/Q-1.md), and [Q-2](tasks/Q-2.md) are `COMPLETED` with independent acceptance. D-01/T07-ZERO-TOTAL is resolved and integrated (`7e1d06e`). T07 remains open only for UD-10; worker Phase 2 is not authorized. No task is `READY`, `DEFERRED`, or `UNKNOWN` at this snapshot. Accepted M4 follow-ups are intentionally not reclassified as new M5 tasks.
+- No M5 task is `READY`. [M5-T08](tasks/M5-T08.md) remains `PLANNED` because its exact final-HEAD parent consolidation was not rerun after UD-10, UD-11, and the bounded CPN-05/SLOT-04 change at `57431b4`; a separate owner decision/scope is required.
+- The committed-COD cancellation coupon-treatment business contract remains an open owner decision and is not a completed M5 criterion. Worker Phase 2 remains not authorized.
+- Live-PG evidence remains restricted to the authorized disposable environment documented in [BLOCKED.md](BLOCKED.md). No production/shared database access is authorized.
+- No task is `READY`, `IN_PROGRESS`, `DEFERRED`, or `UNKNOWN` at this snapshot. Accepted M4 follow-ups are intentionally not reclassified as new M5 tasks.
 
 ## Update checklist
 

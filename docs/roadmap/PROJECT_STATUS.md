@@ -1,13 +1,15 @@
 # Project Status
 
-Last roadmap update: **2026-12-15** (UD-11 Option B implemented, independently reviewed ACCEPT, and integrated at `47633642`)
-Snapshot type: **M5 accepted at current scope with limitations open; UD-10 complete at 127ca1b and UD-11 complete at 47633642 (hermetic 160/0/135, live UD-10 10/0 + UD-11 11/0); only the CPN-05/SLOT-04 expiry-release owner decision remains in M5**
+Last roadmap update: **2026-12-15** (bounded CPN-05/SLOT-04 expiry-release scope implemented, independently reviewed ACCEPT after redaction correction, and integrated at `57431b4`)
+Snapshot type: **M5 accepted at current scope 2026-12-14; UD-10 complete at 127ca1b, UD-11 complete at 47633642, and the bounded CPN-05/SLOT-04 expiry-release scope complete at 57431b4 (hermetic 160/0/135; selected live regressions 21/0). Broader M5 owner acceptance, committed-COD treatment, and final T08 parent consolidation remain separate; no task is READY.**
 
 ## Current phase
 
-- **Latest integration commit:** `ea2dea2dacf37a10a2b5d2feb15dad5d68a8cd76` — `feat(rust): verify checkout inventory and cancellation lifecycle` (pushed to `origin/rust-m4-auth`).
-
-- **Latest integration commit:** `e85be0163208632994dd9dfc7c75ffd6ea3bac04` — `merge: reconcile M5-T07 cycle and stable-toolchain cleanup` (pushed to `origin/rust-m4-auth`).
+- **Latest CPN/SLOT integration commit:** `57431b4d52c1596430992a7b7372a993a641490e` — `test(workers): close CPN-05/SLOT-04 expiry-release evidence` (verified live on HTTPS at bounded-scope verification; see [M5_CPN05_SLOT04_ACCEPTANCE_AND_VERIFICATION.md](../reviews/M5_CPN05_SLOT04_ACCEPTANCE_AND_VERIFICATION.md)).
+- **Earlier integration commit:** `47633642d54109593a387767bda192d8f0529f5e` — UD-11 Option B cart versioning/mutation response.
+- **Earlier integration commit:** `127ca1b56c0935eb61a0be323e2ca9cdc50caacb` — UD-10 Option D stateless quote identity.
+- **Earlier integration commit:** `ea2dea2dacf37a10a2b5d2feb15dad5d68a8cd76` — `feat(rust): verify checkout inventory and cancellation lifecycle` (pushed to `origin/rust-m4-auth`).
+- **Earlier integration commit:** `e85be0163208632994dd9dfc7c75ffd6ea3bac04` — `merge: reconcile M5-T07 cycle and stable-toolchain cleanup` (pushed to `origin/rust-m4-auth`).
 - **Q-3 accepted integration:** implementation `4eadf47` plus independent review `03865ff` fast-forwarded onto `rust-m4-auth`; final orchestrator evidence is [M5_Q3_ACCEPTANCE_AND_VERIFICATION.md](../reviews/M5_Q3_ACCEPTANCE_AND_VERIFICATION.md). The owner-decision register was separately committed and pushed as `7e538f1`.
 - **B-20.2 accepted integration:** implementation `fc4c85d`, initial `REQUEST CHANGES` review `d7cefec`, correction `91d11a`, and independent re-review **ACCEPT** `a119fcdc` merged at `fe8ac50f038ff5256e9c589469fb898ad2b17ab1`. Final evidence: [M5_B20_2_ACCEPTANCE_AND_VERIFICATION.md](../reviews/M5_B20_2_ACCEPTANCE_AND_VERIFICATION.md).
 - **B-20.1 accepted integration:** implementation `f14f97b` plus independent review **ACCEPT WITH LIMITATIONS** `4595c1a` merged at `750f0610a307af5705925ed0b53bafdbabd55915`; three P3 records retained. Final evidence: [M5_B20_1_ACCEPTANCE_AND_VERIFICATION.md](../reviews/M5_B20_1_ACCEPTANCE_AND_VERIFICATION.md).
@@ -16,15 +18,18 @@ Snapshot type: **M5 accepted at current scope with limitations open; UD-10 compl
 - **Q-2 accepted integration:** implementation `fb8e6b2` plus independent review **ACCEPT** `d1d1917` merged at `9be12ad819995e2944eb1bba97ca4105a162d32a`; quote-only `400 EMPTY_CART` guard with cart-validation behavior preserved. Final evidence: [M5_Q2_ACCEPTANCE_AND_VERIFICATION.md](../reviews/M5_Q2_ACCEPTANCE_AND_VERIFICATION.md).
 - **T08.2 accepted integration:** exact-SHA final matrix at `4e29d7f2c332a0c49e9e04a9dc911859c7563424` with live **97/0** and independent **ACCEPT**. Final evidence: [M5_T08_2_FINAL_MATRIX_REPORT.md](../reviews/M5_T08_2_FINAL_MATRIX_REPORT.md) and [M5_T08_2_ACCEPTANCE_AND_VERIFICATION.md](../reviews/M5_T08_2_ACCEPTANCE_AND_VERIFICATION.md).
 - **Active milestone:** [M5 — Catalog, Cart and Commerce APIs](milestones/M5.md), verification and gap closure of the existing Rust commerce surface.
-- **Current accepted milestones:** [M4 — Custom Authentication Consolidation and Hardening](milestones/M4.md) and [M5 — Catalog, Cart and Commerce APIs](milestones/M5.md). M4.1–M4.9 are accepted and closed; M5 is accepted for exit at current scope 2026-12-14 with limitations open in [M5_OWNER_ACCEPTANCE.md](../reviews/M5_OWNER_ACCEPTANCE.md).
-- **Current next task:** owner decision on the CPN-05/SLOT-04 expiry-release assertions — the last open M5 work. UD-10 (Option D, `127ca1b`) and UD-11 (Option B, `47633642`) are implemented, independently reviewed **ACCEPT**, and integrated; M5-T04 and M5-T07 are `COMPLETED`; M5-T05/T06 remain `IN_PROGRESS` solely for their expiry-release lifecycle gaps, which are unauthorized without a new owner scope decision. Worker Phase 2 is not authorized.
-- **M5 implementation state:** the hermetic foundation, accepted T01–T07 current-contract evidence, **Q-3's plural unavailable-item contract**, **B-20.2's inactive-modifier reconciliation**, **B-20.1's exact-config reconciliation**, **M5-T03's VAL-01–05 program**, **D-01's approved zero-total contract/evidence**, **Q-1's delivery-minimum quote parity**, **Q-2's quote-only empty-cart contract**, **T08.2's exact-SHA final matrix**, **UD-10's stateless quote identity**, and **UD-11's cart versioning/mutation response** are in place. Merged verification at `47633642`: fmt/Clippy clean, hermetic **160/0/135**, live UD-10 **10/0** + UD-11 **11/0** plus green regressions, zero leftover test DBs. No M5 completion is claimed.
+- **Current accepted milestones:** [M4 — Custom Authentication Consolidation and Hardening](milestones/M4.md) and [M5 — Catalog, Cart and Commerce APIs](milestones/M5.md). M4.1–M4.9 are accepted and closed; M5 is accepted for exit at its 2026-12-14 current scope, and the separately authorized bounded CPN-05/SLOT-04 follow-up is complete in [M5_CPN05_SLOT04_ACCEPTANCE_AND_VERIFICATION.md](../reviews/M5_CPN05_SLOT04_ACCEPTANCE_AND_VERIFICATION.md).
+- **Current next task:** **none is `READY`.** The next owner question is the committed-COD cancellation coupon-treatment business contract. The next executable M5 item, only under a separate owner decision/scope, is the final [M5-T08](tasks/M5-T08.md) parent consolidation at the current integration HEAD. Worker Phase 2 is not authorized.
+- **M5 implementation state:** the hermetic foundation, accepted T01–T07 current-contract evidence, **Q-3's plural unavailable-item contract**, **B-20.2's inactive-modifier reconciliation**, **B-20.1's exact-config reconciliation**, **M5-T03's VAL-01–05 program**, **D-01's approved zero-total contract/evidence**, **Q-1's delivery-minimum quote parity**, **Q-2's quote-only empty-cart contract**, **T08.2's exact-SHA final matrix**, **UD-10's stateless quote identity**, **UD-11's cart versioning/mutation response**, and the **bounded CPN-05/SLOT-04 expiry-release assertions** are in place. Verification at `57431b4`: fmt/Clippy clean, hermetic **160/0/135**, selected serial live regressions **21/0**, zero leftover test DBs. Broader M5 owner acceptance is separate; the T08 parent remains `PLANNED`.
 
 ## Verified Git snapshot
 
 | Field | Current value |
 |---|---|
 | Branch | `rust-m4-auth` |
+| CPN-05/SLOT-04 integration at verification | `57431b4d52c1596430992a7b7372a993a641490e` (`test(workers): close CPN-05/SLOT-04 expiry-release evidence`); local HEAD and live HTTPS remote ref matched at integration verification. The initial SSH host-key check failed before any connection, so publication used the existing GitHub credential mechanism over HTTPS; `origin` still uses SSH, which explains stale remote-tracking display. |
+| Accepted UD-11 integration at verification | `47633642d54109593a387767bda192d8f0529f5e` (merge preserving implementation, correction, and independent **ACCEPT**) |
+| Accepted UD-10 integration at verification | `127ca1b56c0935eb61a0be323e2ca9cdc50caacb` |
 | Accepted Q-3 integration at verification | `03865ff` (`docs(q3): independent review - ACCEPT`), fast-forwarded after implementation `4eadf47` |
 | Accepted B-20.2 integration at verification | `fe8ac50f038ff5256e9c589469fb898ad2b17ab1` (merge preserving implementation, correction, and independent **ACCEPT** `a119fcdc`) |
 | Decision-register baseline | `7e538f1` (documentation-only, pushed to `origin/rust-m4-auth`) |
@@ -35,6 +40,7 @@ Snapshot type: **M5 accepted at current scope with limitations open; UD-10 compl
 | Tracked change at latest inspection | `rust/crates/pizzora-api/tests/common/mod.rs` (+2 lines, `pub mod m5;`) — user work, not created or edited by this roadmap pass |
 | Additional unrelated worktree changes observed during this session | A candidate M5-T08.1 implementation and report appeared: `rust/crates/pizzora-api/tests/common/m5/{mod,contract,fixtures,harness}.rs`, `rust/crates/pizzora-api/tests/m5_commerce_contracts.rs`, the `tests/common/mod.rs` edit above, and `docs/RUST_PORT_M5_T08_1_CONTRACT_BASELINE.md`. They were not created or edited by this roadmap work and must be preserved |
 | Commits/pushes by roadmap bootstrap | None |
+| 2026-12-15 CPN/SLOT documentation session check | Bounded-scope integration HEAD `57431b4`; live HTTPS ref matched at integration verification. The documentation pass created only the ten assigned roadmap records and [M5_CPN05_SLOT04_ACCEPTANCE_AND_VERIFICATION.md](../reviews/M5_CPN05_SLOT04_ACCEPTANCE_AND_VERIFICATION.md); unrelated untracked work, including the Android schema, remained untouched. No commits/pushes by this documentation session. |
 | 2026-12-07 session check | Same branch/HEAD `920f9418`; tracked change still only `tests/common/mod.rs` (+2); 103 untracked paths preserved; the only file added by the 2026-12-07 session is `rust/crates/pizzora-api/tests/m5_catalog_contracts.rs` (untracked). No commits/pushes. |
 | 2026-12-07 second-session check | Same branch/HEAD `920f9418`; tracked change unchanged; prior untracked paths preserved; the only file added by the second session is `rust/crates/pizzora-api/tests/m5_delivery_contracts.rs` (untracked). No commits/pushes. Local environment only: the 1.88.0 toolchain's rustfmt component was repaired by reinstall because `cargo-fmt` was missing from the auto-installed toolchain; no repository content was affected. |
 | 2026-12-07 third-session check | Same branch/HEAD `920f9418`; tracked change unchanged; prior untracked paths preserved; the only file added by the third session is `rust/crates/pizzora-api/tests/m5_coupons_contracts.rs` (untracked). No commits/pushes. |
@@ -53,7 +59,7 @@ The 2026-12-07 first session **independently reran and confirmed** the candidate
 | [M2](milestones/M2.md) | Completed with shared-environment UD-06 boundary preserved; 11 completed tasks | M2 report; disposable PostgreSQL evidence is historical |
 | [M3](milestones/M3.md) | Implementation and verification completed; 9 completed tasks | M3 report and commits `9ccfa3f`, `8091017`, `f3213cf` |
 | [M4](milestones/M4.md) | **Accepted and closed**; M4.1–M4.9 completed; 7 superseded legacy IDs retained as cancelled | M4 plan/reports, verified commit ancestry, current owner baseline |
-| [M5](milestones/M5.md) | Active; 2 completed (T08.1 verified; T01 hermetic + live verified), 2 in progress (T06 independently ACCEPT except T07 lifecycle; T05 live done except T07 lifecycle, review pending), 11 planned, 2 blocked | T08.1 baseline report; `m5_catalog_contracts.rs`; `m5_coupons_contracts.rs`; `m5_delivery_contracts.rs`; `pg18_m5_catalog.rs`; `pg18_m5_delivery.rs`; `pg18_m5_coupons.rs`; [M5_T06_IMPLEMENTATION_REPORT.md](../reviews/M5_T06_IMPLEMENTATION_REPORT.md); [M5_T05_IMPLEMENTATION_REPORT.md](../reviews/M5_T05_IMPLEMENTATION_REPORT.md); current Rust inspection |
+| [M5](milestones/M5.md) | Accepted at current scope; 16 of 17 current tasks completed; T08 parent `PLANNED`; T05/T06 closed by the bounded 2026-12-15 CPN-05/SLOT-04 scope | [M5_OWNER_ACCEPTANCE.md](../reviews/M5_OWNER_ACCEPTANCE.md), [M5_CPN05_SLOT04_ACCEPTANCE_AND_VERIFICATION.md](../reviews/M5_CPN05_SLOT04_ACCEPTANCE_AND_VERIFICATION.md), and the completed task/review evidence indexed in [TASK_INDEX.md](TASK_INDEX.md) |
 | M6 | 8 planned; M5/sandbox/policy gates | Legacy HTML retained; no M6 acceptance evidence |
 | M7 | 10 planned; M1/M6/topology/policy gates | Legacy HTML retained; no M7 consolidation acceptance evidence |
 | M8 | 8 planned; predecessor-gated | Legacy HTML retained; no M8 acceptance evidence |
@@ -62,7 +68,7 @@ The 2026-12-07 first session **independently reran and confirmed** the candidate
 | M11 | 8 planned, 1 blocked, 1 deferred | Staging authorization/predecessors missing |
 | M12 | 5 planned, 1 blocked, 2 deferred | No production approval/action; retirement records outside scope |
 
-The registry contains **137 task records across M0–M12**. Future tasks are not ready merely because they exist in the legacy HTML. Thirteen non-Rust client/retirement records are `DEFERRED` and require an explicit owner scope change; after the 2026-12-07 fourth-session update no task is `READY` and no hermetic M5 authoring remains — every outstanding M5 item requires live execution (the disposable PostgreSQL environment is now provisioned and documented in [NEXT_TASK.md](NEXT_TASK.md) after the owner's 2026-12-07 authorization), the M5 plan review, or the UD-10/UD-11 owner decisions.
+The current central registry contains **64 task records**, with **52 `COMPLETED`**, **0 `IN_PROGRESS`**, **2 `PLANNED`** (`M1-T03`, `M5-T08`), **2 `BLOCKED`** (`M1-T07`, `M1-T08`), **8 `CANCELLED`**, and **56 active**. Future tasks are not ready merely because they exist in the legacy HTML. Thirteen non-Rust client/retirement records remain outside current execution scope and require an explicit owner scope change; no task is `READY` at this snapshot.
 
 ## Rust workspace
 
@@ -197,6 +203,26 @@ The sandbox reset wiped PostgreSQL before the live run; a BLOCKED report was sen
 
 Verified status distinctions: lookup-by-code `COUPON_NOT_FOUND` 422 (`DbError::Unprocessable`) versus owner-CRUD by-id 404 (`DbError::NotFound`), and sequential validate-stage 422 versus concurrent reserve-stage 409 for usage-limit errors. Cleanup: leftover `pizzora_it_0731dbecc0d7` dropped by exact name; final inventory **zero** `pizzora_it_%` databases, zero active sessions; `pizzora_admin` and `pizzora_it_admin` untouched. No production source, schema, migration, or M4 change; no commits or pushes. Evidence source: [reviews/M5_T05_IMPLEMENTATION_REPORT.md](../reviews/M5_T05_IMPLEMENTATION_REPORT.md).
 
+### Bounded CPN-05/SLOT-04 expiry-release verification (2026-12-15)
+
+Run under the owner's separately authorized, test-only scope. Implementor A changed only `rust/crates/pizzora-workers/tests/pg18_workers.rs` (**48 added / 0 deleted**). The patch asserts, after `WorkerRuntime::run_all_once()`: `coupon_reservations` `EXPIRED` with `expires_at NULL`; `coupons.usage_count=0`; `scheduled_slot_reservations` `EXPIRED` with `expires_at NULL`; exactly one `order_id`/`ingredient_id`/`EXPIRE_RELEASE` ledger row with deltas `0`/`-200`; the existing `scheduled_slots.reserved_count` decrement assertion unchanged.
+
+Independent review initially **REJECT**ed persistence of disposable DB URI/password and test JWT in the implementation report. The report was redacted without changing the 48-line patch, and independent re-review was **ACCEPT**.
+
+| Command / check | Result |
+|---|---|
+| `cargo fmt --all -- --check` (implementation and integration tree) | PASSED, exit 0 |
+| Targeted workers Clippy (implementation) and workspace Clippy (integration tree) | PASSED, no warnings/errors |
+| `cargo test -p pizzora-workers --all-features --locked` (hermetic workers) | PASSED: **4 passed / 0 failed**, with **4 ignored** live workers tests |
+| Focused live expiry test | PASSED: **1 passed / 0 failed / 3 filtered** |
+| Full workers live suite | PASSED: **4 passed / 0 failed** |
+| Hermetic workspace at integration tree | PASSED: **160 passed / 0 failed / 135 ignored** |
+| Serial live selected regressions | PASSED: workers 4/0, coupons 4/0, delivery 5/0, checkout lifecycle 2/0, zero-total 6/0 (**21/0**) |
+
+Environment was loopback-only disposable PostgreSQL **18.7** at `127.0.0.1:5432` with admin DB `pizzora_admin`; preflight found zero test databases and zero non-idle sessions. One current-run leftover, `pizzora_it_8c2a2a89ab0c`, was dropped by exact name with a final zero inventory; no secret was persisted. The integration commit is `57431b4d52c1596430992a7b7372a993a641490e`, and the live HTTPS remote ref matched. The initial SSH host-key check failed before any connection, so publication used the existing GitHub credential mechanism over HTTPS.
+
+Boundaries: committed-COD behavior, Worker Phase 2, order version/status-history/audit assertions, multi-worker contention, and paging remain unauthorized/not covered. [M5-T08](tasks/M5-T08.md) remains `PLANNED`.
+
 ## Open blockers and unresolved decisions
 
 - **M5 plan review:** **resolved 2026-12-11 (D-05 approved as written)**. Each behavior change still needs its own implementation, independent review, and evidence.
@@ -207,14 +233,16 @@ Verified status distinctions: lookup-by-code `COUPON_NOT_FOUND` 422 (`DbError::U
 - **T08.2:** **completed** — final exact-SHA matrix at `4e29d7f2c332a0c49e9e04a9dc911859c7563424` with live **97/0** and independent **ACCEPT**. Evidence: [M5_T08_2_ACCEPTANCE_AND_VERIFICATION.md](../reviews/M5_T08_2_ACCEPTANCE_AND_VERIFICATION.md).
 - **Q-3:** **resolved** — implementation `4eadf47`, independent **ACCEPT** `03865ff`, final hermetic **155/0/93 across 50 groups**, focused live **12/0**. Evidence: [M5_Q3_ACCEPTANCE_AND_VERIFICATION.md](../reviews/M5_Q3_ACCEPTANCE_AND_VERIFICATION.md).
 - **T07-ZERO-TOTAL:** **resolved** — D-01 Option A implemented as documentation/tests only; independent review **ACCEPT** `6cae44d`; merged hermetic **155/0/105 across 53 groups**, selected live **43/0**. Evidence: [M5_D01_ZERO_TOTAL_ACCEPTANCE_AND_VERIFICATION.md](../reviews/M5_D01_ZERO_TOTAL_ACCEPTANCE_AND_VERIFICATION.md).
-- **Worker expiry Phase 2:** not authorized under D-02; Phase 1 remains accepted and the six assertion-depth items are known open gaps.
+- **Worker expiry Phase 2:** not authorized under D-02. Phase 1 remains accepted; the separate bounded 2026-12-15 CPN-05/SLOT-04 scope at `57431b4` does not reopen or authorize it.
 - **UD-10:** **resolved 2026-12-14** — Option D implemented (`1c0266f`), independent review **ACCEPT**, integrated at `127ca1b`; live UD-10 suite 10/0; QUOTE-04 satisfied; M5-T04 and M5-T07 `COMPLETED`.
 - **UD-11:** **resolved 2026-12-15** — Option B implemented (`dcdcba2`/`4d092de`), independent review **ACCEPT**, integrated at `47633642`; live UD-11 suite 11/0; the authorized additive `0012` migration is applied and existing migrations remain immutable. Durable undo, new routes, and mandatory preconditions before rollout approval remain unauthorized.
-- **Live PostgreSQL authorization:** given by the owner on 2026-12-07 ("proceed to next task") for the M5 disposable phase; a loopback-only disposable PostgreSQL 18.7 environment is provisioned in the sandbox and documented in [NEXT_TASK.md](NEXT_TASK.md). It remains loopback-only and disposable: never production, never a production clone, `pizzora_it_%` create/drop only.
+- **CPN-05/SLOT-04 expiry release:** **resolved 2026-12-15** under the separately authorized bounded, test-only scope at `57431b4`. Committed-COD cancellation coupon treatment remains a separate open business-contract question; no broader M5 owner acceptance is claimed here.
+- **M5-T08 parent:** remains `PLANNED`; its exact final-HEAD consolidation was not rerun after UD-10, UD-11, and the bounded CPN-05/SLOT-04 change.
+- **Live PostgreSQL authorization:** given by the owner on 2026-12-07 for the M5 disposable phase, with the CPN/SLOT run separately authorized on 2026-12-15; the environment remains loopback-only and disposable: never production, never a production clone, current-run test resources only.
 - **UD-06 shared-environment history:** remains unattested and restricts shared-environment migration execution; it is not a reason to access a shared database during M5.
 
 See [BLOCKED.md](BLOCKED.md) for dependencies and work that can proceed independently.
 
 ## Current handoff
 
-[M5-T08.1](tasks/M5-T08.1.md), [M5-T01](tasks/M5-T01.md), [M5-T02](tasks/M5-T02.md), [M5-T03](tasks/M5-T03.md), [M5-T04](tasks/M5-T04.md), [M5-T07](tasks/M5-T07.md), [Q-3](tasks/Q-3.md), [Q-1](tasks/Q-1.md), [Q-2](tasks/Q-2.md), [B-20.2](tasks/B-20.2.md), [B-20.1](tasks/B-20.1.md), [M5-T08.2](tasks/M5-T08.2.md), [UD-10](tasks/UD-10.md), and [UD-11](tasks/UD-11.md) are `COMPLETED`; **D-01/T07-ZERO-TOTAL** is resolved and integrated at `7e1d06e`; **UD-10** is integrated at `127ca1b` (live UD-10 suite 10/0) and **UD-11** at `47633642` (live UD-11 suite 11/0), both with independent **ACCEPT**; merged verification at `47633642` is fmt/Clippy clean with hermetic **160/0/135**. T08.2's exact-SHA final matrix at `4e29d7f2c332a0c49e9e04a9dc911859c7563424` passed live **97/0** with independent **ACCEPT**. M5 is accepted for exit at current scope (2026-12-14) with limitations open; M5-T05/T06 remain `IN_PROGRESS` solely for the separately authorized CPN-05/SLOT-04 expiry-release assertions — the only remaining M5 implementation gate, pending an owner scope decision. Worker Phase 2 is not authorized. Full handoff and environment bootstrap recipe: [NEXT_TASK.md](NEXT_TASK.md).
+[M5-T08.1](tasks/M5-T08.1.md), [M5-T01](tasks/M5-T01.md), [M5-T02](tasks/M5-T02.md), [M5-T03](tasks/M5-T03.md), [M5-T04](tasks/M5-T04.md), [M5-T05](tasks/M5-T05.md), [M5-T06](tasks/M5-T06.md), [M5-T07](tasks/M5-T07.md), [Q-3](tasks/Q-3.md), [Q-1](tasks/Q-1.md), [Q-2](tasks/Q-2.md), [B-20.2](tasks/B-20.2.md), [B-20.1](tasks/B-20.1.md), [M5-T08.2](tasks/M5-T08.2.md), [UD-10](tasks/UD-10.md), and [UD-11](tasks/UD-11.md) are `COMPLETED`. **M5-T05/T06** closed on 2026-12-15 through the separately authorized bounded CPN-05/SLOT-04 scope, integrated at `57431b4`; its verification was fmt/Clippy clean, hermetic workspace **160/0/135**, and selected serial live regressions **21/0**. T08.2's exact-SHA final matrix at `4e29d7f2c332a0c49e9e04a9dc911859c7563424` passed live **97/0** with independent **ACCEPT**. M5 remains accepted only at its 2026-12-14 current scope: broader owner acceptance is separate, committed-COD treatment is open, and [M5-T08](tasks/M5-T08.md) remains `PLANNED` pending separately authorized final parent consolidation. No task is `READY`. Worker Phase 2 is not authorized. Full handoff and environment recipe: [NEXT_TASK.md](NEXT_TASK.md).
