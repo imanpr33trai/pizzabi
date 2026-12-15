@@ -1,7 +1,7 @@
 # Central Task Index
 
 Last synchronized: **2026-12-14**
-Next recommended task: **implement UD-11 Option B** under the approved scoped plan (additive cart-version column migration authorized) — the last open owner-decision implementation in M5. UD-10 is complete at merged `127ca1b`; M5-T04 and M5-T07 are `COMPLETED`; only T05/T06 lifecycle gaps (CPN-05/SLOT-04 expiry-release assertions) and UD-11 remain. Worker-expiry Phase 2 is not authorized.
+Next recommended task: **owner decision on CPN-05/SLOT-04 expiry-release assertions** — the last open M5 work. UD-10 (`127ca1b`) and UD-11 (`47633642`) are implemented, independently reviewed **ACCEPT**, and integrated; M5-T04 and M5-T07 are `COMPLETED`; M5-T05/T06 remain `IN_PROGRESS` solely for their expiry-release lifecycle gaps, which are unauthorized without a new owner scope decision. Worker-expiry Phase 2 remains not authorized.
 
 Status meanings and update rules are defined in [README.md](README.md). Existing implementation does not prove task completion. The M5 surface is largely implemented but remains unverified at the required contract depth.
 
@@ -29,7 +29,7 @@ The eight cancelled records are seven explicitly superseded legacy M4 IDs plus M
 | [M2](milestones/M2.md) | 11 / 11 | 0 | 0 | 0 | 0 | 0 | Completed with UD-06 shared-environment boundary preserved separately |
 | [M3](milestones/M3.md) | 9 / 9 | 0 | 0 | 0 | 0 | 0 | Core implementation and historical verification complete |
 | [M4](milestones/M4.md) | 9 / 9 current | 0 | 0 | 0 | 7 legacy | 0 | Accepted and closed under the current owner baseline |
-| [M5](milestones/M5.md) | 13 / 17 | 1 | 1 | 0 | 0 | 2 | **ACCEPTED AT CURRENT SCOPE 2026-12-14** with limitations open; UD-10/T04/T07 complete at `127ca1b`; T05/T06 lifecycle gaps and UD-11 planning remain |
+| [M5](milestones/M5.md) | 14 / 17 | 0 | 2 | 0 | 0 | 1 | **ACCEPTED AT CURRENT SCOPE 2026-12-14** with limitations open; UD-10 (`127ca1b`) and UD-11 (`47633642`) implemented and integrated; only T05/T06 expiry-release lifecycle gaps remain |
 
 ## M1 — Architecture and contract closure
 
@@ -112,7 +112,7 @@ Accepted commit `8ca662c` and M4 plan §0 supersede the earlier Better Auth/Rust
 | Task ID | Milestone | Task name | Status | Priority | Dependencies | Task document |
 |---|---|---|---|---|---|---|
 | M5-T01 | M5 | Catalog/product APIs | COMPLETED | HIGH | M5-T08.1 (satisfied); live execution completed 2026-12-07 under owner instruction on a disposable PG 18.7 environment | [M5-T01](tasks/M5-T01.md) |
-| M5-T02 | M5 | Cart create/update/read/replace-clear | COMPLETED | HIGH | Current contract independently ACCEPT 2026-12-08; UD-11 remains an open owner decision | [M5-T02](tasks/M5-T02.md) |
+| M5-T02 | M5 | Cart create/update/read/replace-clear | COMPLETED | HIGH | Current contract independently ACCEPT 2026-12-08; UD-11 versioning resolved and integrated at `47633642` | [M5-T02](tasks/M5-T02.md) |
 | M5-T03 | M5 | Cart validation and persistence | COMPLETED | HIGH | VAL-01–05 complete; B-20.2/B-20.1 reconciliations independently accepted; merged hermetic 155/0/99, selected live 37/0 | [M5-T03](tasks/M5-T03.md) |
 | M5-T04 | M5 | Pricing quote APIs | COMPLETED | HIGH | QUOTE-01–04 complete: QUOTE-04 resolved under UD-10 Option D with independent ACCEPT and live 10/0 at merged `127ca1b` | [M5-T04](tasks/M5-T04.md) |
 | M5-T05 | M5 | Coupons and discounts | IN_PROGRESS | HIGH | Reviewed CPN-01–04 independently ACCEPT; T07 for reservation lifecycle; owner acceptance pending | [M5-T05](tasks/M5-T05.md) |
@@ -127,7 +127,7 @@ Accepted commit `8ca662c` and M4 plan §0 supersede the earlier Better Auth/Rust
 | Q-2 | M5 | Return canonical empty-cart quote behavior | COMPLETED | HIGH | D-05 implemented; independent ACCEPT `d1d1917`; merged hermetic 155/0/109, selected live 47/0 | [Q-2](tasks/Q-2.md) |
 | Q-3 | M5 | Reconcile unavailable cart-item error contract | COMPLETED | HIGH | D-03 implemented `4eadf47`; independent ACCEPT `03865ff`; orchestrator live 12/0 and hermetic 155/0/93 | [Q-3](tasks/Q-3.md) |
 | UD-10 | M5 | Decide and conditionally implement quote identity/stale handling | COMPLETED | HIGH | Option D implemented `1c0266f`, independent ACCEPT, integrated at `127ca1b`; live UD-10 suite 10/0; QUOTE-04 resolved | [UD-10](tasks/UD-10.md) |
-| UD-11 | M5 | Decide and conditionally implement cart versioning/mutation behavior | READY | HIGH | Option B accepted, migration authorized, scoped plan approved as written 2026-12-15; implementation authorized | [UD-11](tasks/UD-11.md) |
+| UD-11 | M5 | Decide and conditionally implement cart versioning/mutation behavior | COMPLETED | HIGH | Option B implemented `dcdcba2`/`4d092de`, independent ACCEPT, integrated at `47633642`; live UD-11 suite 11/0 | [UD-11](tasks/UD-11.md) |
 
 ### M5 dependency notes
 
@@ -157,7 +157,7 @@ These stable IDs are verification children, not additional project-task records.
 | M5-CART-01 | [M5-T02](tasks/M5-T02.md) | Ownership/isolation and principal-derived user ID | COMPLETED — independently ACCEPT 2026-12-08 |
 | M5-CART-02 | [M5-T02](tasks/M5-T02.md) | Replace/clear/merge/limits/response shape | COMPLETED — independently ACCEPT 2026-12-08; no-version baseline only |
 | M5-CART-03 | [M5-T02](tasks/M5-T02.md) | Persistence and modifier fields | COMPLETED — independently ACCEPT 2026-12-08; regenerated IDs observed only |
-| M5-CART-04 | [M5-T02](tasks/M5-T02.md) | Concurrent whole-cart replacement; UD-11 conditional assertions | COMPLETED — current contract independently ACCEPT; UD-11 version-precondition work is now READY under UD-11 Option B |
+| M5-CART-04 | [M5-T02](tasks/M5-T02.md) | Concurrent whole-cart replacement; UD-11 conditional assertions | COMPLETED — current contract independently ACCEPT; UD-11 version preconditions implemented and verified (live UD-11 suite 11/0 at `47633642`) |
 | M5-VAL-01 | [M5-T03](tasks/M5-T03.md) | Validation is read-only and returns `cart_id=null` | COMPLETED — independently ACCEPT 2026-12-08 |
 | M5-VAL-02 | [M5-T03](tasks/M5-T03.md) | Unavailable/inactive issue matrix | COMPLETED — B-20.2 inactive semantics independently ACCEPT 2026-12-11; B-20.1 exact-config reconciliation remains READY |
 | M5-VAL-03 | [M5-T03](tasks/M5-T03.md) | Modifier persistence and legacy payload behavior | COMPLETED — independently ACCEPT 2026-12-08 |

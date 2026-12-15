@@ -4,7 +4,7 @@
 
 **Status:** owner accepted M5 for exit at current scope on 2026-12-14 in [M5_OWNER_ACCEPTANCE.md](../reviews/M5_OWNER_ACCEPTANCE.md). T08.2 is complete with independent **ACCEPT** and final matrix **97/0** at exact SHA `4e29d7f2c332a0c49e9e04a9dc911859c7563424`. Acceptance does not complete unresolved decisions or lifecycle criteria.
 
-**Next eligible decisions:** UD-11 implementation under the approved scoped plan ([UD11_IMPLEMENTATION_PLAN.md](../reviews/UD11_IMPLEMENTATION_PLAN.md), approved as written 2026-12-15 with the authorized additive cart-version column migration); optional separately authorized CPN-05/SLOT-04 expiry-release assertions; and the committed-COD cancellation coupon-treatment business-contract question. UD-10 is complete at merged `127ca1b`.
+**Next eligible decisions:** owner authorization of the CPN-05/SLOT-04 expiry-release assertions — the last open M5 implementation work; and the committed-COD cancellation coupon-treatment business-contract question. UD-10 (`127ca1b`) and UD-11 (`47633642`) are implemented, independently reviewed **ACCEPT**, and integrated.
 
 **UD decisions recorded (2026-12-14):** the owner accepted **UD-10 Option D** (single authoritative quote route; opaque quote ID + canonical payload hash/generation; fixed TTL; user/cart/item-set binding; stale `409` with fresh quote; optional checkout verification; stateless with no quote table) and **UD-11 Option B** (server-generated canonical line IDs with client correlation keys; modifier-inclusive signature normalized to the core merge key; cart version/ETag/`If-Match`; stale `409` with fresh cart; mutation response; local-only undo; existing PUT-only route; optional precondition during adoption), and **authorized UD-11's additive cart-version column migration** (forward-only, existing migrations immutable, rollback evidence required). Both tasks are `READY`; no implementation has started.
 
@@ -62,7 +62,7 @@ The owner instructed "proceed to next task", authorizing the M5 disposable live 
 - **B-20.2:** **resolved** — independent re-review **ACCEPT** `a119fcdc`; merged hermetic **155/0/95 across 51 groups**, selected live **33/0**.
 - **B-20.1:** **resolved** — independent review **ACCEPT WITH LIMITATIONS** `4595c1a`; merged hermetic **155/0/99 across 52 groups**, selected live **37/0**.
 - **Q-1:** **resolved** — implementation `d83f2e6`, independent **ACCEPT** `3d2dcaa`; merged hermetic **155/0/108 across 54 groups**, selected live **46/0**.
-- **Still gated:** UD-10 is complete (integrated at `127ca1b`); UD-11 awaits scoped implementation planning. CPN-05/SLOT-04 expiry-release assertions and worker Phase 2 remain unauthorized without further owner decisions.
+- **Still gated:** UD-10 (`127ca1b`) and UD-11 (`47633642`) are complete. CPN-05/SLOT-04 expiry-release assertions and worker Phase 2 remain unauthorized without further owner decisions.
 
 ## Verification record (2026-12-14, T08.2 final exact-SHA matrix + independent review)
 
@@ -194,8 +194,8 @@ Cleanup evidence: leftover `pizzora_it_0731dbecc0d7` dropped by exact name; fina
 ## Outstanding gates (current)
 
 - **UD-10:** **resolved 2026-12-14** — Option D implemented, independently reviewed **ACCEPT**, integrated at `127ca1b`; QUOTE-04 resolved; M5-T04 and M5-T07 `COMPLETED`.
-- **UD-11:** Option B accepted with the additive cart-version column migration authorized; scoped implementation planning is the next implementation work.
-- **M5 plan review:** resolved under D-05. Q-1/Q-2/Q-3, B-20.1/B-20.2, T08.2, and UD-10 are complete and independently accepted. M5 exit was accepted at current scope on 2026-12-14.
+- **UD-11:** **resolved 2026-12-15** — Option B implemented (authorized additive migration), independently reviewed **ACCEPT**, integrated at `47633642`; live UD-11 suite 11/0.
+- **M5 plan review:** resolved under D-05. Q-1/Q-2/Q-3, B-20.1/B-20.2, T08.2, UD-10, and UD-11 are complete and independently accepted. M5 exit was accepted at current scope on 2026-12-14; only the CPN-05/SLOT-04 expiry-release authorization remains open in M5.
 - **T07-ZERO-TOTAL:** resolved under D-01 with integrated documentation/tests and independent **ACCEPT**.
 - **T07-EXPIRY-WORKER:** resolved at Phase 1 scope under D-02; Phase 2 is not authorized.
 - **UD-06:** shared environments remain off limits.
