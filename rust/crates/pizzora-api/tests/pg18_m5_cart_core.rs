@@ -331,16 +331,14 @@ async fn pg18_m5_cart02_replace_clear_merge_limits_and_response_shape() {
         .json()
         .await
         .expect("cart JSON");
-    for absent in [
-        "version",
-        "etag",
-        "if_match",
-        "mutation",
-        "resulting_item_id",
-    ] {
+    // UD-11 resolved (Option B, 2026-12-15): the response carries the
+    // monotonic version; per-line signatures ride the item views; the
+    // precondition/mutation fields live on headers and the replace flow.
+    assert!(raw["version"].is_i64(), "UD-11 version must be present");
+    for absent in ["etag", "if_match", "mutation", "resulting_item_id"] {
         assert!(
             raw.get(absent).is_none(),
-            "UD-11 baseline: {absent} must not exist on the current response"
+            "UD-11: {absent} belongs to headers/ReplaceCartResponse, not the GET body"
         );
     }
     assert_eq!(cart_items_for_user(&srv.pool, uid).await, 2);

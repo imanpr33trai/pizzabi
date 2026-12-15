@@ -888,9 +888,16 @@ pub const KNOWN_CONTRACT_GAPS: &[ContractGap] = &[
     },
     ContractGap {
         id: "UD-11",
-        current_rust: "CartResponseDto has no version/ETag and PUT has no If-Match precondition; replace regenerates item IDs and last writer wins.",
-        required_resolution: "Owner must decide cart versioning and mutation-response policy before implementation.",
-        owner_gate: "OWNER DECISION REQUIRED",
+        // Historical T08.1 baseline (2026-12-06): CartResponseDto had no
+        // version/ETag, PUT had no If-Match precondition, replace regenerated
+        // item IDs, and last writer won. Resolved under UD-11 Option B
+        // (owner decisions 2026-12-14/15, additive version column authorized):
+        // monotonic cart version with strong ETag, optional If-Match during
+        // adoption, 409 CART_VERSION_CONFLICT with the fresh cart embedded,
+        // and an additive mutation response with correlation mapping.
+        current_rust: "CartResponseDto carries a monotonic version (strong quoted ETag on GET/PUT); PUT verifies an optional If-Match before any write and returns an additive mutation response (action, cart_version, correlation→line mapping, recomputed pricing); line IDs stay server-canonical with stable per-line signatures.",
+        required_resolution: "Resolved: UD-11 Option B accepted and implemented; mandatory If-Match rollout and durable undo remain separately unauthorized.",
+        owner_gate: "RESOLVED — UD-11 OPTION B APPROVED AND IMPLEMENTED",
     },
     ContractGap {
         id: "B-20.1",

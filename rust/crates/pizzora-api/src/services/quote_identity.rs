@@ -89,11 +89,35 @@ pub fn canonical_item_set_hash(merged: &[ParsedCartItem]) -> String {
 }
 
 /// UD-11 (Option B): canonical modifier-inclusive signature for a single
-/// merged cart line — the same normalization as the item-set hash and the
-/// core merge key, so the signature is stable across replaces for identical
-/// configurations even though server line IDs regenerate.
+/// merged cart line — the same normalization as the core merge key
+/// (`ConfigKey`): configuration identity only, **excluding quantity**
+/// (merge_duplicate_configurations sums quantities into one configuration).
+/// The signature is stable across replaces for identical configurations even
+/// though server line IDs regenerate.
 pub fn canonical_line_signature(line: &ParsedCartItem) -> String {
-    canonical_item_set_hash(std::slice::from_ref(line))
+    let sorted_ids = |ids: &[Uuid]| -> String {
+        let mut values: Vec<String> = ids.iter().map(ToString::to_string).collect();
+        values.sort();
+        values.join(",")
+    };
+    let optional_id = |id: Option<Uuid>| -> String {
+        id.map(|value| value.to_string())
+            .unwrap_or_else(|| "none".to_owned())
+    };
+    let canonical = format!(
+        "{}:{}:{}:toppings={}:cheese={}:sauce={}:standard={}:hah_config={}:hah_left={}:hah_right={}",
+        line.product_id,
+        line.variant_id,
+        line.crust_id,
+        sorted_ids(&line.topping_ids),
+        optional_id(line.cheese_id),
+        optional_id(line.sauce_id),
+        sorted_ids(&line.standard_topping_ids),
+        optional_id(line.half_and_half_config_id),
+        sorted_ids(&line.half_and_half_left_topping_ids),
+        sorted_ids(&line.half_and_half_right_topping_ids),
+    );
+    hex::encode(Sha256::digest(canonical.as_bytes()))
 }
 
 /// Persisted-cart fingerprint for quote binding: `<cart_id>:<updated_at

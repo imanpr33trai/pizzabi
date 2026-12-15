@@ -286,7 +286,7 @@ impl PricingService {
         )?;
 
         Ok(PricingQuoteResponse {
-            items: evaluated_summary_to_item_dtos(&evaluated, &lookup),
+            items: evaluated_summary_to_item_dtos(&merged, &evaluated, &lookup),
             fulfillment_type: request.fulfillment_type,
             breakdown: PriceBreakdownDto {
                 subtotal_paise: breakdown.subtotal_paise,

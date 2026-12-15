@@ -355,6 +355,7 @@ pub fn cart_item_view() -> CartItemViewDto {
             half_and_half_surcharge_paise: 4_000,
             is_available: true,
         }),
+        signature: "fixture-line-signature".to_owned(),
     }
 }
 
@@ -367,6 +368,7 @@ pub fn cart_response() -> CartResponseDto {
         all_available: true,
         unavailable_count: 0,
         updated_at: id(FIXED_TIMESTAMP),
+        version: 1,
     }
 }
 
