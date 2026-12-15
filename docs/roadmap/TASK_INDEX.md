@@ -1,7 +1,7 @@
 # Central Task Index
 
 Last synchronized: **2026-12-14**
-Next recommended task: **UD-11 scoped implementation planning** (Option B accepted; additive cart-version column migration authorized) — the last open owner-decision implementation in M5. UD-10 is complete at merged `127ca1b`; M5-T04 and M5-T07 are `COMPLETED`; only T05/T06 lifecycle gaps (CPN-05/SLOT-04 expiry-release assertions) and UD-11 remain. Worker-expiry Phase 2 is not authorized.
+Next recommended task: **implement UD-11 Option B** under the approved scoped plan (additive cart-version column migration authorized) — the last open owner-decision implementation in M5. UD-10 is complete at merged `127ca1b`; M5-T04 and M5-T07 are `COMPLETED`; only T05/T06 lifecycle gaps (CPN-05/SLOT-04 expiry-release assertions) and UD-11 remain. Worker-expiry Phase 2 is not authorized.
 
 Status meanings and update rules are defined in [README.md](README.md). Existing implementation does not prove task completion. The M5 surface is largely implemented but remains unverified at the required contract depth.
 
@@ -127,7 +127,7 @@ Accepted commit `8ca662c` and M4 plan §0 supersede the earlier Better Auth/Rust
 | Q-2 | M5 | Return canonical empty-cart quote behavior | COMPLETED | HIGH | D-05 implemented; independent ACCEPT `d1d1917`; merged hermetic 155/0/109, selected live 47/0 | [Q-2](tasks/Q-2.md) |
 | Q-3 | M5 | Reconcile unavailable cart-item error contract | COMPLETED | HIGH | D-03 implemented `4eadf47`; independent ACCEPT `03865ff`; orchestrator live 12/0 and hermetic 155/0/93 | [Q-3](tasks/Q-3.md) |
 | UD-10 | M5 | Decide and conditionally implement quote identity/stale handling | COMPLETED | HIGH | Option D implemented `1c0266f`, independent ACCEPT, integrated at `127ca1b`; live UD-10 suite 10/0; QUOTE-04 resolved | [UD-10](tasks/UD-10.md) |
-| UD-11 | M5 | Decide and conditionally implement cart versioning/mutation behavior | READY | HIGH | Option B accepted and additive version-column migration authorized 2026-12-14; scoped implementation planning next | [UD-11](tasks/UD-11.md) |
+| UD-11 | M5 | Decide and conditionally implement cart versioning/mutation behavior | READY | HIGH | Option B accepted, migration authorized, scoped plan approved as written 2026-12-15; implementation authorized | [UD-11](tasks/UD-11.md) |
 
 ### M5 dependency notes
 
