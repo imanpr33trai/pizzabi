@@ -421,3 +421,24 @@ async fn pg18_ud11_l10_mutation_pricing_matches_the_cart_computation() {
         body["items"][0]["unit_price_paise"]
     );
 }
+
+#[tokio::test]
+#[ignore = "Requires an explicitly granted serial slot on disposable live PostgreSQL 18.x"]
+async fn pg18_ud11_l11_if_match_zero_on_existing_cart_conflicts() {
+    let pool = setup_pool().await;
+    let srv = TestServer::spawn_default(pool.clone()).await;
+    let tag = &new_uuid_v4().simple().to_string()[..8];
+    let seed = seed_storefront(&srv, tag).await;
+
+    // Build a non-empty cart (v1), then a stale "0" precondition must
+    // conflict with the embedded fresh cart showing the real version.
+    put_cart_ok(&srv, &seed, vec![cart_item(&seed, 2, None)], None).await;
+    let resp = put_cart_raw(&srv, &seed, vec![cart_item(&seed, 4, None)], Some("\"0\"")).await;
+    let envelope = expect_error(resp, StatusCode::CONFLICT, "CART_VERSION_CONFLICT").await;
+    assert_eq!(envelope["cart"]["version"], 1);
+    assert_eq!(
+        count_scalar(&pool, "SELECT count(*) FROM cart_items ci JOIN carts c ON c.id = ci.cart_id WHERE c.user_id = $1", seed.customer_id).await,
+        1,
+        "rejected replace leaves the existing cart untouched"
+    );
+}

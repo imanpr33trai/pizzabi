@@ -165,7 +165,7 @@ pub const COMMERCE_ROUTES: &[RouteContract] = &[
         "CartResponseDto",
         &[200],
         &[],
-        "principal user_id owns the single cart",
+        "principal user_id owns the single cart; UD-11: monotonic version (ETag \"<version>\") and per-line signatures",
         "Hermetic missing-auth route test + existing live smoke",
     ),
     route(
@@ -175,7 +175,7 @@ pub const COMMERCE_ROUTES: &[RouteContract] = &[
         "/api/v1/cart",
         CART,
         "ReplaceCartRequest",
-        "CartResponseDto",
+        "ReplaceCartResponse (flattened CartResponseDto + additive mutation object; ETag \"<new version>\")",
         &[200],
         &[
             "CART_LIMIT_EXCEEDED",
@@ -183,9 +183,11 @@ pub const COMMERCE_ROUTES: &[RouteContract] = &[
             "INVALID_UUID",
             "FEATURE_DISABLED",
             "HALF_AND_HALF_TOPPING_MISMATCH",
+            "CART_VERSION_INVALID",
+            "CART_VERSION_CONFLICT",
         ],
-        "principal user_id; whole-cart replace; empty items clear",
-        "Hermetic missing-auth + service validation + existing live smoke",
+        "principal user_id; whole-cart replace; empty items clear; UD-11: optional If-Match precondition (409 embeds the fresh cart; 400 for malformed preconditions)",
+        "Hermetic missing-auth + service validation + UD-11 live suite (pg18_m5_ud11_cart_versioning) + existing live smoke",
     ),
     route(
         "M5-VAL-001",
