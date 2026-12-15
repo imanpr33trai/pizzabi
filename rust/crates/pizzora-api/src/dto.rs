@@ -448,6 +448,11 @@ pub struct CartItemViewDto {
     pub standard_toppings: Vec<CartStandardToppingViewDto>,
     #[serde(default)]
     pub half_and_half: Option<CartHalfAndHalfViewDto>,
+    /// UD-11 (Option B): canonical, content-derived modifier-inclusive line
+    /// signature; stable across replaces even though server line IDs
+    /// regenerate (local undo correlation handle).
+    #[serde(default)]
+    pub signature: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -465,6 +470,45 @@ pub struct CartResponseDto {
     #[serde(default)]
     pub unavailable_count: i32,
     pub updated_at: String,
+    /// UD-11 (Option B): monotonic per-cart version (0 = no persisted cart
+    /// row); also exposed as a strong quoted ETag on GET/PUT.
+    #[serde(default)]
+    pub version: i64,
+}
+
+/// UD-11 (Option B): one accepted input line's correlation mapping in the
+/// replace mutation response.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CartLineCorrelationDto {
+    /// First-occurrence client correlation key (`CartItemInputDto.id`) for
+    /// the merged line, when supplied.
+    #[serde(default)]
+    pub correlation_id: Option<String>,
+    /// Fresh server-generated `cart_items.id` for this replace.
+    pub line_id: String,
+    /// Canonical modifier-inclusive line signature (stable across replaces).
+    pub signature: String,
+    /// Recomputed server-side unit price.
+    pub unit_price_paise: i64,
+    /// Recomputed server-side line total.
+    pub line_total_paise: i64,
+}
+
+/// UD-11 (Option B): mutation response for `PUT /api/v1/cart`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CartMutationDto {
+    pub action: String,
+    pub cart_version: i64,
+    pub resulting_lines: Vec<CartLineCorrelationDto>,
+}
+
+/// UD-11 (Option B): `PUT /api/v1/cart` response — the fresh cart plus the
+/// mutation metadata.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReplaceCartResponse {
+    #[serde(flatten)]
+    pub cart: CartResponseDto,
+    pub mutation: CartMutationDto,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

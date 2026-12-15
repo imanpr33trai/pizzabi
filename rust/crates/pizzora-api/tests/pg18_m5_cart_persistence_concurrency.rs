@@ -655,7 +655,14 @@ async fn pg18_m5_cart03_modifier_round_trip_merge_identity_and_regenerated_ids()
     assert_eq!(first_put.dto.items.len(), 2);
     assert_cart_totals(&first_put.dto, 208_100, 4);
     let first_get = get_cart(&srv, &customer.access_token).await;
-    assert_eq!(first_get.raw, first_put.raw);
+    // UD-11: the PUT body is the flattened cart plus an additive `mutation`
+    // object; compare the cart portion against the GET body.
+    let mut first_put_cart = first_put.raw.clone();
+    first_put_cart
+        .as_object_mut()
+        .expect("object")
+        .remove("mutation");
+    assert_eq!(first_get.raw, first_put_cart);
     assert_eq!(first_get.dto, first_put.dto);
     assert_modifier_wire_fields(&first_get);
 
@@ -778,7 +785,12 @@ async fn pg18_m5_cart03_modifier_round_trip_merge_identity_and_regenerated_ids()
     // Record fresh IDs as current behavior only; this is not a UD-11 decision.
     let second_put = put_cart(&srv, &customer.access_token, &request).await;
     let second_get = get_cart(&srv, &customer.access_token).await;
-    assert_eq!(second_get.raw, second_put.raw);
+    let mut second_put_cart = second_put.raw.clone();
+    second_put_cart
+        .as_object_mut()
+        .expect("object")
+        .remove("mutation");
+    assert_eq!(second_get.raw, second_put_cart);
     assert_cart_totals(&second_get.dto, 208_100, 4);
     let first_ids = response_item_ids(&first_get.dto);
     let second_ids = response_item_ids(&second_get.dto);
@@ -880,7 +892,12 @@ async fn pg18_m5_cart04_concurrent_whole_cart_put_never_interleaves_lines() {
             (491_000, 12)
         };
 
-        assert_eq!(final_get.raw, responses[winner].raw);
+        let mut winner_put_cart = responses[winner].raw.clone();
+        winner_put_cart
+            .as_object_mut()
+            .expect("object")
+            .remove("mutation");
+        assert_eq!(final_get.raw, winner_put_cart);
         assert_simple_http_payload(
             &final_get,
             winning_request,

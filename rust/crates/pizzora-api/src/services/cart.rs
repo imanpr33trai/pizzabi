@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::str::FromStr;
 use std::sync::Arc;
 
 use chrono::{DateTime, Utc};
@@ -13,12 +14,14 @@ use sqlx::{PgConnection, PgPool, Row as _};
 use uuid::Uuid;
 
 use crate::dto::{
-    CartCheeseViewDto, CartHalfAndHalfViewDto, CartItemInputDto, CartItemViewDto, CartResponseDto,
-    CartSauceViewDto, CartStandardToppingViewDto, CartToppingViewDto, CartValidationIssueDto,
-    ReplaceCartRequest, ValidateCartRequest,
+    CartCheeseViewDto, CartHalfAndHalfViewDto, CartItemInputDto, CartItemViewDto,
+    CartLineCorrelationDto, CartMutationDto, CartResponseDto, CartSauceViewDto,
+    CartStandardToppingViewDto, CartToppingViewDto, CartValidationIssueDto, ReplaceCartRequest,
+    ReplaceCartResponse, ValidateCartRequest,
 };
 use crate::error::{format_iso8601, now_iso8601, ApiError};
 use crate::services::catalog::{parse_size_code, Phase8FeatureFlags};
+use crate::services::quote_identity::canonical_line_signature;
 use crate::storage::ObjectStorageClient;
 
 pub fn to_core_cart_inputs(items: &[CartItemInputDto]) -> Vec<CartItemInput> {
@@ -395,15 +398,32 @@ impl CartService {
         load_persisted_cart(&mut conn, user_id, &*self.storage).await
     }
 
+    /// UD-11 (Option B): replace the cart with an optional `If-Match` cart
+    /// version precondition. Absent/blank preconditions keep the legacy
+    /// replace behavior; a supplied precondition is verified after the row
+    /// lock and before any write. Stale preconditions return
+    /// `409 CART_VERSION_CONFLICT` with the fresh cart embedded and zero
+    /// residue; malformed preconditions return `400 CART_VERSION_INVALID`.
     pub async fn replace_cart(
         &self,
         user_id: Uuid,
         request: &ReplaceCartRequest,
-    ) -> Result<CartResponseDto, ApiError> {
+        raw_if_match: Option<&str>,
+    ) -> Result<ReplaceCartResponse, ApiError> {
         ensure_modifier_features_enabled(&request.items)?;
         let core_inputs = to_core_cart_inputs(&request.items);
         let parsed = CartValidation::validate_and_parse_inputs(&core_inputs)?;
         let merged = CartValidation::merge_duplicate_configurations(parsed);
+
+        // Client-supplied ids are correlation keys only: keyed by the
+        // canonical line signature so each merged configuration maps to the
+        // first occurrence's client id.
+        let correlation_by_signature: HashMap<String, Option<String>> = merged
+            .iter()
+            .map(|line| (canonical_line_signature(line), line.item_id.clone()))
+            .collect();
+
+        let expected_version = parse_if_match(raw_if_match)?;
 
         let mut tx = self.pool.begin().await?;
         let lookup = load_extended_catalog_ref_lookup(&mut tx, &*self.storage).await?;
@@ -411,18 +431,35 @@ impl CartService {
         CartValidation::ensure_catalog_fk_references(&merged, &lookup)?;
         ensure_half_and_half_config_matches(&merged, &lookup)?;
 
-        let existing_cart_id: Option<Uuid> =
-            sqlx::query_scalar("SELECT id FROM carts WHERE user_id = $1 FOR UPDATE")
+        let existing: Option<(Uuid, i64)> =
+            sqlx::query_as("SELECT id, version FROM carts WHERE user_id = $1 FOR UPDATE")
                 .bind(user_id)
                 .fetch_optional(&mut *tx)
                 .await?;
 
-        let cart_id = match existing_cart_id {
+        // Absent cart row behaves as version 0 for precondition purposes.
+        let (cart_id, current_version) =
+            existing.map(|(cid, v)| (Some(cid), v)).unwrap_or((None, 0));
+
+        if let Some(expected) = expected_version {
+            if expected != current_version {
+                let fresh = load_persisted_cart(&mut tx, user_id, &*self.storage).await?;
+                return Err(ApiError::conflict(
+                    "CART_VERSION_CONFLICT",
+                    "The cart was modified by another request; a fresh cart is attached.",
+                )
+                .with_stale_cart(fresh));
+            }
+        }
+
+        let cart_id = match cart_id {
             Some(cid) => {
-                sqlx::query("UPDATE carts SET updated_at = NOW() WHERE id = $1")
-                    .bind(cid)
-                    .execute(&mut *tx)
-                    .await?;
+                sqlx::query(
+                    "UPDATE carts SET updated_at = NOW(), version = version + 1 WHERE id = $1",
+                )
+                .bind(cid)
+                .execute(&mut *tx)
+                .await?;
                 sqlx::query("DELETE FROM cart_items WHERE cart_id = $1")
                     .bind(cid)
                     .execute(&mut *tx)
@@ -431,11 +468,13 @@ impl CartService {
             }
             None => {
                 let cid = new_uuid_v4();
-                sqlx::query("INSERT INTO carts (id, user_id, updated_at) VALUES ($1, $2, NOW())")
-                    .bind(cid)
-                    .bind(user_id)
-                    .execute(&mut *tx)
-                    .await?;
+                sqlx::query(
+                    "INSERT INTO carts (id, user_id, updated_at, version) VALUES ($1, $2, NOW(), 1)",
+                )
+                .bind(cid)
+                .bind(user_id)
+                .execute(&mut *tx)
+                .await?;
                 cid
             }
         };
@@ -482,7 +521,32 @@ impl CartService {
 
         let response = load_persisted_cart(&mut tx, user_id, &*self.storage).await?;
         tx.commit().await?;
-        Ok(response)
+
+        // UD-11 mutation response: map each resulting line (fresh server id)
+        // back to the client correlation key via the stable canonical
+        // signature, with the recomputed pricing from the fresh cart.
+        let resulting_lines = response
+            .items
+            .iter()
+            .map(|view| CartLineCorrelationDto {
+                correlation_id: correlation_by_signature
+                    .get(&view.signature)
+                    .cloned()
+                    .flatten(),
+                line_id: view.id.clone(),
+                signature: view.signature.clone(),
+                unit_price_paise: view.unit_price_paise,
+                line_total_paise: view.line_total_paise,
+            })
+            .collect();
+        Ok(ReplaceCartResponse {
+            mutation: CartMutationDto {
+                action: "REPLACED".to_owned(),
+                cart_version: response.version,
+                resulting_lines,
+            },
+            cart: response,
+        })
     }
 
     pub async fn validate_cart(
@@ -501,12 +565,13 @@ impl CartService {
 
         Ok(CartResponseDto {
             cart_id: None,
-            items: evaluated_summary_to_item_dtos(&summary, &lookup),
+            items: evaluated_summary_to_item_dtos(&merged, &summary, &lookup),
             subtotal_paise: summary.subtotal_paise,
             total_item_count: summary.total_item_count,
             all_available: summary.all_available,
             unavailable_count: summary.unavailable_count as i32,
             updated_at: now_iso8601(),
+            version: 0,
         })
     }
 }
@@ -561,10 +626,11 @@ async fn load_persisted_cart(
     user_id: Uuid,
     storage: &dyn ObjectStorageClient,
 ) -> Result<CartResponseDto, ApiError> {
-    let Some(cart_row) = sqlx::query("SELECT id, updated_at FROM carts WHERE user_id = $1")
-        .bind(user_id)
-        .fetch_optional(&mut *conn)
-        .await?
+    let Some(cart_row) =
+        sqlx::query("SELECT id, updated_at, version FROM carts WHERE user_id = $1")
+            .bind(user_id)
+            .fetch_optional(&mut *conn)
+            .await?
     else {
         return Ok(CartResponseDto {
             cart_id: None,
@@ -574,11 +640,13 @@ async fn load_persisted_cart(
             all_available: true,
             unavailable_count: 0,
             updated_at: now_iso8601(),
+            version: 0,
         });
     };
 
     let cart_id: Uuid = cart_row.try_get("id")?;
     let updated_at: DateTime<Utc> = cart_row.try_get("updated_at")?;
+    let version: i64 = cart_row.try_get("version")?;
 
     // Phase 8: Read new cart_items columns
     let item_rows = sqlx::query(
@@ -660,26 +728,55 @@ async fn load_persisted_cart(
 
     Ok(CartResponseDto {
         cart_id: Some(cart_id.to_string()),
-        items: evaluated_summary_to_item_dtos(&summary, &lookup),
+        items: evaluated_summary_to_item_dtos(&parsed, &summary, &lookup),
         subtotal_paise: summary.subtotal_paise,
         total_item_count: summary.total_item_count,
         all_available: summary.all_available,
         unavailable_count: summary.unavailable_count as i32,
         updated_at: format_iso8601(updated_at),
+        version,
     })
 }
 
+/// UD-11 (Option B): parse an optional `If-Match` cart version precondition.
+/// Absent/blank yields `None` (legacy replace). Malformed values yield
+/// `400 CART_VERSION_INVALID`. Optional surrounding quotes are stripped.
+pub fn parse_if_match(raw: Option<&str>) -> Result<Option<i64>, ApiError> {
+    match raw.map(str::trim).filter(|s| !s.is_empty()) {
+        None => Ok(None),
+        Some(value) => {
+            let unquoted = value.trim_matches('"');
+            i64::from_str(unquoted).map(Some).map_err(|_| {
+                ApiError::validation(
+                    "CART_VERSION_INVALID",
+                    "The If-Match header must be a quoted cart version integer.",
+                )
+            })
+        }
+    }
+}
+
 /// Map the shared core cart evaluation to the API view DTOs, including resolved
-/// Phase 8 modifier names and prices.
+/// Phase 8 modifier names, prices, and the UD-11 canonical line signature
+/// (content-derived, computed from the merged configuration inputs, which are
+/// positionally aligned with the evaluated items).
 pub fn evaluated_summary_to_item_dtos(
+    parsed: &[ParsedCartItem],
     summary: &EvaluatedCartSummary,
     lookup: &CatalogRefLookup,
 ) -> Vec<CartItemViewDto> {
+    assert_eq!(
+        parsed.len(),
+        summary.items.len(),
+        "merged inputs and evaluated items must stay positionally aligned"
+    );
     summary
         .items
         .iter()
-        .map(|item| CartItemViewDto {
+        .zip(parsed.iter())
+        .map(|(item, line)| CartItemViewDto {
             id: item.item_id.clone(),
+            signature: canonical_line_signature(line),
             product_id: item.product_id.clone(),
             product_name: item.product_name.clone(),
             is_veg: item.is_veg,

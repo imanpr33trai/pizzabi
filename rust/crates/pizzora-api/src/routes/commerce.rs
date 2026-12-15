@@ -1,12 +1,12 @@
 use axum::extract::{Path, Query, State};
-use axum::http::{HeaderMap, StatusCode};
+use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::Json;
 use pizzora_db::{AvailableCouponsResponse, CouponDto, CreateCouponRequest, UpdateCouponRequest};
 use serde::Deserialize;
 
 use crate::dto::{
     CartResponseDto, CheckoutRequest, CheckoutResponse, PricingQuoteRequest, PricingQuoteResponse,
-    ReplaceCartRequest, ValidateCartRequest,
+    ReplaceCartRequest, ReplaceCartResponse, ValidateCartRequest,
 };
 use crate::error::ApiError;
 use crate::extractors::{
@@ -23,23 +23,35 @@ pub struct AvailableCouponsQuery {
 pub async fn get_cart(
     State(state): State<AppState>,
     AuthPrincipal(principal): AuthPrincipal,
-) -> Result<Json<CartResponseDto>, ApiError> {
+) -> Result<(HeaderMap, Json<CartResponseDto>), ApiError> {
     require_permission(&state, &principal, "cart:manage").await?;
     let cart = state.cart_service.get_cart(principal.user_id).await?;
-    Ok(Json(cart))
+    Ok((cart_etag(cart.version), Json(cart)))
 }
 
 pub async fn replace_cart(
     State(state): State<AppState>,
     AuthPrincipal(principal): AuthPrincipal,
+    headers: HeaderMap,
     ValidatedJson(body): ValidatedJson<ReplaceCartRequest>,
-) -> Result<Json<CartResponseDto>, ApiError> {
+) -> Result<(HeaderMap, Json<ReplaceCartResponse>), ApiError> {
     require_permission(&state, &principal, "cart:manage").await?;
-    let cart = state
+    // UD-11 (Option B): optional If-Match cart version precondition.
+    let if_match = header_str(&headers, "if-match");
+    let resp = state
         .cart_service
-        .replace_cart(principal.user_id, &body)
+        .replace_cart(principal.user_id, &body, if_match.as_deref())
         .await?;
-    Ok(Json(cart))
+    Ok((cart_etag(resp.cart.version), Json(resp)))
+}
+
+/// UD-11 (Option B): strong quoted cart version ETag.
+fn cart_etag(version: i64) -> HeaderMap {
+    let mut headers = HeaderMap::new();
+    if let Ok(value) = HeaderValue::from_str(&format!("\"{version}\"")) {
+        headers.insert("etag", value);
+    }
+    headers
 }
 
 pub async fn validate_cart(

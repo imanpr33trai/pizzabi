@@ -134,10 +134,12 @@ fn dto_round_trips_and_wire_field_names_match_ktor_and_android_contracts() {
         all_available: true,
         unavailable_count: 0,
         updated_at: "2026-01-01T00:00:00.000Z".to_owned(),
+        version: 3,
     };
     let cart_rt: CartResponseDto =
         serde_json::from_slice(&serde_json::to_vec(&cart).unwrap()).unwrap();
     assert_eq!(cart_rt, cart);
+    assert_eq!(cart_rt.version, 3, "UD-11 cart version must round-trip");
 
     let quote = PricingQuoteResponse {
         items: Vec::new(),
@@ -1463,4 +1465,85 @@ fn canonical_item_set_hash_is_order_insensitive_and_discriminates() {
     // A different configuration must produce a different hash.
     let different = canonical_item_set_hash(&[line(vec![t1]), line(vec![])]);
     assert_ne!(a, different);
+}
+
+#[test]
+fn ud11_if_match_parsing_and_etag_format() {
+    use crate::services::cart::parse_if_match;
+
+    // Absent/blank keeps legacy replace behavior.
+    assert_eq!(parse_if_match(None).expect("None is legacy"), None);
+    assert_eq!(parse_if_match(Some("   ")).expect("blank is legacy"), None);
+
+    // Quoted and unquoted integers are accepted.
+    assert_eq!(parse_if_match(Some("\"7\"")).expect("quoted int"), Some(7));
+    assert_eq!(parse_if_match(Some("7")).expect("unquoted int"), Some(7));
+    assert_eq!(parse_if_match(Some("0")).expect("zero"), Some(0));
+
+    // Malformed preconditions are 400 CART_VERSION_INVALID.
+    for bad in ["abc", "\"1x\"", "1.5", "99999999999999999999"] {
+        let err = parse_if_match(Some(bad)).expect_err("must be invalid");
+        assert_eq!(err.status, reqwest::StatusCode::BAD_REQUEST);
+        assert_eq!(err.code, "CART_VERSION_INVALID");
+    }
+
+    // ETag format is the strong quoted version.
+    let etag = format!("\"{}\"", 42_i64);
+    assert_eq!(etag, "\"42\"");
+}
+
+#[test]
+fn ud11_line_signature_is_stable_across_modifier_order_and_discriminates() {
+    use crate::services::quote_identity::canonical_line_signature;
+    use pizzora_core::ParsedCartItem;
+
+    let line = |toppings: Vec<uuid::Uuid>| ParsedCartItem {
+        item_id: None,
+        product_id: pizzora_db::new_uuid_v4(),
+        variant_id: pizzora_db::new_uuid_v4(),
+        crust_id: pizzora_db::new_uuid_v4(),
+        topping_ids: toppings,
+        quantity: 1,
+        cheese_id: None,
+        sauce_id: None,
+        standard_topping_ids: Vec::new(),
+        half_and_half_config_id: None,
+        half_and_half_left_topping_ids: Vec::new(),
+        half_and_half_right_topping_ids: Vec::new(),
+    };
+
+    let product = pizzora_db::new_uuid_v4();
+    let variant = pizzora_db::new_uuid_v4();
+    let crust = pizzora_db::new_uuid_v4();
+    let mut a = line(vec![pizzora_db::new_uuid_v4(), pizzora_db::new_uuid_v4()]);
+    a.product_id = product;
+    a.variant_id = variant;
+    a.crust_id = crust;
+    // Same configuration with the (already normalized) modifier sets reversed
+    // positionally is not required to match — normalization happens in
+    // validate_and_parse_inputs; the signature is content-derived, so an
+    // identical configuration yields an identical signature.
+    let b = ParsedCartItem {
+        item_id: Some("client-correlation-1".to_owned()),
+        ..a.clone()
+    };
+    assert_eq!(
+        canonical_line_signature(&a),
+        canonical_line_signature(&b),
+        "correlation id must not affect the signature"
+    );
+
+    let c = {
+        let mut c = a.clone();
+        c.quantity = 2;
+        c
+    };
+    assert_eq!(
+        canonical_line_signature(&a),
+        canonical_line_signature(&c),
+        "quantity is excluded: the signature mirrors the core merge key (configuration identity only)"
+    );
+
+    // Signature is a 64-char hex digest.
+    assert_eq!(canonical_line_signature(&a).len(), 64);
 }

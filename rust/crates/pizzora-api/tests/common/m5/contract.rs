@@ -165,7 +165,7 @@ pub const COMMERCE_ROUTES: &[RouteContract] = &[
         "CartResponseDto",
         &[200],
         &[],
-        "principal user_id owns the single cart",
+        "principal user_id owns the single cart; UD-11: monotonic version (ETag \"<version>\") and per-line signatures",
         "Hermetic missing-auth route test + existing live smoke",
     ),
     route(
@@ -175,7 +175,7 @@ pub const COMMERCE_ROUTES: &[RouteContract] = &[
         "/api/v1/cart",
         CART,
         "ReplaceCartRequest",
-        "CartResponseDto",
+        "ReplaceCartResponse (flattened CartResponseDto + additive mutation object; ETag \"<new version>\")",
         &[200],
         &[
             "CART_LIMIT_EXCEEDED",
@@ -183,9 +183,11 @@ pub const COMMERCE_ROUTES: &[RouteContract] = &[
             "INVALID_UUID",
             "FEATURE_DISABLED",
             "HALF_AND_HALF_TOPPING_MISMATCH",
+            "CART_VERSION_INVALID",
+            "CART_VERSION_CONFLICT",
         ],
-        "principal user_id; whole-cart replace; empty items clear",
-        "Hermetic missing-auth + service validation + existing live smoke",
+        "principal user_id; whole-cart replace; empty items clear; UD-11: optional If-Match precondition (409 embeds the fresh cart; 400 for malformed preconditions)",
+        "Hermetic missing-auth + service validation + UD-11 live suite (pg18_m5_ud11_cart_versioning) + existing live smoke",
     ),
     route(
         "M5-VAL-001",
@@ -888,9 +890,16 @@ pub const KNOWN_CONTRACT_GAPS: &[ContractGap] = &[
     },
     ContractGap {
         id: "UD-11",
-        current_rust: "CartResponseDto has no version/ETag and PUT has no If-Match precondition; replace regenerates item IDs and last writer wins.",
-        required_resolution: "Owner must decide cart versioning and mutation-response policy before implementation.",
-        owner_gate: "OWNER DECISION REQUIRED",
+        // Historical T08.1 baseline (2026-12-06): CartResponseDto had no
+        // version/ETag, PUT had no If-Match precondition, replace regenerated
+        // item IDs, and last writer won. Resolved under UD-11 Option B
+        // (owner decisions 2026-12-14/15, additive version column authorized):
+        // monotonic cart version with strong ETag, optional If-Match during
+        // adoption, 409 CART_VERSION_CONFLICT with the fresh cart embedded,
+        // and an additive mutation response with correlation mapping.
+        current_rust: "CartResponseDto carries a monotonic version (strong quoted ETag on GET/PUT); PUT verifies an optional If-Match before any write and returns an additive mutation response (action, cart_version, correlation→line mapping, recomputed pricing); line IDs stay server-canonical with stable per-line signatures.",
+        required_resolution: "Resolved: UD-11 Option B accepted and implemented; mandatory If-Match rollout and durable undo remain separately unauthorized.",
+        owner_gate: "RESOLVED — UD-11 OPTION B APPROVED AND IMPLEMENTED",
     },
     ContractGap {
         id: "B-20.1",

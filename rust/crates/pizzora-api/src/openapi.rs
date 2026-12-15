@@ -88,6 +88,47 @@ pub fn build_openapi_document(server_url: &str) -> Value {
                         "timestamp": { "type": "string" },
                         "quote": { "type": "object", "description": "Freshly computed PricingQuoteResponse (including its QuoteIdentityDto)." }
                     }
+                },
+                "CartVersionConflict": {
+                    "type": "object",
+                    "description": "409 CART_VERSION_CONFLICT body (UD-11 Option B): the standard error envelope plus a top-level cart field with the fresh CartResponseDto (current version, items with per-line signatures). The rejected replace leaves zero residue.",
+                    "required": ["error", "correlation_id", "timestamp", "cart"],
+                    "properties": {
+                        "error": {
+                            "type": "object",
+                            "properties": {
+                                "code": { "type": "string" },
+                                "message": { "type": "string" },
+                                "details": { "type": "object" }
+                            }
+                        },
+                        "correlation_id": { "type": "string" },
+                        "timestamp": { "type": "string" },
+                        "cart": { "type": "object", "description": "Fresh CartResponseDto including the current version and per-line signatures." }
+                    }
+                },
+                "CartMutationDto": {
+                    "type": "object",
+                    "description": "UD-11 (Option B) mutation metadata on the PUT /api/v1/cart response.",
+                    "required": ["action", "cart_version", "resulting_lines"],
+                    "properties": {
+                        "action": { "type": "string", "enum": ["REPLACED"] },
+                        "cart_version": { "type": "integer", "format": "int64", "description": "Monotonic per-cart version after this replace (mirrored as the strong quoted ETag)." },
+                        "resulting_lines": {
+                            "type": "array",
+                            "items": {
+                                "type": "object",
+                                "required": ["line_id", "signature", "unit_price_paise", "line_total_paise"],
+                                "properties": {
+                                    "correlation_id": { "type": "string", "description": "First-occurrence client id (CartItemInputDto.id) for the merged line, when supplied." },
+                                    "line_id": { "type": "string", "description": "Fresh server-generated line id." },
+                                    "signature": { "type": "string", "description": "Canonical modifier-inclusive line signature; stable across replaces for identical configurations." },
+                                    "unit_price_paise": { "type": "integer", "format": "int64" },
+                                    "line_total_paise": { "type": "integer", "format": "int64" }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         },
@@ -146,8 +187,53 @@ pub fn build_openapi_document(server_url: &str) -> Value {
                 "post": { "summary": "Verify uploaded object via S3 HEAD + magic bytes and activate image (Owner)", "tags": ["Images"] }
             },
             "/api/v1/cart": {
-                "get": { "summary": "Fetch authenticated customer relational cart with live catalog validation", "tags": ["Cart"] },
-                "put": { "summary": "Replace authenticated customer cart items and toppings", "tags": ["Cart"] }
+                "get": {
+                    "summary": "Fetch authenticated customer relational cart with live catalog validation",
+                    "description": "UD-11 (Option B): the response carries the monotonic cart version (0 with cart_id null) and per-line canonical signatures; a strong quoted ETag \"<version>\" header is attached.",
+                    "tags": ["Cart"],
+                    "responses": {
+                        "200": {
+                            "description": "CartResponseDto with version and per-line signatures; ETag \"<version>\"",
+                            "headers": {
+                                "ETag": { "description": "Strong quoted cart version, e.g. \"3\".", "schema": { "type": "string" } }
+                            }
+                        }
+                    }
+                },
+                "put": {
+                    "summary": "Replace authenticated customer cart items and toppings",
+                    "description": "UD-11 (Option B): an optional If-Match header carries the cart version precondition (\"<version>\"). Absent/blank keeps legacy replace; a matching precondition replaces and increments the version; a stale precondition returns 409 CART_VERSION_CONFLICT with the fresh cart embedded (CartVersionConflict) and zero residue; a malformed precondition returns 400 CART_VERSION_INVALID. The 200 response is the fresh cart plus an additive mutation object (action REPLACED, cart_version, correlation→line mapping with signatures and recomputed pricing) and the new ETag. Durable undo, mandatory preconditions, and new mutation routes are not authorized.",
+                    "tags": ["Cart"],
+                    "parameters": [
+                        {
+                            "name": "If-Match",
+                            "in": "header",
+                            "required": false,
+                            "description": "Strong quoted cart version from a prior GET/PUT ETag, e.g. \"3\"; optional during adoption.",
+                            "schema": { "type": "string" }
+                        }
+                    ],
+                    "responses": {
+                        "200": {
+                            "description": "Fresh CartResponseDto plus the mutation object; ETag \"<new version>\"",
+                            "headers": {
+                                "ETag": { "description": "Strong quoted new cart version.", "schema": { "type": "string" } }
+                            }
+                        },
+                        "400": {
+                            "description": "CART_VERSION_INVALID: malformed If-Match precondition; no writes",
+                            "content": {
+                                "application/json": { "schema": { "$ref": "#/components/schemas/ApiErrorEnvelope" } }
+                            }
+                        },
+                        "409": {
+                            "description": "CART_VERSION_CONFLICT: stale precondition; embeds the fresh cart and leaves zero residue",
+                            "content": {
+                                "application/json": { "schema": { "$ref": "#/components/schemas/CartVersionConflict" } }
+                            }
+                        }
+                    }
+                }
             },
             "/api/v1/cart/validate": {
                 "post": { "summary": "Validate local offline cart items against server catalog and prices", "tags": ["Cart"] }

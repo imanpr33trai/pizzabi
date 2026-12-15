@@ -142,7 +142,10 @@ fn known_gap_register_preserves_owner_decisions_and_recorded_divergences() {
             );
         }
         if gap.id == "UD-11" {
-            assert_eq!(gap.owner_gate, "OWNER DECISION REQUIRED");
+            assert_eq!(
+                gap.owner_gate,
+                "RESOLVED — UD-11 OPTION B APPROVED AND IMPLEMENTED"
+            );
         }
     }
 }
@@ -237,7 +240,7 @@ fn catalog_dto_fixtures_round_trip_and_keep_modifier_wire_names() {
 }
 
 #[test]
-fn cart_dto_fixtures_round_trip_and_preserve_the_ud11_baseline() {
+fn cart_dto_fixtures_round_trip_and_carry_ud11_version_and_signature() {
     let replace = round_trip(&replace_cart_request());
     assert_eq!(replace["items"][0]["product_id"], PRODUCT_ID);
     assert_eq!(replace["items"][0]["quantity"], 2);
@@ -261,17 +264,16 @@ fn cart_dto_fixtures_round_trip_and_preserve_the_ud11_baseline() {
         HALF_CONFIG_ID
     );
 
-    // UD-11 remains unresolved: these assertions record the current shape only.
-    for absent in [
-        "version",
-        "etag",
-        "if_match",
-        "mutation",
-        "resulting_item_id",
-    ] {
+    // UD-11 (Option B, approved 2026-12-15): the cart carries the monotonic
+    // version (mirrored as a strong quoted ETag on GET/PUT) and every line
+    // carries the canonical modifier-inclusive signature. Precondition and
+    // mutation fields live on the replace flow/headers, not this GET DTO.
+    assert_eq!(response["version"], 1);
+    assert_eq!(response["items"][0]["signature"], "fixture-line-signature");
+    for absent in ["etag", "if_match", "mutation", "resulting_item_id"] {
         assert!(
             response.get(absent).is_none(),
-            "UD-11 field {absent} must not be introduced by T08.1"
+            "UD-11 field {absent} belongs to headers/ReplaceCartResponse, not CartResponseDto"
         );
     }
 
@@ -465,7 +467,7 @@ async fn cart_service_validation_is_hermetic() {
         request.items = vec![legacy_cart_item_input()];
         request.items[0].quantity = quantity;
         let error = service
-            .replace_cart(customer, &request)
+            .replace_cart(customer, &request, None)
             .await
             .expect_err("quantity outside 1..25 must fail before DB");
         assert_eq!(api_error_code(error), "INVALID_QUANTITY");
@@ -475,7 +477,7 @@ async fn cart_service_validation_is_hermetic() {
     malformed.items = vec![legacy_cart_item_input()];
     malformed.items[0].product_id = "not-a-uuid".to_owned();
     let error = service
-        .replace_cart(customer, &malformed)
+        .replace_cart(customer, &malformed, None)
         .await
         .expect_err("malformed UUID must fail before DB");
     assert_eq!(api_error_code(error), "INVALID_UUID");
@@ -484,7 +486,7 @@ async fn cart_service_validation_is_hermetic() {
         items: vec![legacy_cart_item_input(); 51],
     };
     let error = service
-        .replace_cart(customer, &request)
+        .replace_cart(customer, &request, None)
         .await
         .expect_err("51 raw lines must fail before DB");
     assert_eq!(api_error_code(error), "CART_LIMIT_EXCEEDED");

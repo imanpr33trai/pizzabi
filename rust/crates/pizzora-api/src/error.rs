@@ -27,6 +27,16 @@ pub struct ApiErrorEnvelope {
     pub timestamp: String,
 }
 
+/// UD-10/UD-11: a fresh payload embedded beside the error envelope on
+/// conflict responses (boxed variants keep the enum small).
+#[derive(Debug, Clone)]
+pub enum StalePayload {
+    /// `409 QUOTE_STALE` renders this under a top-level `quote` key.
+    Quote(Box<crate::dto::PricingQuoteResponse>),
+    /// `409 CART_VERSION_CONFLICT` renders this under a top-level `cart` key.
+    Cart(Box<crate::dto::CartResponseDto>),
+}
+
 #[derive(Debug, Clone)]
 pub struct ApiError {
     pub status: StatusCode,
@@ -37,10 +47,9 @@ pub struct ApiError {
     /// Boxed to keep `ApiError` small (clippy `result_large_err`); envelope
     /// behavior is unchanged.
     pub correlation_id: Option<Box<str>>,
-    /// UD-10: on `QUOTE_STALE`, the response body additionally embeds a freshly
-    /// computed quote under a top-level `quote` key beside the error envelope.
-    /// Boxed to keep `ApiError` small (clippy `result_large_err`).
-    pub stale_quote: Option<Box<crate::dto::PricingQuoteResponse>>,
+    /// UD-10/UD-11: the fresh payload embedded beside the envelope on the
+    /// 409 stale/conflict bodies, if any.
+    pub stale_payload: Option<Box<StalePayload>>,
 }
 
 impl ApiError {
@@ -52,12 +61,17 @@ impl ApiError {
             details: BTreeMap::new(),
             retry_after_secs: None,
             correlation_id: None,
-            stale_quote: None,
+            stale_payload: None,
         }
     }
 
     pub fn with_stale_quote(mut self, quote: crate::dto::PricingQuoteResponse) -> Self {
-        self.stale_quote = Some(Box::new(quote));
+        self.stale_payload = Some(Box::new(StalePayload::Quote(Box::new(quote))));
+        self
+    }
+
+    pub fn with_stale_cart(mut self, cart: crate::dto::CartResponseDto) -> Self {
+        self.stale_payload = Some(Box::new(StalePayload::Cart(Box::new(cart))));
         self
     }
 
@@ -137,16 +151,20 @@ impl ApiError {
     pub fn into_response_with_correlation(self, correlation_id: &str) -> Response {
         let envelope = self.to_envelope(correlation_id);
 
-        let mut resp = match self.stale_quote {
-            Some(quote) => {
+        // UD-10/UD-11: an embedded fresh payload (quote or cart) is rendered
+        // beside the standard error envelope under its own top-level key.
+        let embedded = self.stale_payload.and_then(|payload| match *payload {
+            StalePayload::Quote(quote) => serde_json::to_value(&quote).ok().map(|q| (q, "quote")),
+            StalePayload::Cart(cart) => serde_json::to_value(&cart).ok().map(|c| (c, "cart")),
+        });
+
+        let mut resp = match embedded {
+            Some((payload, key)) => {
                 let mut value = match serde_json::to_value(&envelope) {
                     Ok(v) => v,
                     Err(_) => return ApiError::internal().into_response(),
                 };
-                match serde_json::to_value(&quote) {
-                    Ok(q) => value["quote"] = q,
-                    Err(_) => return ApiError::internal().into_response(),
-                }
+                value[key] = payload;
                 (self.status, Json(value)).into_response()
             }
             None => (self.status, Json(envelope)).into_response(),
