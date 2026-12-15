@@ -807,6 +807,54 @@ async fn pg18_expiry_sweep_reconciler_broadcast_health_metrics_and_graceful_shut
             .unwrap();
     assert_eq!(reserved_qty, 0);
 
+    let coupon_reservation =
+        sqlx::query("SELECT status, expires_at FROM coupon_reservations WHERE order_id = $1")
+            .bind(order_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    let coupon_reservation_status: String = coupon_reservation.get("status");
+    let coupon_reservation_expires_at: Option<chrono::DateTime<Utc>> =
+        coupon_reservation.get("expires_at");
+    assert_eq!(coupon_reservation_status, "EXPIRED");
+    assert!(coupon_reservation_expires_at.is_none());
+
+    let coupon_usage_count: i32 =
+        sqlx::query_scalar("SELECT usage_count FROM coupons WHERE id = $1")
+            .bind(coupon_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(coupon_usage_count, 0);
+
+    let scheduled_slot_reservation = sqlx::query(
+        "SELECT status, expires_at FROM scheduled_slot_reservations WHERE order_id = $1",
+    )
+    .bind(order_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let scheduled_slot_reservation_status: String = scheduled_slot_reservation.get("status");
+    let scheduled_slot_reservation_expires_at: Option<chrono::DateTime<Utc>> =
+        scheduled_slot_reservation.get("expires_at");
+    assert_eq!(scheduled_slot_reservation_status, "EXPIRED");
+    assert!(scheduled_slot_reservation_expires_at.is_none());
+
+    let expire_release_rows = sqlx::query(
+        "SELECT delta_on_hand, delta_reserved FROM inventory_ledger WHERE order_id = $1 AND ingredient_id = $2 AND reason = 'EXPIRE_RELEASE'",
+    )
+    .bind(order_id)
+    .bind(ing_id)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(expire_release_rows.len(), 1);
+    let expire_release = &expire_release_rows[0];
+    let delta_on_hand: i64 = expire_release.get("delta_on_hand");
+    let delta_reserved: i64 = expire_release.get("delta_reserved");
+    assert_eq!(delta_on_hand, 0);
+    assert_eq!(delta_reserved, -200);
+
     let slot_reserved_after: i32 =
         sqlx::query_scalar("SELECT reserved_count FROM scheduled_slots WHERE id = $1")
             .bind(actual_slot_id)
