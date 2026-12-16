@@ -4,10 +4,10 @@
 |---|---|
 | Task ID | M6-OPS-T06 |
 | Milestone | [M6-OPS](../milestones/M6-OPS.md) |
-| Status | **READY** — authorized task scope only; no implementation and no new tests in this registration |
+| Status | **COMPLETED** — authorized task scope only (residual evidence matrix + implementation preparation); no implementation and no new tests occurred |
 | Priority | HIGH |
 | Complexity | **L** |
-| Authorization / gate | Approved-with-amendments structure (M6-OD-02/03, 2026-12-16); `READY` for the authorized scope in §11; any new tests require a separate scoped assignment |
+| Authorization / gate | Approved-with-amendments structure (M6-OD-02/03, 2026-12-16); completed for the authorized scope in §11 on 2026-12-16; any new tests or gap-closing work require a separate scoped assignment |
 | Dependencies | Milestone approval; no other owner gate for the authorized scope; explicit exclusions in §10 |
 
 ## 1. Problem
@@ -70,11 +70,14 @@ Converts scattered evidence into one cutover-input matrix with explicit evidence
 
 ## 11. Authorization and gate
 
-`READY` (2026-12-16) for: building the residual operational evidence matrix and implementation preparation only. No new test implementation is authorized in this registration; any new tests require a separate scoped assignment from the orchestrator with its own review. This task does not reopen any completed M5 record.
+**COMPLETED for the authorized scope (2026-12-16):** the residual operational evidence matrix and implementation preparation are complete. The deliverable is [M6_OPS_T06_RESIDUAL_OPERATIONAL_EVIDENCE_MATRIX.md](../../reviews/M6_OPS_T06_RESIDUAL_OPERATIONAL_EVIDENCE_MATRIX.md), accepted by independent re-review ([M6_OPS_T06_EVIDENCE_MATRIX_INDEPENDENT_REVIEW.md](../../reviews/M6_OPS_T06_EVIDENCE_MATRIX_INDEPENDENT_REVIEW.md), verdict **ACCEPT**). No new test implementation occurred in this registration and no implementation is authorized or started; any new tests or gap-closing work require a separate scoped assignment from the orchestrator with its own review. This task did not reopen any completed M5 record. All execution figures in the matrix are historical citations; the matrix's GAP rows (M6OPS-EV-011, EV-014, EV-016, EV-024–029) remain **open and not completed**, and its EXCLUDED rows (EV-030–032) remain owner-gated.
+
+**Review history (preserved):** the initial independent review returned **REJECT** on one citation-accuracy P2 (the EV-016 amount-mismatch row classification error: it incorrectly treated the executed `PAYMENT_AMOUNT_MISMATCH` detection/rejection as unproven; only audit-trail depth remained) and one precision P3 (the EV-009 signature code-name/audit phrasing: the suite asserts `INVALID_PAYMENT_SIGNATURE`, not `PAYMENT_SIGNATURE_INVALID`, and asserts no `audit_log` row). A documentation-only correction followed: EV-009 now cites `INVALID_PAYMENT_SIGNATURE` with no `audit_log` row assertion; EV-016 was narrowed to amount-mismatch **audit-trail assertion depth**, citing the executed `PAYMENT_AMOUNT_MISMATCH` rejection at `pg18_capture_webhook_reconciliation.rs:121-155`; EV-026's cross-reference was corrected consistently without changing its classification; §3/§4 wording was aligned. The independent re-review then returned **ACCEPT**. Both the rejection and the correction/re-review are preserved as history.
 
 ## 12. Related documents
 
 - [M6-OPS milestone](../milestones/M6-OPS.md) · [NEXT_MILESTONE_TASK_BREAKDOWN.md](../NEXT_MILESTONE_TASK_BREAKDOWN.md) (proposal source) · [TASK_INDEX.md](../TASK_INDEX.md) (M5 evidence index) · [BLOCKED.md](../BLOCKED.md) (D-02, committed-COD) · [POST_M5_OWNER_DECISIONS.md](../POST_M5_OWNER_DECISIONS.md)
+- Deliverable: [M6_OPS_T06_RESIDUAL_OPERATIONAL_EVIDENCE_MATRIX.md](../../reviews/M6_OPS_T06_RESIDUAL_OPERATIONAL_EVIDENCE_MATRIX.md) · Acceptance: [M6_OPS_T06_EVIDENCE_MATRIX_INDEPENDENT_REVIEW.md](../../reviews/M6_OPS_T06_EVIDENCE_MATRIX_INDEPENDENT_REVIEW.md)
 
 ## 13. Status history
 
@@ -82,3 +85,4 @@ Converts scattered evidence into one cutover-input matrix with explicit evidence
 |---|---|---|
 | 2026-12-16 | Proposed `PLANNED` (M6-OPS-T06) | Owner-approved planning pass; proposal document registered |
 | 2026-12-16 | Registered **`READY`** (authorized scope) | Owner approved M6-OPS with amendments (M6-OD-02/03); exact acceptance criteria established in §6; scope is the evidence matrix and implementation preparation only; no implementation started |
+| 2026-12-16 | **`COMPLETED`** (authorized scope only) | Evidence matrix delivered: 32 unique rows (20 EVIDENCE PRESENT / 9 GAP / 3 EXCLUDED) citing existing M4/M5 records with no new tests and no runtime claims. Initial independent review **REJECT** (citation-accuracy P2, precision P3) → documentation-only correction → independent re-review **ACCEPT**. Evidence: [matrix](../../reviews/M6_OPS_T06_RESIDUAL_OPERATIONAL_EVIDENCE_MATRIX.md) and [independent review](../../reviews/M6_OPS_T06_EVIDENCE_MATRIX_INDEPENDENT_REVIEW.md). Remaining gaps open; exclusions and all other gates unchanged; no production-readiness claim |

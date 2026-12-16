@@ -40,11 +40,11 @@ The individual task documents under [tasks/](../tasks/) are the **authoritative 
 | [M6-OPS-T03](../tasks/M6-OPS-T03.md) | PLANNED | M/L | Security and configuration hardening closure; gated on M6-OD-05 policy decision; no implementation |
 | [M6-OPS-T04](../tasks/M6-OPS-T04.md) | PLANNED | M/L | Observability and health readiness; gated on M6-OD-06 thresholds/alert decision; no implementation |
 | [M6-OPS-T05](../tasks/M6-OPS-T05.md) | PLANNED | L | Deployment provenance and isolated staging rehearsal; gated on M6-OD-07 staging authorization; no environment execution |
-| [M6-OPS-T06](../tasks/M6-OPS-T06.md) | **READY** (authorized scope: evidence matrix and implementation preparation only) | L | Residual payment/order/worker operational evidence matrix citing existing M4/M5 records; no new test implementation in this registration |
+| [M6-OPS-T06](../tasks/M6-OPS-T06.md) | **COMPLETED** (authorized scope: evidence matrix and implementation preparation only, 2026-12-16) | L | [Matrix](../../reviews/M6_OPS_T06_RESIDUAL_OPERATIONAL_EVIDENCE_MATRIX.md) (32 rows: 20 PRESENT / 9 GAP / 3 EXCLUDED) accepted by independent re-review ([review](../../reviews/M6_OPS_T06_EVIDENCE_MATRIX_INDEPENDENT_REVIEW.md)) after initial REJECT → documentation-only correction → re-review ACCEPT; no new tests or runtime work; remaining gaps open |
 | [M6-OPS-T07](../tasks/M6-OPS-T07.md) | **BLOCKED** | S | Migration/runbook/UD-06 readiness evidence; blocked on M6-OD-08 owner/DBA evidence/declaration |
 | [M6-OPS-T08](../tasks/M6-OPS-T08.md) | **BLOCKED** | M | Controlled production cutover readiness gate; blocked on M6-OD-09 cutover authorization boundary |
 
-Milestone progress at registration: **0/8 completed; 2 ready; 4 planned; 2 blocked; 0 cancelled.**
+Milestone progress after the T06 completion sync (2026-12-16): **1/8 completed; 1 ready; 4 planned; 2 blocked; 0 cancelled.** T06 is completed for its authorized scope only (residual evidence matrix + implementation preparation); no M6-OPS implementation has started, and T01 remains `READY` for its authorized preparation scope.
 
 ## Dependencies and gates
 
@@ -66,11 +66,12 @@ No production deployment or cutover execution, production or production-clone da
 - T07/T08: documentation/evidence assembly only; document validation; independent review of the package.
 - No production-readiness claim may be made from any M6-OPS artifact; the T08 gate records open limitations rather than absorbing them.
 
-## Current state (registration snapshot, 2026-12-16)
+## Current state (after the T06 completion sync, 2026-12-16)
 
 - Registered at branch `rust-m4-auth`, registration baseline `80c20d50ab467e55a7fea70b2a06f1e7cb74ed15`.
-- **No M6-OPS implementation has started.** T01/T06 are `READY` for their authorized preparation scopes only; T02–T05 are `PLANNED` behind gates; T07/T08 are `BLOCKED`.
-- M5 remains 17/17 completed and accepted at its 2026-12-14 current scope; broader M5 owner acceptance, committed-COD treatment, and Worker Phase 2 remain separate decisions.
+- **No M6-OPS implementation has started.** T06 is `COMPLETED` for its authorized scope only (residual evidence matrix + implementation preparation), with the matrix and independent re-review linked in the task table; T01 remains `READY` for its authorized preparation scope; T02–T05 are `PLANNED` behind gates; T07/T08 are `BLOCKED`.
+- The T06 matrix's GAP rows (M6OPS-EV-011, EV-014, EV-016, EV-024–029) remain open and unexecuted; its EXCLUDED rows (EV-030–032) remain owner-gated; all execution figures in it are historical citations; no new tests or runtime work occurred.
+- M5 remains 17/17 completed and accepted at its 2026-12-14 current scope; broader M5 owner acceptance, committed-COD treatment, and Worker Phase 2 remain separate decisions. No production-readiness claim is made by this milestone.
 
 ## Authorization boundary
 

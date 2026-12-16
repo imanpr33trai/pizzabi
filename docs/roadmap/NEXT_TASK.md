@@ -4,10 +4,11 @@
 
 **Status:** [M6-OPS](milestones/M6-OPS.md) is **approved with amendments** as the active development milestone (owner decisions M6-OD-02/M6-OD-03 in [POST_M5_OWNER_DECISIONS.md](POST_M5_OWNER_DECISIONS.md)). Registration is complete; **no M6-OPS implementation has started**, and the milestone is distinct from any production deployment authorization.
 
-**Recommended next work — [M6-OPS-T01](tasks/M6-OPS-T01.md) and [M6-OPS-T06](tasks/M6-OPS-T06.md) only, for their authorized scopes:**
+**Recommended next work — [M6-OPS-T01](tasks/M6-OPS-T01.md) only, for its authorized preparation scope:**
 
 1. **M6-OPS-T01 (`READY`):** detailed requirements/specification and implementation preparation for the global API contract/OpenAPI completion, per the exact acceptance criteria in the task document. Router/handler inventory re-verification at task start; no behavior change, no compatibility layer; implementation execution requires a separate scoped assignment. M1-T03 closure/status remains a separate orchestrator/owner action after evidence; M6-OD-12 is not required for this scope.
-2. **M6-OPS-T06 (`READY`):** the residual payment/order/worker operational evidence matrix and implementation preparation only — citing existing M4/M5 records with explicit evidence-present/gap/excluded rows. **No new test implementation is authorized in this registration**; any new tests require a separate scoped assignment. Committed-COD behavior and Worker Phase 2 are explicitly excluded; completed M5 evidence is not reopened.
+
+**M6-OPS-T06 is `COMPLETED` for its authorized scope (2026-12-16):** the [residual evidence matrix](../reviews/M6_OPS_T06_RESIDUAL_OPERATIONAL_EVIDENCE_MATRIX.md) (32 rows: 20 PRESENT / 9 GAP / 3 EXCLUDED) was accepted by independent re-review ([review](../reviews/M6_OPS_T06_EVIDENCE_MATRIX_INDEPENDENT_REVIEW.md)) after an initial REJECT → documentation-only correction → re-review ACCEPT. No new test implementation or runtime work occurred; all execution figures in it are historical citations; its GAP rows (M6OPS-EV-011, EV-014, EV-016, EV-024–029) remain open and unexecuted; its EXCLUDED rows (EV-030–032) remain owner-gated. Any new tests or gap-closing work require a separate scoped assignment.
 
 **Explicitly gated (do not start):**
 
