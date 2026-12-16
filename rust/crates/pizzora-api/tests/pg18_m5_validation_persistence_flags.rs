@@ -473,6 +473,25 @@ async fn cart_snapshot(pool: &PgPool, user_id: Uuid) -> CartSnapshot {
     }
 }
 
+fn assert_ud11_mutation_stripped_cart_equality(put: &HttpCart, get: &HttpCart) {
+    let mutation = put
+        .raw
+        .get("mutation")
+        .cloned()
+        .expect("UD-11 additive mutation object");
+    assert!(mutation.is_object(), "UD-11 mutation must be an object");
+    let mut put_without_mutation = put.raw.clone();
+    assert_eq!(
+        put_without_mutation
+            .as_object_mut()
+            .expect("PUT cart JSON object")
+            .remove("mutation"),
+        Some(mutation)
+    );
+    assert!(get.raw.get("mutation").is_none());
+    assert_eq!(get.raw, put_without_mutation);
+}
+
 fn assert_cart_totals(cart: &CartResponseDto, subtotal_paise: i64, total_item_count: i32) {
     assert_eq!(cart.subtotal_paise, subtotal_paise);
     assert_eq!(cart.total_item_count, total_item_count);
@@ -802,7 +821,7 @@ async fn pg18_m5_val03_phase8_modifiers_persist_and_resolve_through_put_get() {
     assert_full_modifier_views(&put, &full, &storefront, &modifiers);
 
     let get = get_cart(&srv, &customer.access_token).await;
-    assert_eq!(get.raw, put.raw);
+    assert_ud11_mutation_stripped_cart_equality(&put, &get);
     assert_eq!(get.dto, put.dto);
     assert_full_modifier_views(&get, &full, &storefront, &modifiers);
 
@@ -863,7 +882,7 @@ async fn pg18_m5_val03_legacy_omitted_fields_keep_defaults_without_modifiers() {
 
     let put = put_cart_json(&srv, &customer.access_token, &raw_request).await;
     let get = get_cart(&srv, &customer.access_token).await;
-    assert_eq!(get.raw, put.raw);
+    assert_ud11_mutation_stripped_cart_equality(&put, &get);
     assert_cart_totals(&get.dto, 80_000, 2);
     assert_eq!(get.dto.items.len(), 1);
     let item = &get.dto.items[0];
