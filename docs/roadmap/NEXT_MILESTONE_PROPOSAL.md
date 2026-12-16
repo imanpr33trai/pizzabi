@@ -4,11 +4,13 @@
 |---|---|
 | Date | 2026-12-16 |
 | Baseline | Branch `rust-m4-auth`, HEAD `ada8dd348a8445218a58b0e948cea3336905bfe1` |
-| Status | **PROPOSAL ONLY.** M6-OPS is not registered in [TASK_INDEX.md](TASK_INDEX.md); nothing becomes `READY` from this document. |
+| Status | **APPROVED WITH AMENDMENTS 2026-12-16** (owner decisions M6-OD-02/M6-OD-03): adopted as the next development milestone with the orchestrator retaining individual task gates. The proposal content below is preserved as the original recommendation record; the authoritative task specifications are [tasks/M6-OPS-T01.md](tasks/M6-OPS-T01.md)–[tasks/M6-OPS-T08.md](tasks/M6-OPS-T08.md) and [milestones/M6-OPS.md](milestones/M6-OPS.md). |
 | Recommendation | Adopt **M6-OPS — Rust Production Readiness and Controlled Cutover Preparation** as the next milestone, with all eight tasks classified `PLANNED` (T01–T06) or `BLOCKED` (T07–T08). |
 | Companion documents | [POST_M5_TECHNICAL_ASSESSMENT.md](POST_M5_TECHNICAL_ASSESSMENT.md) · [NEXT_MILESTONE_TASK_BREAKDOWN.md](NEXT_MILESTONE_TASK_BREAKDOWN.md) · [NEXT_MILESTONE_DEPENDENCIES.md](NEXT_MILESTONE_DEPENDENCIES.md) · [POST_M5_OWNER_DECISIONS.md](POST_M5_OWNER_DECISIONS.md) |
 
 > **Recommendations are not authorization.** Nothing in this proposal approves scope, architecture, migrations, environments, or any execution. Every proposed task starts only after the owner records the corresponding decision in [POST_M5_OWNER_DECISIONS.md](POST_M5_OWNER_DECISIONS.md). No proposed task may be classified `READY` by this document.
+>
+> **2026-12-16 amendment record.** The owner approved M6-OPS with amendments on 2026-12-16 (M6-OD-02/M6-OD-03). The direction recommendation above was accepted as the milestone's basis; the amendment retains individual orchestrator gates, makes only T01/T06 `READY` for their authorized preparation scopes, keeps T02–T05 `PLANNED` behind gates and T07/T08 `BLOCKED`, and preserves this document's original proposal nature and the recommendation-not-authorization history. The direction-comparison text below is historical proposal content and does not re-authorize anything.
 
 ## 1. Executive summary
 

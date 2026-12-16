@@ -4,7 +4,7 @@
 |---|---|
 | Date | 2026-12-16 |
 | Baseline | Branch `rust-m4-auth`, HEAD `ada8dd348a8445218a58b0e948cea3336905bfe1` |
-| Status | **Register of requested decisions. Every entry is AWAITING OWNER DECISION. Nothing here is approved, inferred, or self-granted.** |
+| Status | **Decision register.** M6-OD-02 and M6-OD-03 are **APPROVED WITH AMENDMENTS (owner, 2026-12-16)**. All other entries remain AWAITING OWNER DECISION — nothing unapproved here is inferred or self-granted. |
 | Precedence note | This register supports [M1-T08](tasks/M1-T08.md) (owner-decision umbrella) and [BLOCKED.md](BLOCKED.md); it does not replace them and edits no status records. |
 | Companion documents | [NEXT_MILESTONE_PROPOSAL.md](NEXT_MILESTONE_PROPOSAL.md) · [NEXT_MILESTONE_TASK_BREAKDOWN.md](NEXT_MILESTONE_TASK_BREAKDOWN.md) · [NEXT_MILESTONE_DEPENDENCIES.md](NEXT_MILESTONE_DEPENDENCIES.md) · [POST_M5_TECHNICAL_ASSESSMENT.md](POST_M5_TECHNICAL_ASSESSMENT.md) |
 
@@ -15,8 +15,8 @@
 | ID | Topic | Blocks | Current status |
 |---|---|---|---|
 | M6-OD-01 | Broader M5 exit/owner acceptance | M6-OPS-T08 gate input | AWAITING OWNER |
-| M6-OD-02 | M6-OPS milestone approval and roadmap registration | All M6-OPS tasks | AWAITING OWNER |
-| M6-OD-03 | Per-task scope approval (T01–T08, incl. residual verification dimensions) | T02–T06 specifics | AWAITING OWNER |
+| M6-OD-02 | M6-OPS milestone approval and roadmap registration | All M6-OPS tasks | **APPROVED WITH AMENDMENTS 2026-12-16** |
+| M6-OD-03 | Per-task scope approval (T01–T08, incl. residual verification dimensions) | T02–T06 specifics | **APPROVED WITH AMENDMENTS 2026-12-16** |
 | M6-OD-04 | Worker supervisor architecture (+ any lease-fencing migration) | M6-OPS-T02 implementation | AWAITING OWNER |
 | M6-OD-05 | Security/config policy (CORS, `/metrics`, limits, bootstrap) | M6-OPS-T03 | AWAITING OWNER |
 | M6-OD-06 | Observability thresholds and alert policy | M6-OPS-T04 | AWAITING OWNER |
@@ -39,25 +39,25 @@
 
 **Impact.** Affects only the T08 gate's recorded input; blocks no M6-OPS planning task.
 
-## M6-OD-02 — M6-OPS milestone approval and roadmap registration
+## M6-OD-02 — M6-OPS milestone approval and roadmap registration — **APPROVED WITH AMENDMENTS 2026-12-16**
 
 **Background.** M6-OPS is proposed in [NEXT_MILESTONE_PROPOSAL.md](NEXT_MILESTONE_PROPOSAL.md) with eight tasks ([NEXT_MILESTONE_TASK_BREAKDOWN.md](NEXT_MILESTONE_TASK_BREAKDOWN.md)); it exists nowhere in [TASK_INDEX.md](TASK_INDEX.md) yet.
 
 **Options.** (a) Approve M6-OPS as proposed; (b) approve a reduced/reshaped subset; (c) decline and keep the roadmap as is.
 
-**Recommendation.** (a), with per-task scope confirmed via M6-OD-03.
+**Recommendation at request time.** (a), with per-task scope confirmed via M6-OD-03.
 
-**Impact.** Registration and status edits are orchestrator-owned after approval; no task becomes `READY` automatically — each still needs its own gate.
+**Recorded decision (owner, 2026-12-16).** M6-OPS is **APPROVED WITH AMENDMENTS** as the next development milestone; milestone registration and roadmap updates are authorized; M5 completion and history are preserved. Amendments: all eight tasks are approved **as structure** while the orchestrator retains individual authorization/dependency gates; T01 and T06 may proceed to detailed requirements and implementation preparation; T02/T03/T04 require their architecture/policy decisions before implementation; T05 requires explicit isolated staging authorization; T07 remains blocked on UD-06 owner/DBA evidence; T08 remains blocked on explicit cutover-boundary approval. M6-OPS is distinct from production deployment authorization. Registration state: [M6-OPS](milestones/M6-OPS.md) and [TASK_INDEX.md](TASK_INDEX.md).
 
-## M6-OD-03 — Per-task scope approval (T01–T08)
+## M6-OD-03 — Per-task scope approval (T01–T08) — **APPROVED WITH AMENDMENTS 2026-12-16**
 
 **Background.** Task definitions, complexities, and classifications are in the breakdown document; T06 in particular needs the owner to name which residual verification dimensions are in scope (order version, `order_status_history`, `audit_log` depth, others).
 
 **Options.** (a) Approve all eight as defined; (b) approve with amendments (state which); (c) defer individual tasks.
 
-**Recommendation.** (a) with explicit confirmation that T06's residual scope lists the authorized dimensions row by row.
+**Recommendation at request time.** (a) with explicit confirmation that T06's residual scope lists the authorized dimensions row by row.
 
-**Impact.** Unapproved or amended tasks simply remain PROPOSED/BLOCKED; nothing defaults to approved.
+**Recorded decision (owner, 2026-12-16).** All eight tasks are approved **as structure with amendments**: [M6-OPS-T01](tasks/M6-OPS-T01.md) and [M6-OPS-T06](tasks/M6-OPS-T06.md) are `READY` for their authorized scopes only — T01: detailed requirements/specification and implementation preparation (exact acceptance criteria established in the task document; implementation not started; does not require M6-OD-12; M1-T03 closure/status remains a separate orchestrator/owner action after evidence); T06: residual payment/order/worker operational evidence matrix and implementation preparation only (no new test implementation in this registration; committed-COD behavior and Worker Phase 2 explicitly excluded; completed M5 evidence not reopened). T02–T05 remain `PLANNED` behind M6-OD-04/05/06/07; T07/T08 remain `BLOCKED` on M6-OD-08/09. No task other than T01/T06 is `READY`, and none may become `READY` until its authorization and prerequisites are satisfied.
 
 ## M6-OD-04 — Worker supervisor architecture (+ any lease-fencing migration)
 

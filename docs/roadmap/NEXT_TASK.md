@@ -1,16 +1,30 @@
 # Next Recommended Task
 
-## Current follow-up after M5-T08 final parent completion
+## Current follow-up after M6-OPS registration (2026-12-16)
 
-**Status:** no task is `READY`. The owner accepted M5 for exit at current scope on 2026-12-14 in [M5_OWNER_ACCEPTANCE.md](../reviews/M5_OWNER_ACCEPTANCE.md). UD-10 (`127ca1b`), UD-11 (`47633642`), the bounded CPN-05/SLOT-04 expiry-release scope (`57431b4`), and the owner-authorized 2026-12-16 M5-T08 parent consolidation (`891748b`) are complete and integrated. The current parent record is [M5_T08_FINAL_PARENT_CONSOLIDATION.md](../reviews/M5_T08_FINAL_PARENT_CONSOLIDATION.md).
+**Status:** [M6-OPS](milestones/M6-OPS.md) is **approved with amendments** as the active development milestone (owner decisions M6-OD-02/M6-OD-03 in [POST_M5_OWNER_DECISIONS.md](POST_M5_OWNER_DECISIONS.md)). Registration is complete; **no M6-OPS implementation has started**, and the milestone is distinct from any production deployment authorization.
 
-**Next eligible decisions:**
+**Recommended next work — [M6-OPS-T01](tasks/M6-OPS-T01.md) and [M6-OPS-T06](tasks/M6-OPS-T06.md) only, for their authorized scopes:**
 
-1. Whether broader M5 exit/owner acceptance is granted or remains limited to the 2026-12-14 current scope.
-2. Whether committed-COD cancellation coupon treatment is accepted as the final business contract or requires a separate change.
-3. Whether to authorize Worker Expiry Phase 2 or any other additional assertion scope. Neither is authorized by the bounded CPN-05/SLOT-04 work or by M5-T08 parent completion.
+1. **M6-OPS-T01 (`READY`):** detailed requirements/specification and implementation preparation for the global API contract/OpenAPI completion, per the exact acceptance criteria in the task document. Router/handler inventory re-verification at task start; no behavior change, no compatibility layer; implementation execution requires a separate scoped assignment. M1-T03 closure/status remains a separate orchestrator/owner action after evidence; M6-OD-12 is not required for this scope.
+2. **M6-OPS-T06 (`READY`):** the residual payment/order/worker operational evidence matrix and implementation preparation only — citing existing M4/M5 records with explicit evidence-present/gap/excluded rows. **No new test implementation is authorized in this registration**; any new tests require a separate scoped assignment. Committed-COD behavior and Worker Phase 2 are explicitly excluded; completed M5 evidence is not reopened.
 
-**Gates preserved:** durable server undo, new mutation routes, mandatory preconditions before rollout approval, a quote table, quote-required checkout, and worker Phase 2 remain unauthorized without further explicit owner decisions. No task becomes `READY` without a separate owner decision/scope.
+**Explicitly gated (do not start):**
+
+- [M6-OPS-T02](tasks/M6-OPS-T02.md) — `PLANNED`, gated on M6-OD-04 (worker supervisor architecture); no implementation.
+- [M6-OPS-T03](tasks/M6-OPS-T03.md) — `PLANNED`, gated on M6-OD-05 (security/config policy); no implementation.
+- [M6-OPS-T04](tasks/M6-OPS-T04.md) — `PLANNED`, gated on M6-OD-06 (observability threshold/alert decision); no implementation.
+- [M6-OPS-T05](tasks/M6-OPS-T05.md) — `PLANNED`, gated on M6-OD-07 (isolated staging authorization); no environment execution.
+- [M6-OPS-T07](tasks/M6-OPS-T07.md) — `BLOCKED` on M6-OD-08 (UD-06 owner/DBA evidence/declaration).
+- [M6-OPS-T08](tasks/M6-OPS-T08.md) — `BLOCKED` on M6-OD-09 (cutover authorization boundary).
+
+**Scope restrictions (unchanged):** no production deployment/cutover, production DB, unauthorized shared environment, schema migration (including supervisor/lease-fencing changes without separate authorization), committed-COD behavior change, Worker Phase 2, or unrelated feature work. Do not mark any additional task `READY` until its authorization and prerequisites are satisfied.
+
+## M5 state (unchanged by this registration)
+
+The owner accepted M5 for exit at current scope on 2026-12-14 in [M5_OWNER_ACCEPTANCE.md](../reviews/M5_OWNER_ACCEPTANCE.md). UD-10 (`127ca1b`), UD-11 (`47633642`), the bounded CPN-05/SLOT-04 expiry-release scope (`57431b4`), and the owner-authorized 2026-12-16 M5-T08 parent consolidation (`891748b`) are complete and integrated. The current parent record is [M5_T08_FINAL_PARENT_CONSOLIDATION.md](../reviews/M5_T08_FINAL_PARENT_CONSOLIDATION.md).
+
+**Still-open owner decisions:** broader M5 exit/owner acceptance (M6-OD-01), committed-COD cancellation coupon treatment (M6-OD-10), and any Worker Expiry Phase 2 scope (M6-OD-11) — none is authorized by the bounded CPN-05/SLOT-04 work, M5-T08 parent completion, or the M6-OPS registration. Durable server undo, new mutation routes, mandatory preconditions before rollout approval, a quote table, quote-required checkout, and worker Phase 2 remain unauthorized without further explicit owner decisions.
 
 ## State at this handoff
 

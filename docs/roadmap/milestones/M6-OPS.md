@@ -1,0 +1,77 @@
+# M6-OPS — Rust Production Readiness and Controlled Cutover Preparation
+
+**Status: APPROVED WITH AMENDMENTS as the active development milestone on 2026-12-16 (owner decisions M6-OD-02/M6-OD-03). No implementation has started. This milestone is distinct from any production deployment or cutover authorization.**
+
+> M6-OPS is a new Rust-roadmap milestone registered in [TASK_INDEX.md](../TASK_INDEX.md). It is **not** the legacy HTML "M6" record visible in [PROJECT_STATUS.md](../PROJECT_STATUS.md); that legacy record is preserved untouched.
+
+## Objective
+
+Prepare the Rust backend for an **owner-controlled production cutover decision** by closing verifiable readiness gaps — with **no production execution**: global API contract/OpenAPI completion, worker supervisor-contract design and (after architecture approval) implementation, security/configuration policy closure, observability readiness, deployment provenance with an isolated staging rehearsal, a residual payment/order/worker operational evidence matrix, UD-06 migration attestation evidence support, and an assembled cutover readiness gate.
+
+## Approval and amendments (2026-12-16)
+
+Recorded in [POST_M5_OWNER_DECISIONS.md](../POST_M5_OWNER_DECISIONS.md) (M6-OD-02, M6-OD-03):
+
+- The owner approved M6-OPS **with amendments** as the next development milestone and authorized milestone registration and roadmap updates. M5 completion and history are preserved untouched.
+- All eight tasks are approved **as structure**; the orchestrator retains individual authorization/dependency gates per task.
+- **T01 and T06 are `READY` for their authorized task scopes only** (detailed requirements/specification and implementation preparation for T01; residual evidence matrix and implementation preparation for T06). Implementation itself has not started for either.
+- T02–T05 remain `PLANNED` behind their respective owner gates (M6-OD-04/05/06/07). T07 remains `BLOCKED` on M6-OD-08 (UD-06 owner/DBA evidence). T08 remains `BLOCKED` on M6-OD-09 (cutover authorization boundary).
+- Scope restrictions in force: no production deployment/cutover, no production DB, no unauthorized shared environment, no schema migration, no supervisor/lease-fencing change, no committed-COD behavior change, no Worker Phase 2, no unrelated feature work.
+- No task is marked `READY` beyond T01/T06, and only for the scopes stated above.
+
+## Source documents (proposal history preserved)
+
+| Document | Role |
+|---|---|
+| [NEXT_MILESTONE_PROPOSAL.md](../NEXT_MILESTONE_PROPOSAL.md) | Direction comparison and recommendation; now approved-with-amendments |
+| [NEXT_MILESTONE_TASK_BREAKDOWN.md](../NEXT_MILESTONE_TASK_BREAKDOWN.md) | Original task proposals; superseded as authoritative by the per-task documents below |
+| [NEXT_MILESTONE_DEPENDENCIES.md](../NEXT_MILESTONE_DEPENDENCIES.md) | Dependency/environment/gate planning; now approved-with-amendments |
+| [POST_M5_TECHNICAL_ASSESSMENT.md](../POST_M5_TECHNICAL_ASSESSMENT.md) | Post-M5 capability classification evidence base |
+| [POST_M5_OWNER_DECISIONS.md](../POST_M5_OWNER_DECISIONS.md) | Decision register (M6-OD-01…12) |
+
+The individual task documents under [tasks/](../tasks/) are the **authoritative specifications**; the breakdown document remains the preserved proposal source.
+
+## Task list
+
+| Task | Status | Complexity | Objective / gate summary |
+|---|---|---|---|
+| [M6-OPS-T01](../tasks/M6-OPS-T01.md) | **READY** (authorized scope: detailed requirements/specification and implementation preparation) | L | Global API contract/OpenAPI completion; exact acceptance criteria established in the task document; no implementation started |
+| [M6-OPS-T02](../tasks/M6-OPS-T02.md) | PLANNED | L/XL | Worker runtime reliability/supervisor contract; gated on M6-OD-04 architecture decision; no implementation |
+| [M6-OPS-T03](../tasks/M6-OPS-T03.md) | PLANNED | M/L | Security and configuration hardening closure; gated on M6-OD-05 policy decision; no implementation |
+| [M6-OPS-T04](../tasks/M6-OPS-T04.md) | PLANNED | M/L | Observability and health readiness; gated on M6-OD-06 thresholds/alert decision; no implementation |
+| [M6-OPS-T05](../tasks/M6-OPS-T05.md) | PLANNED | L | Deployment provenance and isolated staging rehearsal; gated on M6-OD-07 staging authorization; no environment execution |
+| [M6-OPS-T06](../tasks/M6-OPS-T06.md) | **READY** (authorized scope: evidence matrix and implementation preparation only) | L | Residual payment/order/worker operational evidence matrix citing existing M4/M5 records; no new test implementation in this registration |
+| [M6-OPS-T07](../tasks/M6-OPS-T07.md) | **BLOCKED** | S | Migration/runbook/UD-06 readiness evidence; blocked on M6-OD-08 owner/DBA evidence/declaration |
+| [M6-OPS-T08](../tasks/M6-OPS-T08.md) | **BLOCKED** | M | Controlled production cutover readiness gate; blocked on M6-OD-09 cutover authorization boundary |
+
+Milestone progress at registration: **0/8 completed; 2 ready; 4 planned; 2 blocked; 0 cancelled.**
+
+## Dependencies and gates
+
+- Milestone approval: **satisfied 2026-12-16 (approved with amendments)**; per-task gates retained by the orchestrator.
+- T01/T06: no further owner gate for their authorized preparation scopes; implementation beyond those scopes requires a separate scoped assignment with its own review.
+- T02 → M6-OD-04 (worker supervisor architecture; any lease-fencing migration separately gated). T04 may consume the T02 health contract when it lands.
+- T03 → M6-OD-05 (CORS/`/metrics`/limits/bootstrap policy). T04 → M6-OD-06 (thresholds/alert policy). T05 → M6-OD-07 (isolated staging authorization) plus T03/T04/T06 outputs and migration-strategy input.
+- T07 → M6-OD-08 (UD-06 owner/DBA evidence/declaration; agents never access shared environments). T08 → T01–T07 complete or explicitly accepted limitations, plus M6-OD-09 (cutover authorization boundary).
+
+## Explicit exclusions
+
+No production deployment or cutover execution, production or production-clone database access, unauthorized shared-environment access, schema migration (including lease-fencing changes without separate authorization), committed-COD behavior change, Worker Expiry Phase 2, Ktor retirement, live money movement, or unrelated feature work. M6-OPS grants none of these; each requires its own explicit owner authorization. The approved milestone is **not** a production deployment authorization.
+
+## Verification strategy
+
+- T01: router/handler inventory re-verification at task start; automated router-vs-contract parity checks; fmt/Clippy/check/hermetic workspace gates; independent review; document validation.
+- T06: evidence matrix citing existing M4/M5 records with explicit evidence-present/gap/excluded rows; document validation; independent review; **no new test implementation in this registration**.
+- T02–T05: design/policy records first; any later implementation or environment work only under its own authorization with hermetic gates first and authorized disposable live runs only with an exclusive slot.
+- T07/T08: documentation/evidence assembly only; document validation; independent review of the package.
+- No production-readiness claim may be made from any M6-OPS artifact; the T08 gate records open limitations rather than absorbing them.
+
+## Current state (registration snapshot, 2026-12-16)
+
+- Registered at branch `rust-m4-auth`, registration baseline `80c20d50ab467e55a7fea70b2a06f1e7cb74ed15`.
+- **No M6-OPS implementation has started.** T01/T06 are `READY` for their authorized preparation scopes only; T02–T05 are `PLANNED` behind gates; T07/T08 are `BLOCKED`.
+- M5 remains 17/17 completed and accepted at its 2026-12-14 current scope; broader M5 owner acceptance, committed-COD treatment, and Worker Phase 2 remain separate decisions.
+
+## Authorization boundary
+
+Nothing in this milestone authorizes production access, deployment, cutover, shared-environment operations, or real-money activity. A future cutover, if any, requires the M6-OD-09 boundary decision and its own separately authorized milestone. Recommendations and approved structure do not substitute for per-task authorization.

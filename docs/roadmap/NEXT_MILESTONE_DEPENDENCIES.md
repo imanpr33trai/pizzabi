@@ -4,7 +4,7 @@
 |---|---|
 | Date | 2026-12-16 |
 | Baseline | Branch `rust-m4-auth`, HEAD `ada8dd348a8445218a58b0e948cea3336905bfe1` |
-| Status | **PROPOSAL ONLY** — dependency planning for the not-yet-approved M6-OPS milestone. Grants nothing. |
+| Status | **APPROVED WITH AMENDMENTS 2026-12-16** (owner decisions M6-OD-02/M6-OD-03). Dependency planning was accepted with the milestone; the orchestrator retains individual gates. This document is preserved as the original planning record; registered task states live in [TASK_INDEX.md](TASK_INDEX.md) and [tasks/M6-OPS-T01.md](tasks/M6-OPS-T01.md)–[tasks/M6-OPS-T08.md](tasks/M6-OPS-T08.md). |
 | Companion documents | [NEXT_MILESTONE_PROPOSAL.md](NEXT_MILESTONE_PROPOSAL.md) · [NEXT_MILESTONE_TASK_BREAKDOWN.md](NEXT_MILESTONE_TASK_BREAKDOWN.md) · [POST_M5_TECHNICAL_ASSESSMENT.md](POST_M5_TECHNICAL_ASSESSMENT.md) · [POST_M5_OWNER_DECISIONS.md](POST_M5_OWNER_DECISIONS.md) |
 
 > **Recommendations are not authorization.** A dependency being *satisfied* does not make any task executable; the owner decision gates in [POST_M5_OWNER_DECISIONS.md](POST_M5_OWNER_DECISIONS.md) must also be recorded. A recommendation in [NEXT_TASK.md](NEXT_TASK.md) is never a dependency waiver.

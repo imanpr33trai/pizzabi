@@ -4,8 +4,8 @@
 |---|---|
 | Date | 2026-12-16 |
 | Baseline | Branch `rust-m4-auth`, HEAD `ada8dd348a8445218a58b0e948cea3336905bfe1` |
-| Status | **PROPOSAL ONLY.** These tasks are not registered in [TASK_INDEX.md](TASK_INDEX.md) and nothing here authorizes execution. |
-| Classification rule | Proposed tasks are `PLANNED` except owner/environment-gated tasks `BLOCKED`. **No proposed task is `READY`.** `PLANNED` means defined and awaiting milestone + scope approval, not actionable. |
+| Status | **APPROVED WITH AMENDMENTS 2026-12-16** (owner decisions M6-OD-02/M6-OD-03). The eight tasks were approved as structure with the orchestrator retaining individual gates; **the authoritative task specifications are now [tasks/M6-OPS-T01.md](tasks/M6-OPS-T01.md)–[tasks/M6-OPS-T08.md](tasks/M6-OPS-T08.md)**. This document is preserved as the original proposal source; the classifications below are the proposal-time classifications and are superseded by the registered state (T01/T06 `READY` for authorized scopes; T02–T05 `PLANNED` gated; T07/T08 `BLOCKED`). |
+| Classification rule (proposal-time) | Proposed tasks were `PLANNED` except owner/environment-gated tasks `BLOCKED`; **no proposed task was `READY`** at proposal time. The registered state after the 2026-12-16 approval is recorded in [TASK_INDEX.md](TASK_INDEX.md) and the task documents. |
 
 > **Recommendations are not authorization.** Each task starts only after the owner records the decisions listed in [POST_M5_OWNER_DECISIONS.md](POST_M5_OWNER_DECISIONS.md). Task scope may be narrowed or declined by the owner without prejudice to the other tasks.
 
