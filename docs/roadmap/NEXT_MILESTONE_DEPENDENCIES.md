@@ -43,7 +43,7 @@
 
 | Task | Depends on (hard) | Depends on (soft/alignment) | Parallel-safe with |
 |---|---|---|---|
-| T01 | Milestone approval | — | T02, T03, T04, T06 |
+| T01 | Milestone approval; **M6-OD-13 (W-C HYBRID) and M6-OD-14 (in-place extension) approved 2026-12-17**; implementation execution requires the orchestrator's separate scoped assignment, independent review, and the full lifecycle | — | T02, T03, T04, T06 |
 | T02 | Milestone approval; **M6-OD-04 owner architecture approval before implementation** | T04 aligns to its health contract | T01, T03, T04, T06 |
 | T03 | Milestone approval; M6-OD-05 policy decision | Feeds T05 inventory | T01, T02, T04, T06 |
 | T04 | Milestone approval; M6-OD-06 thresholds | T02 health contract (worker indicators) | T01, T02, T03, T06 |
@@ -77,6 +77,8 @@
 | Committed-COD contract | M6-OD-10 | Excluded from all tasks; only shapes T06 excluded rows |
 | Worker Expiry Phase 2 | M6-OD-11 | Excluded; separate future authorization (D-02 stands) |
 | M1-T03 prioritization/absorption | M6-OD-12 | How T01 closure maps back to M1-T03 |
+| T01 WebSocket contract representation | M6-OD-13 | **APPROVED 2026-12-17 (W-C HYBRID)** — was the T01 implementation gate; T01 still requires a separate scoped assignment with independent review and the full lifecycle |
+| T01 OpenAPI implementation strategy/artifact scope | M6-OD-14 | **APPROVED 2026-12-17 (in-place extension)** — was the T01 implementation gate; bounded internal refactoring only when necessary, no generator without concrete technical evidence, parity verification against the accepted 82-route / 103-operation baseline |
 
 ## 5. What is explicitly NOT a dependency
 

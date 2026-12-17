@@ -4,7 +4,7 @@
 |---|---|
 | Date | 2026-12-16 |
 | Baseline | Branch `rust-m4-auth`, HEAD `ada8dd348a8445218a58b0e948cea3336905bfe1` |
-| Status | **Decision register.** M6-OD-02 and M6-OD-03 are **APPROVED WITH AMENDMENTS (owner, 2026-12-16)**. All other entries remain AWAITING OWNER DECISION — nothing unapproved here is inferred or self-granted. |
+| Status | **Decision register.** M6-OD-02 and M6-OD-03 are **APPROVED WITH AMENDMENTS (owner, 2026-12-16)**; **M6-OD-13 and M6-OD-14 are APPROVED (owner, 2026-12-17)** — T01 implementation strategy only. All other entries remain AWAITING OWNER DECISION — nothing unapproved here is inferred or self-granted. |
 | Precedence note | This register supports [M1-T08](tasks/M1-T08.md) (owner-decision umbrella) and [BLOCKED.md](BLOCKED.md); it does not replace them and edits no status records. |
 | Companion documents | [NEXT_MILESTONE_PROPOSAL.md](NEXT_MILESTONE_PROPOSAL.md) · [NEXT_MILESTONE_TASK_BREAKDOWN.md](NEXT_MILESTONE_TASK_BREAKDOWN.md) · [NEXT_MILESTONE_DEPENDENCIES.md](NEXT_MILESTONE_DEPENDENCIES.md) · [POST_M5_TECHNICAL_ASSESSMENT.md](POST_M5_TECHNICAL_ASSESSMENT.md) |
 
@@ -26,8 +26,8 @@
 | M6-OD-10 | Committed-COD cancellation coupon contract | T06 excluded rows only | AWAITING OWNER |
 | M6-OD-11 | Worker Expiry Phase 2 authorization | Excluded from M6-OPS; future scope | AWAITING OWNER |
 | M6-OD-12 | M1-T03 prioritization / absorption into M6-OPS-T01 | M1-T03 status handling | AWAITING OWNER |
-| M6-OD-13 | WebSocket contract representation | M6-OPS-T01 implementation | AWAITING OWNER |
-| M6-OD-14 | OpenAPI implementation strategy/artifact scope | M6-OPS-T01 implementation | AWAITING OWNER |
+| M6-OD-13 | WebSocket contract representation | M6-OPS-T01 implementation | **APPROVED 2026-12-17 (W-C HYBRID)** |
+| M6-OD-14 | OpenAPI implementation strategy/artifact scope | M6-OPS-T01 implementation | **APPROVED 2026-12-17 (in-place extension)** |
 
 ---
 
@@ -151,9 +151,9 @@
 
 **Impact.** If (b), M1-T03 could be prioritized before any M6-OPS approval; that is the owner's call and not inferred from this proposal.
 
-## M6-OD-13 — WebSocket contract representation
+## M6-OD-13 — WebSocket contract representation — **APPROVED (W-C HYBRID) 2026-12-17**
 
-**Status: AWAITING OWNER (2026-12-17).**
+**Status: APPROVED (owner, 2026-12-17). Prior AWAITING OWNER status, options, and recommendation are preserved below as request-time history.**
 
 **Background.** [M6-OPS-T01](tasks/M6-OPS-T01.md) preparation is complete and independently accepted. It records the implemented `/ws/v1/events` behavior—ticket-or-bearer auth, `since_seq` replay, `WsEventsFrame` envelope, heartbeat session revalidation, bounded replay paging, and close/resume semantics—but OpenAPI 3.1 does not natively model bidirectional WebSocket exchange. The preparation report presents three representations and leaves the choice to the owner.
 
@@ -164,11 +164,13 @@
 
 **Recommendation.** W-A if a single machine-readable contract artifact is preferred; W-C if richer human-oriented lifecycle documentation is also desired. W-B alone is not recommended by the preparation report. The owner must select one; the recommendation does not select it.
 
+**Recorded decision (owner, 2026-12-17).** **M6-OD-13 APPROVED — W-C HYBRID**: OpenAPI 3.1 descriptive extensions for discoverability, a supplementary WebSocket contract document for detailed protocol behavior, and consistent references between the two artifacts. This approval covers T01 implementation strategy only: no unrelated API behavior changes, no unauthorized route changes, no production/shared-environment operations, no schema changes, no unrelated refactoring, and no implementation without a separate explicit task assignment. Independent review and the full verification lifecycle remain mandatory.
+
 **Impact.** Until the owner records a choice, T01 implementation cannot start. The selected form also determines the future contract artifact, its validation approach, and part of the hermetic parity test. No runtime behavior or endpoint is changed by the choice itself.
 
-## M6-OD-14 — OpenAPI implementation strategy/artifact scope
+## M6-OD-14 — OpenAPI implementation strategy/artifact scope — **APPROVED (IN-PLACE EXTENSION) 2026-12-17**
 
-**Status: AWAITING OWNER (2026-12-17).**
+**Status: APPROVED (owner, 2026-12-17). Prior AWAITING OWNER status, options, and recommendation are preserved below as request-time history.**
 
 **Background.** T01 preparation recommends extending `rust/crates/pizzora-api/src/openapi.rs` in place while preserving `build_openapi_document(&str) -> serde_json::Value`, but also identifies generator-based and supplementary-only alternatives. It does not authorize implementation or infer approval.
 
@@ -179,6 +181,8 @@
 - the corresponding scope boundaries for the future implementation assignment.
 
 **Recommendation.** In-place extension with internal `openapi.rs` helpers, as recommended by the preparation report, is the preparation-only recommendation. It is not authorization and does not bind the owner.
+
+**Recorded decision (owner, 2026-12-17).** **M6-OD-14 APPROVED — IN-PLACE EXTENSION**: extend the existing `rust/crates/pizzora-api/src/openapi.rs`; permit bounded internal refactoring only when necessary for correctness/maintainability; do not introduce a generator unless the implementor presents concrete technical evidence that the existing approach cannot satisfy requirements; document artifact locations/ownership; preserve existing route/operation behavior; implement parity verification against the accepted **82-route and 103-operation** baseline. This approval covers T01 implementation strategy only: no unrelated API behavior changes, no unauthorized route changes, no production/shared-environment operations, no schema changes, no unrelated refactoring, and no implementation without a separate explicit task assignment. Independent review and the full verification lifecycle remain mandatory.
 
 **Impact.** This decision gates T01 implementation together with M6-OD-13. It determines whether source changes are limited to `openapi.rs`, whether a dependency/manifest change is possible, which artifacts are owned, and how compatibility/no-behavior-change review is performed. A separate scoped implementation assignment and independent review remain required in every option.
 
