@@ -26,6 +26,8 @@
 | M6-OD-10 | Committed-COD cancellation coupon contract | T06 excluded rows only | AWAITING OWNER |
 | M6-OD-11 | Worker Expiry Phase 2 authorization | Excluded from M6-OPS; future scope | AWAITING OWNER |
 | M6-OD-12 | M1-T03 prioritization / absorption into M6-OPS-T01 | M1-T03 status handling | AWAITING OWNER |
+| M6-OD-13 | WebSocket contract representation | M6-OPS-T01 implementation | AWAITING OWNER |
+| M6-OD-14 | OpenAPI implementation strategy/artifact scope | M6-OPS-T01 implementation | AWAITING OWNER |
 
 ---
 
@@ -148,6 +150,37 @@
 **Recommendation.** (a), to avoid duplicate scope; closure evidence produced by T01, status edit orchestrator-owned.
 
 **Impact.** If (b), M1-T03 could be prioritized before any M6-OPS approval; that is the owner's call and not inferred from this proposal.
+
+## M6-OD-13 — WebSocket contract representation
+
+**Status: AWAITING OWNER (2026-12-17).**
+
+**Background.** [M6-OPS-T01](tasks/M6-OPS-T01.md) preparation is complete and independently accepted. It records the implemented `/ws/v1/events` behavior—ticket-or-bearer auth, `since_seq` replay, `WsEventsFrame` envelope, heartbeat session revalidation, bounded replay paging, and close/resume semantics—but OpenAPI 3.1 does not natively model bidirectional WebSocket exchange. The preparation report presents three representations and leaves the choice to the owner.
+
+**Options.**
+- **W-A:** document WebSocket behavior as an OpenAPI 3.1 descriptive extension (for example `x-pizzora-websocket`) on the GET operation. *This is the preparation report's recommendation, not an owner decision.*
+- **W-B:** add a supplementary, separately reviewed WebSocket contract document.
+- **W-C:** hybrid: a concise OpenAPI extension plus a detailed supplementary artifact.
+
+**Recommendation.** W-A if a single machine-readable contract artifact is preferred; W-C if richer human-oriented lifecycle documentation is also desired. W-B alone is not recommended by the preparation report. The owner must select one; the recommendation does not select it.
+
+**Impact.** Until the owner records a choice, T01 implementation cannot start. The selected form also determines the future contract artifact, its validation approach, and part of the hermetic parity test. No runtime behavior or endpoint is changed by the choice itself.
+
+## M6-OD-14 — OpenAPI implementation strategy/artifact scope
+
+**Status: AWAITING OWNER (2026-12-17).**
+
+**Background.** T01 preparation recommends extending `rust/crates/pizzora-api/src/openapi.rs` in place while preserving `build_openapi_document(&str) -> serde_json::Value`, but also identifies generator-based and supplementary-only alternatives. It does not authorize implementation or infer approval.
+
+**Options.** The owner should explicitly confirm:
+- in-place `openapi.rs` extension versus a generator-based approach;
+- whether internal helpers/refactoring within `openapi.rs` are permitted while preserving the public function signature and emitted contract semantics;
+- artifact locations/naming for any WebSocket or implementation evidence documents;
+- the corresponding scope boundaries for the future implementation assignment.
+
+**Recommendation.** In-place extension with internal `openapi.rs` helpers, as recommended by the preparation report, is the preparation-only recommendation. It is not authorization and does not bind the owner.
+
+**Impact.** This decision gates T01 implementation together with M6-OD-13. It determines whether source changes are limited to `openapi.rs`, whether a dependency/manifest change is possible, which artifacts are owned, and how compatibility/no-behavior-change review is performed. A separate scoped implementation assignment and independent review remain required in every option.
 
 ---
 

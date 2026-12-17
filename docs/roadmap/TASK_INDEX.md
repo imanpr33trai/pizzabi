@@ -1,7 +1,7 @@
 # Central Task Index
 
-Last synchronized: **2026-12-16** (owner-approved M6-OPS registration with amendments)
-Next recommended task: **[M6-OPS-T01](tasks/M6-OPS-T01.md)** is the only `READY` record, for its authorized scope only (detailed requirements/specification and implementation preparation for the global API/OpenAPI contract). [M6-OPS-T06](tasks/M6-OPS-T06.md) is `COMPLETED` for its authorized scope (evidence matrix + implementation preparation; [matrix](../reviews/M6_OPS_T06_RESIDUAL_OPERATIONAL_EVIDENCE_MATRIX.md) with independent re-review **ACCEPT**). T02–T05 are `PLANNED` behind owner gates (M6-OD-04/05/06/07); T07/T08 are `BLOCKED` (M6-OD-08/09). No M6-OPS implementation has started.
+Last synchronized: **2026-12-17** (M6-OPS-T01 preparation-complete status sync)
+Next recommended work: **no M6-OPS-T01 implementation**. The next owner decisions are **M6-OD-13** (WebSocket contract representation) and **M6-OD-14** (OpenAPI implementation strategy/artifact scope); both gate [M6-OPS-T01](tasks/M6-OPS-T01.md) implementation, which also requires a separate scoped assignment. T01 is `PLANNED` because its authorized preparation scope is complete and independently accepted as-is ([preparation](../reviews/M6_OPS_T01_IMPLEMENTATION_PREPARATION.md), [review](../reviews/M6_OPS_T01_PREPARATION_INDEPENDENT_REVIEW.md)). [M6-OPS-T06](tasks/M6-OPS-T06.md) is `COMPLETED` for its authorized scope (evidence matrix + implementation preparation; [matrix](../reviews/M6_OPS_T06_RESIDUAL_OPERATIONAL_EVIDENCE_MATRIX.md) with independent re-review **ACCEPT**). T02–T05 are `PLANNED` behind owner gates (M6-OD-04/05/06/07); T07/T08 are `BLOCKED` (M6-OD-08/09). No M6-OPS implementation has started.
 
 Status meanings and update rules are defined in [README.md](README.md). Existing implementation does not prove task completion. All current M5 tasks, including the T08 parent, now have consolidated executed evidence, but broader M5 owner acceptance remains separate.
 
@@ -10,8 +10,8 @@ Status meanings and update rules are defined in [README.md](README.md). Existing
 | Status | Count |
 |---|---:|
 | `UNKNOWN` | 0 |
-| `PLANNED` | 5 |
-| `READY` | 1 |
+| `PLANNED` | 6 |
+| `READY` | 0 |
 | `IN_PROGRESS` | 0 |
 | `BLOCKED` | 4 |
 | `COMPLETED` | 54 |
@@ -20,7 +20,7 @@ Status meanings and update rules are defined in [README.md](README.md). Existing
 | **Active** | **64** |
 | **Total registered task records** | **72** |
 
-The eight cancelled records are seven explicitly superseded legacy M4 IDs plus M1-T06, whose Better Auth direction was removed by accepted D-1/D-10. They remain visible for traceability. Numbered M5 verification scenarios and M5.0–M5.7 implementation checkpoints are indexed separately below and are not double-counted as project tasks. Counts were recomputed from the actual task rows on 2026-12-16 after the M6-OPS-T06 completion sync: `PLANNED` = `M1-T03` + `M6-OPS-T02/T03/T04/T05`; `READY` = `M6-OPS-T01` only (authorized scope); `BLOCKED` = `M1-T07`, `M1-T08`, `M6-OPS-T07`, `M6-OPS-T08`; `COMPLETED` = 54 including `M6-OPS-T06` for its authorized scope (evidence matrix + implementation preparation, independent re-review ACCEPT). No M6-OPS implementation has started.
+The eight cancelled records are seven explicitly superseded legacy M4 IDs plus M1-T06, whose Better Auth direction was removed by accepted D-1/D-10. They remain visible for traceability. Numbered M5 verification scenarios and M5.0–M5.7 implementation checkpoints are indexed separately below and are not double-counted as project tasks. Counts were recomputed from the actual task rows on 2026-12-17 after the M6-OPS-T01 preparation-complete sync: `PLANNED` = `M1-T03` + `M6-OPS-T01/T02/T03/T04/T05`; `READY` = none; `BLOCKED` = `M1-T07`, `M1-T08`, `M6-OPS-T07`, `M6-OPS-T08`; `COMPLETED` = 54 including `M6-OPS-T06` for its authorized scope (evidence matrix + implementation preparation, independent re-review ACCEPT). T01 remains planned because implementation is not authorized. No M6-OPS implementation has started.
 
 ## Milestone progress
 
@@ -31,7 +31,7 @@ The eight cancelled records are seven explicitly superseded legacy M4 IDs plus M
 | [M3](milestones/M3.md) | 9 / 9 | 0 | 0 | 0 | 0 | 0 | Core implementation and historical verification complete |
 | [M4](milestones/M4.md) | 9 / 9 current | 0 | 0 | 0 | 7 legacy | 0 | Accepted and closed under the current owner baseline |
 | [M5](milestones/M5.md) | 17 / 17 | 0 | 0 | 0 | 0 | 0 | **ACCEPTED AT CURRENT SCOPE 2026-12-14**; UD-10 (`127ca1b`), UD-11 (`47633642`), bounded CPN-05/SLOT-04 (`57431b4`), and the final T08 parent consolidation (`891748b`) are complete; broader owner acceptance remains separate |
-| [M6-OPS](milestones/M6-OPS.md) | 1 / 8 | 1 | 4 | 2 | 0 | 0 | **APPROVED WITH AMENDMENTS 2026-12-16** as the active development milestone; **T06 COMPLETED for its authorized scope** (evidence matrix, independent re-review ACCEPT) and **T01 READY** for its authorized preparation scope only; T02–T05 `PLANNED` behind M6-OD-04/05/06/07; T07/T08 `BLOCKED` on M6-OD-08/09; no implementation started; distinct from any production deployment authorization |
+| [M6-OPS](milestones/M6-OPS.md) | 1 / 8 | 0 | 5 | 2 | 0 | 0 | **APPROVED WITH AMENDMENTS 2026-12-16** as the active development milestone; **T06 COMPLETED for its authorized scope** (evidence matrix, independent re-review ACCEPT); **T01 PLANNED** after its independently accepted preparation scope, with implementation gated on M6-OD-13/M6-OD-14; T02–T05 `PLANNED` behind M6-OD-04/05/06/07; T07/T08 `BLOCKED` on M6-OD-08/09; no implementation started; distinct from any production deployment authorization |
 
 ## M1 — Architecture and contract closure
 
@@ -193,7 +193,7 @@ Owner-approved with amendments on 2026-12-16 (M6-OD-02/M6-OD-03) as the active d
 
 | Task ID | Milestone | Task name | Status | Priority | Dependencies | Task document |
 |---|---|---|---|---|---|---|
-| M6-OPS-T01 | M6-OPS | Global API contract/OpenAPI completion (closes the M1-T03 scope) | READY | HIGH | Authorized scope: detailed requirements/specification and implementation preparation; exact acceptance criteria in the task document; M1-T03 closure/status remains a separate orchestrator/owner action | [M6-OPS-T01](tasks/M6-OPS-T01.md) |
+| M6-OPS-T01 | M6-OPS | Global API contract/OpenAPI completion (closes the M1-T03 scope) | PLANNED | HIGH | Preparation complete and independently accepted as-is; implementation gated on M6-OD-13 WebSocket representation, M6-OD-14 OpenAPI strategy/artifact scope, and a separate scoped assignment; M1-T03 closure/status remains a separate orchestrator/owner action | [M6-OPS-T01](tasks/M6-OPS-T01.md) |
 | M6-OPS-T02 | M6-OPS | Worker runtime reliability/supervisor contract | PLANNED | HIGH | Gated on M6-OD-04 worker supervisor architecture decision; no implementation | [M6-OPS-T02](tasks/M6-OPS-T02.md) |
 | M6-OPS-T03 | M6-OPS | Security and configuration hardening closure | PLANNED | HIGH | Gated on M6-OD-05 security/config policy decision; no implementation | [M6-OPS-T03](tasks/M6-OPS-T03.md) |
 | M6-OPS-T04 | M6-OPS | Observability and health readiness | PLANNED | MEDIUM | Gated on M6-OD-06 observability threshold/alert decision; no implementation | [M6-OPS-T04](tasks/M6-OPS-T04.md) |
@@ -202,7 +202,7 @@ Owner-approved with amendments on 2026-12-16 (M6-OD-02/M6-OD-03) as the active d
 | M6-OPS-T07 | M6-OPS | Migration/runbook/UD-06 readiness evidence | BLOCKED | HIGH | Blocked on M6-OD-08 UD-06 owner/DBA evidence/declaration | [M6-OPS-T07](tasks/M6-OPS-T07.md) |
 | M6-OPS-T08 | M6-OPS | Controlled production cutover readiness gate | BLOCKED | HIGH | Blocked on M6-OD-09 cutover authorization boundary; depends on T01–T07 or explicitly accepted limitations | [M6-OPS-T08](tasks/M6-OPS-T08.md) |
 
-Milestone progress: **1/8 completed; 1 ready; 4 planned; 2 blocked; 0 cancelled.** T06 is completed for its authorized scope only (residual evidence matrix + implementation preparation), with the [matrix](../reviews/M6_OPS_T06_RESIDUAL_OPERATIONAL_EVIDENCE_MATRIX.md) and [independent re-review](../reviews/M6_OPS_T06_EVIDENCE_MATRIX_INDEPENDENT_REVIEW.md) as evidence; the matrix's GAP rows remain open and its EXCLUDED rows remain owner-gated; all execution figures in it are historical citations; no new tests or runtime work occurred. Scope restrictions: no production deployment/cutover, no production DB, no unauthorized shared environment, no schema migration (including supervisor/lease-fencing changes without separate authorization), no committed-COD behavior change, no Worker Phase 2, no unrelated feature work. A recommendation or approved structure is not a per-task authorization; the orchestrator retains individual gates.
+Milestone progress: **1/8 completed; 0 ready; 5 planned; 2 blocked; 0 cancelled.** T06 is completed for its authorized scope only (residual evidence matrix + implementation preparation), with the [matrix](../reviews/M6_OPS_T06_RESIDUAL_OPERATIONAL_EVIDENCE_MATRIX.md) and [independent re-review](../reviews/M6_OPS_T06_EVIDENCE_MATRIX_INDEPENDENT_REVIEW.md) as evidence. T01 is `PLANNED`: its [preparation report](../reviews/M6_OPS_T01_IMPLEMENTATION_PREPARATION.md) was independently accepted as-is in [review](../reviews/M6_OPS_T01_PREPARATION_INDEPENDENT_REVIEW.md), with the original trailing-whitespace P3 withdrawn as a tooling false positive and no-op re-review **ACCEPT**; implementation remains gated on M6-OD-13/M6-OD-14 and a separate scoped assignment. The matrix's GAP rows remain open and its EXCLUDED rows remain owner-gated; all execution figures in it are historical citations; no new tests or runtime work occurred. Scope restrictions: no production deployment/cutover, no production DB, no unauthorized shared environment, no schema migration (including supervisor/lease-fencing changes without separate authorization), no committed-COD behavior change, no Worker Phase 2, no unrelated feature work. A recommendation or approved structure is not a per-task authorization; the orchestrator retains individual gates.
 
 ## Blocked/deferred summary
 
@@ -212,7 +212,8 @@ Milestone progress: **1/8 completed; 1 ready; 4 planned; 2 blocked; 0 cancelled.
 - [M6-OPS-T07](tasks/M6-OPS-T07.md) is `BLOCKED` on M6-OD-08 (UD-06 owner/DBA evidence/declaration) and [M6-OPS-T08](tasks/M6-OPS-T08.md) is `BLOCKED` on M6-OD-09 (cutover authorization boundary); [M6-OPS-T02](tasks/M6-OPS-T02.md)–[M6-OPS-T05](tasks/M6-OPS-T05.md) are `PLANNED` behind their respective owner gates (M6-OD-04/05/06/07).
 - The committed-COD cancellation coupon-treatment business contract remains an open owner decision and is not a completed M5 criterion. Worker Phase 2 remains not authorized.
 - Live-PG evidence remains restricted to the authorized disposable environment documented in [BLOCKED.md](BLOCKED.md). No production/shared database access is authorized.
-- No task is `IN_PROGRESS`, `DEFERRED`, or `UNKNOWN` at this snapshot. The only `READY` record is [M6-OPS-T01](tasks/M6-OPS-T01.md) for its authorized scope; [M6-OPS-T06](tasks/M6-OPS-T06.md) is `COMPLETED` for its authorized scope. Accepted M4 follow-ups are intentionally not reclassified as new M5 tasks.
+- No task is `IN_PROGRESS`, `DEFERRED`, or `UNKNOWN` at this snapshot, and no task is `READY`. [M6-OPS-T01](tasks/M6-OPS-T01.md) is `PLANNED` after completion and independent acceptance of its authorized preparation scope; [M6-OPS-T06](tasks/M6-OPS-T06.md) is `COMPLETED` for its authorized scope. Accepted M4 follow-ups are intentionally not reclassified as new M5 tasks.
+- M6-OD-13 (WebSocket contract representation) and M6-OD-14 (OpenAPI implementation strategy/artifact scope) are `AWAITING OWNER`; both gate [M6-OPS-T01](tasks/M6-OPS-T01.md) implementation.
 
 ## Update checklist
 

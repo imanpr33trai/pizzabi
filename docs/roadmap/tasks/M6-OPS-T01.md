@@ -4,15 +4,15 @@
 |---|---|
 | Task ID | M6-OPS-T01 |
 | Milestone | [M6-OPS](../milestones/M6-OPS.md) |
-| Status | **READY** — authorized task scope only; implementation has not started |
+| Status | **PLANNED** — authorized preparation scope completed and independently accepted as-is on 2026-12-17; implementation execution is not authorized |
 | Priority | HIGH |
 | Complexity | **L** |
-| Authorization / gate | Approved-with-amendments structure (M6-OD-02/03, 2026-12-16); `READY` for the authorized scope in §11; implementation beyond that scope requires a separate scoped assignment |
-| Dependencies | Milestone approval; router/handler inventory re-verified at task start; no other owner gate for the authorized scope |
+| Authorization / gate | Preparation was authorized under approved-with-amendments structure (M6-OD-02/03, 2026-12-16) and is complete. Implementation is gated on M6-OD-13 (WebSocket contract representation), M6-OD-14 (OpenAPI implementation strategy/artifact scope), and a separate scoped assignment with independent review |
+| Dependencies | Milestone approval; router/handler inventory re-verified at task start; M6-OD-13 and M6-OD-14 before implementation |
 
 ## 1. Problem
 
-The API exposes **82** `.route()` registrations and **103** `pub async fn` route-handler functions (static count at HEAD `ada8dd3…`, re-verification required at task start), while the hand-built OpenAPI document contains **79** path-like entries; the exact coverage delta is NEEDS VERIFICATION. The nested error envelope is established, but legacy [M1-T03](M1-T03.md) records that global OpenAPI error/status expansion beyond the envelope was never completed, and M5 route-specific evidence does not close that global task. WebSocket behavior (`/ws/v1/events`, ticket issuance, replay) has no verified contract documentation.
+The API exposes **82** `.route()` registrations, **82** unique paths, and **103** explicit method registrations (GET 38, POST 40, PATCH 14, PUT 4, DELETE 7), while the route modules define **103** `pub async fn` handlers with **0** undefined, unrouted, or duplicate references. The hand-built OpenAPI document contains **79** strict path keys and **99** strict operations (GET 38, POST 39, PATCH 12, PUT 4, DELETE 6), for parity of **99/103**. The four missing operations are the three wholly missing paths: `PATCH`+`DELETE /api/v1/me/addresses/{id}`, `POST /api/v1/orders/{id}/reorder`, and `PATCH /api/v1/owner/staff/{userId}`. The nested error envelope is established, but legacy [M1-T03](M1-T03.md) records that global OpenAPI error/status expansion beyond the envelope was never completed, and M5 route-specific evidence does not close that global task. WebSocket behavior (`/ws/v1/events`, ticket issuance, replay) has no verified contract documentation. The verified detail-gap baseline and R01–R82 method/path/auth matrix are in the preparation report linked below.
 
 ## 2. Business and technical value
 
@@ -37,8 +37,11 @@ A complete machine-readable contract is a cutover-review artifact, lets clients 
 ## 5. Dependencies
 
 - Milestone approval (satisfied 2026-12-16).
-- Task-start re-verification of the router/handler inventory.
-- Parallel-safe with M6-OPS-T02–T06; no dependency on M6-OD-12 for the authorized scope.
+- Task-start re-verification of the router/handler inventory: satisfied and independently verified in the preparation report.
+- M6-OD-13 (WebSocket contract representation) before implementation.
+- M6-OD-14 (OpenAPI implementation strategy/artifact scope) before implementation.
+- A separate scoped implementation assignment and independent review.
+- Parallel-safe with M6-OPS-T02–T06; no dependency on M6-OD-12 for the authorized preparation scope.
 
 ## 6. Exact acceptance criteria
 
@@ -66,8 +69,9 @@ A complete machine-readable contract is a cutover-review artifact, lets clients 
 
 ## 9. Documentation requirements
 
-- Contract updated in place; WS-behavior contract artifact; short evidence note for M1-T03 closure (orchestrator-owned status edit).
+- Contract updated in place only if M6-OD-14 confirms that strategy; WS-behavior contract artifact in the form selected by M6-OD-13; short evidence note for M1-T03 closure (orchestrator-owned status edit).
 - Record the inventory baseline and any drift in the task evidence.
+- Completed preparation evidence: [M6_OPS_T01_IMPLEMENTATION_PREPARATION.md](../../reviews/M6_OPS_T01_IMPLEMENTATION_PREPARATION.md), independently accepted as-is in [M6_OPS_T01_PREPARATION_INDEPENDENT_REVIEW.md](../../reviews/M6_OPS_T01_PREPARATION_INDEPENDENT_REVIEW.md). The reviewer's initial trailing-whitespace P3 was withdrawn as a tooling false positive; no correction was made and no-op re-review was **ACCEPT**.
 
 ## 10. Explicit exclusions
 
@@ -75,11 +79,13 @@ No API behavior change, no compatibility layer, no new endpoints, no migration, 
 
 ## 11. Authorization and gate
 
-`READY` (2026-12-16) for: detailed requirements/specification, implementation preparation, and the acceptance criteria in §6. Implementation execution requires a separate scoped assignment from the orchestrator with independent review. This task does not require M6-OD-12 to proceed; M1-T03 closure/status remains a separate orchestrator/owner action after evidence.
+Preparation authorization (2026-12-16) covered detailed requirements/specification, implementation preparation, and the acceptance criteria in §6; that scope is complete. The resulting preparation report was independently accepted as-is on 2026-12-17, including no-op re-review after withdrawal of the reviewer's trailing-whitespace false positive.
+
+Current status is `PLANNED`. Implementation execution is **not authorized**. It requires explicit owner decisions M6-OD-13 and M6-OD-14 plus a separate scoped assignment from the orchestrator with independent review. This task did not and does not require M6-OD-12 for preparation; M1-T03 closure/status remains a separate orchestrator/owner action after implementation evidence.
 
 ## 12. Related documents
 
-- [M6-OPS milestone](../milestones/M6-OPS.md) · [NEXT_MILESTONE_TASK_BREAKDOWN.md](../NEXT_MILESTONE_TASK_BREAKDOWN.md) (proposal source) · [M1-T03](M1-T03.md) · [TASK_INDEX.md](../TASK_INDEX.md) · [POST_M5_OWNER_DECISIONS.md](../POST_M5_OWNER_DECISIONS.md)
+- [M6-OPS milestone](../milestones/M6-OPS.md) · [NEXT_MILESTONE_TASK_BREAKDOWN.md](../NEXT_MILESTONE_TASK_BREAKDOWN.md) (proposal source) · [M1-T03](M1-T03.md) · [TASK_INDEX.md](../TASK_INDEX.md) · [POST_M5_OWNER_DECISIONS.md](../POST_M5_OWNER_DECISIONS.md) · [Preparation report](../../reviews/M6_OPS_T01_IMPLEMENTATION_PREPARATION.md) · [Preparation independent review](../../reviews/M6_OPS_T01_PREPARATION_INDEPENDENT_REVIEW.md)
 
 ## 13. Status history
 
@@ -87,3 +93,4 @@ No API behavior change, no compatibility layer, no new endpoints, no migration, 
 |---|---|---|
 | 2026-12-16 | Proposed `PLANNED` (M6-OPS-T01) | Owner-approved planning pass; proposal document registered |
 | 2026-12-16 | Registered **`READY`** (authorized scope) | Owner approved M6-OPS with amendments (M6-OD-02/03); exact acceptance criteria established in §6; scope is detailed requirements/specification and implementation preparation; implementation not started |
+| 2026-12-17 | Preparation scope completed; transitioned **`READY` → `PLANNED`** | The preparation report (82/82 route call sites and unique paths; 103 method registrations; 103 handlers; 79 strict OpenAPI paths; 99 operations; parity 99/103; R01–R82 matrix) was independently accepted as-is at [M6_OPS_T01_PREPARATION_INDEPENDENT_REVIEW.md](../../reviews/M6_OPS_T01_PREPARATION_INDEPENDENT_REVIEW.md). The original trailing-whitespace P3 was withdrawn as a tooling false positive, no correction was made, and no-op re-review was **ACCEPT**. Implementation remains gated on M6-OD-13/M6-OD-14 and a separate scoped assignment |
