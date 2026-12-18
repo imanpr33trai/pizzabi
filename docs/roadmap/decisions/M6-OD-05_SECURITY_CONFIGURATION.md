@@ -3,13 +3,14 @@
 | Field | Value |
 |---|---|
 | Decision ID | **M6-OD-05** |
-| Status | **AWAITING OWNER** — decision preparation only; nothing here is approved or implemented |
+| Status | **PARTIAL OWNER DECISION (recorded 2026-12-18)** — design policy approved for metrics, bootstrap, and secrets; CORS origins direction-only and production matrix direction-only. Nothing here authorizes implementation or environment access |
+| Owner dispositions | Recorded 2026-12-18: **CORS-A direction only** (origin list deferred); **METRICS-A private/loopback binding** (design policy only, both listeners); **BOOT-A** approved design policy; **SEC-A** approved design policy; **MATRIX direction only** (no row or value approved) |
 | Related task | [M6-OPS-T03](../tasks/M6-OPS-T03.md) — Security and configuration hardening closure (`PLANNED`, gated on this decision) |
 | Baseline | Branch `rust-m4-auth`, HEAD `1887aa4c47bae1c31bd673167ceba26d8bf37115` |
 | Correction state | Corrected after independent review R-02/R-03/R-04/R-05 and re-review R-02/R-04/R-05 ([review](../../reviews/M6_OPS_OD_05_06_07_INDEPENDENT_REVIEW.md), [re-review](../../reviews/M6_OPS_OD_05_06_07_INDEPENDENT_REREVIEW.md)); both preserved as history |
 | Source of problem | [POST_M5_OWNER_DECISIONS.md](../POST_M5_OWNER_DECISIONS.md) M6-OD-05; static inspection of `router.rs`, `routes/ops.rs`, `main.rs`, `middleware.rs`, `pizzora-auth/src/bootstrap.rs`, `pizzora-config/src/lib.rs`, `outbox_crypto.rs`, `storage.rs`, `pizzora-workers/src/http.rs`, `pizzora-workers/src/main.rs`, and `infra/Dockerfile.rust` |
 
-> This package presents options and a recommendation. It grants no implementation scope, no behavior change, and no environment access. Implementation, if any, requires a separate scoped assignment with independent review.
+> This package presents options and a recommendation, now supplemented by the **recorded owner dispositions in §7**. It grants no implementation scope, no behavior change, and no environment access. Implementation, if any, requires a separate scoped assignment with independent review. The dispositions do not constitute full M6-OD-05 approval.
 
 ## 1. Problem statement
 
@@ -143,6 +144,20 @@ Criteria are **independent per area and keyed by option ID**, so any mixed owner
 
 **Lifecycle:** independent review and the full verification lifecycle remain mandatory; no task becomes `READY` from this package.
 
-## 7. Current decision state
+## 7. Recorded owner dispositions (2026-12-18)
 
-**AWAITING OWNER.** This package is preparation only. No option is selected, no implementation is authorized, and M6-OPS-T03 remains `PLANNED` behind this gate.
+The owner made the following explicit selections on **2026-12-18**. They are recorded here exactly, **without converting them into full M6-OD-05 approval**. The options, recommendations, and acceptance IDs in §§1–6 are preserved unchanged as request-time design/history and remain the design baseline for later scoped decisions.
+
+| Area | Owner selection (2026-12-18) | Recorded effect | Remaining gate |
+|---|---|---|---|
+| **CORS origins** | "Production allowlist / **CORS-A**", then **"Defer origin list"** | **DIRECTION ONLY.** No exact production origin is approved and **no concrete allowlist exists**. No empty allowlist and no domain is invented by this record. | The exact production origin list must be supplied and approved in a later scoped decision. This area **remains gated**. |
+| **Metrics exposure** | "Restrict both / **METRICS-A**", then **"Private/loopback binding"** | **Approved design policy only:** **private/loopback binding for BOTH the API and worker metrics listeners**. | Exact deployment/listener topology must be defined in a later scoped implementation and the M6-OD-07 staging design. The **T03/T04 scope amendment and orchestrator-assigned exclusive serialized ownership** for `pizzora-workers/src/http.rs` and `pizzora-workers/src/main.rs` remain **mandatory before any implementation or `READY`**. |
+| **Bootstrap provisioning** | "Guarded one-shot CLI / **BOOT-A**" | **Approved design policy:** production `BOOTSTRAP_OWNER_*` **fail-fast**; fresh-database or explicitly owner-authorized recovery preconditions; **existing-email refusal outside recovery**; credential cleanup after provisioning. | **Positive/negative repeat-invocation tests** remain required at implementation (initial provisioning succeeds; second run fails or is a verified no-op with no password-hash/name/phone/verification/active-state/role mutation). |
+| **Secret validation** | "Fail-fast + redaction / **SEC-A**" | **Approved design policy:** every production-required family is validated, and secrets are excluded from logs, errors, and artifacts by tests. | The validation and redaction tests must pass for each production-required family. |
+| **Production matrix** | **"Direction only"** | **No matrix row or value is approved.** The complete variable-level matrix in §2 D-05.5 is preserved as a proposal only. | A **later explicit matrix decision** is required; **T03 remains `PLANNED`**. |
+
+**Distinction to preserve:** the dispositions for metrics, bootstrap, and secrets are **design policy approvals only** — they do not select a deployment topology, an implementation assignment, or an environment. CORS origins and the production matrix are **unresolved**: no origin list exists and no matrix row or value is approved. **No implementation or environment authority is granted by any of these dispositions, and T03 remains `PLANNED`.**
+
+## 8. Current decision state
+
+**PARTIAL OWNER DECISION (recorded 2026-12-18).** Design policy is approved only for metrics exposure (**METRICS-A private/loopback binding**, both listeners), bootstrap provisioning (**BOOT-A**), and secret validation (**SEC-A**). CORS origins remain **direction-only with no concrete allowlist**, and the production matrix has **no approved rows or values** (direction only). **This is not full M6-OD-05 approval.** M6-OPS-T03 remains `PLANNED`; no implementation or environment authority is granted by these dispositions.
