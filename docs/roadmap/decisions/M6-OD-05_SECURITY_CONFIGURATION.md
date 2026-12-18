@@ -1,0 +1,148 @@
+# M6-OD-05 — Security and Configuration Policy Decision Package
+
+| Field | Value |
+|---|---|
+| Decision ID | **M6-OD-05** |
+| Status | **AWAITING OWNER** — decision preparation only; nothing here is approved or implemented |
+| Related task | [M6-OPS-T03](../tasks/M6-OPS-T03.md) — Security and configuration hardening closure (`PLANNED`, gated on this decision) |
+| Baseline | Branch `rust-m4-auth`, HEAD `1887aa4c47bae1c31bd673167ceba26d8bf37115` |
+| Correction state | Corrected after independent review R-02/R-03/R-04/R-05 and re-review R-02/R-04/R-05 ([review](../../reviews/M6_OPS_OD_05_06_07_INDEPENDENT_REVIEW.md), [re-review](../../reviews/M6_OPS_OD_05_06_07_INDEPENDENT_REREVIEW.md)); both preserved as history |
+| Source of problem | [POST_M5_OWNER_DECISIONS.md](../POST_M5_OWNER_DECISIONS.md) M6-OD-05; static inspection of `router.rs`, `routes/ops.rs`, `main.rs`, `middleware.rs`, `pizzora-auth/src/bootstrap.rs`, `pizzora-config/src/lib.rs`, `outbox_crypto.rs`, `storage.rs`, `pizzora-workers/src/http.rs`, `pizzora-workers/src/main.rs`, and `infra/Dockerfile.rust` |
+
+> This package presents options and a recommendation. It grants no implementation scope, no behavior change, and no environment access. Implementation, if any, requires a separate scoped assignment with independent review.
+
+## 1. Problem statement
+
+Five security/configuration questions need an explicit owner policy before any production decision. Current behavior below is verified from source at the baseline HEAD.
+
+1. **CORS.** `router.rs:35-36` applies `CorsLayer::allow_origin(Any)` with explicit method and header lists. There is no production origin allowlist and no recorded decision on cross-origin credentials.
+2. **Metrics exposure — two listeners, not one.** The API serves unauthenticated `/metrics` via `metrics_scrape` (`routes/ops.rs:26`). Separately, the worker health server registers unauthenticated `/metrics` and `/health/worker` (`pizzora-workers/src/http.rs:92-96`) and binds to **`0.0.0.0:<WORKER_HEALTH_PORT>`** (`pizzora-workers/src/main.rs:64-73`, default port 8081). `infra/Dockerfile.rust:58-65` exposes both 8080 and 8081. Securing only the API route would leave the worker surface unchanged.
+3. **Bootstrap owner provisioning — repeat-invocation mutation.** Two paths exist: the one-shot CLI `--bootstrap-owner` (requires `OWNER_EMAIL`/`OWNER_PASSWORD`; `main.rs:87-119`, exits after invocation but has **no persisted one-shot/consumed guard**) and automatic provisioning whenever `BOOTSTRAP_OWNER_EMAIL` and `BOOTSTRAP_OWNER_PASSWORD` are non-empty (`main.rs:122-146`). Current `bootstrap.rs` semantics: a new email inserts a verified, active user; an **existing email updates `password_hash`, `full_name`, `phone`, `email_verified_at` (COALESCE), and sets `is_active = TRUE`**, and staff membership is **upserted to active OWNER** (`bootstrap.rs:58-114`). Repeat invocation therefore **resets the password hash, reactivates the account, and reasserts the OWNER role** — a credential-reset/reactivation/role-escalation surface, not idempotent provisioning.
+4. **Secret and configuration validation.** Production requires `JWT_SECRET` (≥32 chars, not in the disallowed list), outbox encryption configuration (`OUTBOX_EMAIL_KEY_CURRENT_ID`/`OUTBOX_EMAIL_KEYS`, dev defaults rejected in production), and all three Razorpay values (`RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`). Other families have environment-dependent defaults (SMTP, storage, Redis, startup migrations) whose production requirements are not decided.
+5. **Production configuration safety.** Current defaults materially differ by environment: `RUN_MIGRATIONS_ON_STARTUP` defaults to not-production, `REDIS_REQUIRED` defaults to false with a localhost URL default, SMTP defaults to localhost:1025 with STARTTLS false and optional credentials, and storage defaults to disabled in production. These need explicit owner choices, not deferred prose. The complete current variable inventory, with purpose/default/proposed requirement/forbidden values/contradiction handling/redaction, is in §2 D-05.5.
+
+## 2. Options and trade-offs
+
+### D-05.1 CORS origins and credentials
+
+| Option | Description | Trade-offs and acceptance path |
+|---|---|---|
+| **A (recommended)** | Explicit production origin allowlist with **no wildcard origin**; current explicit method/header lists retained; cross-origin **credentials disallowed by default** (re-enabled per origin only on a recorded client need). Development keeps a permissive local posture. | Stronger default posture. **Compatibility impact:** browser clients on other origins break unless added to the allowlist; the exact production origin list must come from the owner at decision time. Acceptance = **CORS-A** in §6. |
+| **B** | Keep `allow_origin(Any)` in every environment and record permissive CORS as **accepted risk** with compensating controls (JWT bearer usage, no cookies). | Zero client breakage. **Acceptance requires an explicit accepted-risk record plus a T03 task-contract amendment** (T03 §6 criterion 1 currently forbids wildcard in production), the compatibility effect, and an M6-OD-06/T08 limitation entry. Acceptance = **CORS-B**; without that amendment this option is not acceptable by construction. |
+| **C** | Restrict origins globally (including development) to one allowlist. | Simplest single policy; most disruptive to local tooling and testing workflows. Acceptance = **CORS-C** (same requirements as CORS-A plus the documented development restriction). |
+
+### D-05.2 Metrics authentication and network exposure (API **and** worker listeners)
+
+| Option | Description | Trade-offs and acceptance path |
+|---|---|---|
+| **A (recommended)** | **Restricted/private metrics exposure on both listeners**: the API `/metrics` route and the worker health server's `/metrics` are moved to loopback/private binding or placed behind scrape-only network controls; the worker's bind address (`0.0.0.0:<WORKER_HEALTH_PORT>`) is changed accordingly, with optional bearer-token protection if an external scrape path is unavoidable. | Removes the unauthenticated operational surface on both services. Requires a deployment/network decision recorded with M6-OD-07. **Scope/ownership requirement (R-02):** the worker listener files (`pizzora-workers/src/http.rs`, `pizzora-workers/src/main.rs`) lie outside T03's authoritative scope and T04's current scope, so this option additionally requires the explicit **T03/T04 scope amendment and synchronization** in §5 and **orchestrator-assigned exclusive serialized file ownership** — never "co-owned". Acceptance = **METRICS-A** with per-listener evidence. |
+| **B** | Keep both `/metrics` surfaces public on their application ports, document the exposure, and rely on network-level protection outside the application. | Simplest operationally; leaves metrics publicly reachable wherever the ports are exposed. **Acceptance requires an explicit accepted-risk record plus the T03 contract amendment** and the observability/deployment limitation. Acceptance = **METRICS-B**. |
+| **C** | Disable `/metrics` in production on both listeners. | Removes the exposure entirely but also removes the observability input M6-OD-06 depends on; the observability limitation must be recorded explicitly as part of this option. Acceptance = **METRICS-C** with that limitation. |
+
+### D-05.3 Bootstrap and initial administrator provisioning
+
+Current semantics are in §1 item 3. Options:
+
+| Option | Description | Trade-offs and acceptance path |
+|---|---|---|
+| **A (recommended)** | **One-shot bootstrap owner provisioning only.** In production, `BOOTSTRAP_OWNER_*` presence **fails startup fast** (or the env path is removed). The CLI remains the sole provisioning mechanism with **preconditions**: it runs only against a database with no existing owner account, or under an explicitly owner-authorized recovery mode. **Existing-account handling:** refuse to run when the email already exists unless that recovery mode is selected, so repeat invocation cannot silently reset the password hash, reactivate the account, or reassert the OWNER role. Credentials are securely injected and cleaned up after provisioning (variables unset, never persisted). | Deterministic, auditable provisioning with a technical guard rather than an operational "run once" instruction. Requires code changes and tests when implemented. Acceptance = **BOOT-A** including the positive/negative repeat-invocation tests. |
+| **B** | Keep both paths but gate `BOOTSTRAP_OWNER_*` to non-production environments only, with the CLI guarded as in A. | Same production posture as A; retains development convenience. Acceptance = **BOOT-B**. |
+| **C** | Keep current behavior everywhere, **explicitly accepting** that repeat invocation resets password hash, reactivates the account, and upserts OWNER membership. | Highest risk and only acceptable with an explicit accepted-risk record and tests that **demonstrate** the repeat-mutation behavior; existing accounts must not be described as unaffected. Acceptance = **BOOT-C** with that evidence. |
+
+**Required acceptance tests for BOOT-A/BOOT-B (positive and negative):** initial provisioning on a fresh database succeeds; a second invocation on the same email **fails or is a verified no-op with no password-hash, name, phone, verification, active-state, or role mutation**; an existing-email invocation outside recovery mode is refused; production startup with `BOOTSTRAP_OWNER_*` present fails fast; provisioning credentials are absent from logs, errors, and persisted artifacts afterward.
+
+### D-05.4 Secrets and configuration validation
+
+| Option | Description | Trade-offs and acceptance path |
+|---|---|---|
+| **A (recommended)** | **Production fail-fast secret validation with redaction** across every production-required family in §2 D-05.5's matrix: JWT secret, database credentials, outbox encryption keys, Razorpay values, SMTP credentials, and storage credentials where storage is enabled. Reject known-weak/placeholder values; test that no error, log line, or startup message contains a secret value. | Catches misconfiguration before traffic; redaction tests reduce leak risk. Acceptance = **SEC-A** with the redaction test list. |
+| **B** | Keep current per-variable checks and document coverage without new tests. | Minimal change; leaves unverified redaction gaps. Acceptance = **SEC-B** with the coverage gaps recorded as limitations. |
+| **C** | Introduce a central secret-store integration now. | Out of scope for this decision; adds an external dependency and architecture change requiring its own approval. |
+
+### D-05.5 Production configuration safety — complete variable-level secret-free matrix
+
+The complete proposed production matrix is presented **in this package**, at variable level with purpose, current default, proposed production requirement, forbidden values, contradiction handling, verification, and redaction status. Values are proposed for owner disposition, not approved. If the owner does not approve a matrix here, M6-OD-05 must be recorded as a **direction-only decision and T03 remains `PLANNED`** until a later matrix is approved — implementation may not start on direction alone.
+
+| Variable(s) | Purpose | Current default (source-verified) | Proposed production requirement | Forbidden values in production | Contradiction handling and verification | Redaction status |
+|---|---|---|---|---|---|---|
+| `PIZZORA_ENV` | Environment selector | `development` when missing (`lib.rs:63-70`) | **The production profile is selected only when `PIZZORA_ENV=production` exactly.** Any other value (including a missing variable, which currently defaults to development) means **this is not a production deployment** — production requirements do not apply and no production-readiness claim may be made. A deployment **intended** for production must therefore set `PIZZORA_ENV=production` explicitly; the proposed production profile fails closed otherwise (a non-production value is never accepted as production) | Accepting a missing or non-production value **as if it were production** | Missing or non-production value → development behavior per current source (documented, not an error **for non-production use only**); a production-intended deployment with anything other than exactly `production` is invalid and must be corrected before launch; config tests pin both outcomes | Not secret |
+| `PORT` | API HTTP port | 8080 (`lib.rs:72`) | Valid production port | Invalid port values | Parse failure → fail-fast | Not secret |
+| `SHUTDOWN_TIMEOUT_SECS` | Graceful shutdown timeout | 15 s (`lib.rs:73`) | Positive value; proposed unchanged | Zero/negative | Parse failure → fail-fast | Not secret |
+| `DATABASE_URL`, `DATABASE_USER`, `DATABASE_PASSWORD` | PostgreSQL connection | Normalized and validated (`lib.rs:75-94`) | Required, production-owned database | Blank or development-default password | Blank/default password → fail-fast (current); config tests | **Secret** (password and URL credentials redacted) |
+| `DATABASE_MAX_POOL_SIZE`, `DATABASE_MIN_CONNECTIONS`, `DATABASE_CONNECT_TIMEOUT_MS` | Pool sizing and connect timeout | 20 / 2 / 5000 ms (`lib.rs:96-99`) | Proposed unchanged unless owner amends | Min connections greater than max pool (clamped today) | Parse/clamp behavior verified by config tests | Not secret |
+| `RUN_MIGRATIONS_ON_STARTUP` | Startup migration toggle | Defaults to not-production (`lib.rs:100-102`) | **false in production**; migrations only via locked-handoff runbook | true in production | true in production → fail-fast (or explicit owner opt-in recorded); config tests | Not secret |
+| `REDIS_URL`, `REDIS_TIMEOUT_MS`, `REDIS_REQUIRED` | Redis connection and requirement | localhost:6379, 500 ms, required=false (`lib.rs:111-118`) | `REDIS_REQUIRED=true` in production with a production-owned Redis URL | Localhost Redis URL in production | Required + unavailable → startup fail-fast (current); config tests | **Secret** (URL credentials if present, redacted) |
+| `JWT_SECRET` | Token signing key | Required in production, ≥32 chars, disallowed placeholders rejected (`lib.rs:149-175`) | Required; unchanged | Dev default and listed placeholders | Missing/short/placeholder → fail-fast (current); redaction tests | **Secret** |
+| `JWT_ISSUER` | JWT issuer claim | `pizzora-api` (`lib.rs:179-184`) | Proposed unchanged | Empty value | Empty falls back to default; documented | Not secret |
+| `JWT_ACCESS_TTL_SECONDS` | Access-token TTL | 900 s (`lib.rs:185`) | Proposed unchanged unless owner amends | Non-positive values | Parse failure → fail-fast | Not secret |
+| `REFRESH_TOKEN_TTL_DAYS` | Refresh-token TTL | 30 days (`lib.rs:186`) | Proposed unchanged | Non-positive values | Parse failure → fail-fast | Not secret |
+| `WS_TICKET_TTL_SECONDS` | WebSocket ticket TTL | 30 s (`lib.rs:187`) | Proposed unchanged | Non-positive values | Parse failure → fail-fast | Not secret |
+| `OUTBOX_EMAIL_KEY_CURRENT_ID`, `OUTBOX_EMAIL_KEYS` | Outbox email encryption keys | Required in production (`outbox_crypto.rs:35-44`) | Required; rotation procedure documented | Dev key id and dev key material | Missing → fail-fast (current); redaction tests for key material | **Secret** |
+| `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` | Payment gateway credentials | All three required in production (`lib.rs:204-229`) | Required; **sandbox values only in staging** | Any sandbox/test key material in production | Empty → fail-fast (current); redaction tests | **Secret** |
+| `RAZORPAY_BASE_URL` | Gateway endpoint | `https://api.razorpay.com/v1` (`lib.rs:231-237`) | Unchanged in production; sandbox endpoint in staging | Sandbox endpoint in production | Endpoint policy verified by config tests | Not secret (URL) |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_STARTTLS` | Email delivery | Default localhost:1025, FROM `no-reply@pizzora.local`, STARTTLS false, optional credentials (`lib.rs:122-147`). **No email enablement toggle exists** | **Production email is mandatory** (authentication emails are required), so production requires a real `SMTP_HOST` and `SMTP_FROM` (localhost rejected), credentials when the server authenticates, and a recorded STARTTLS policy. **Mailpit only in staging** | Localhost/Mailpit endpoint in production | Mandatory email with missing/localhost host or missing FROM → fail-fast; config tests | **Secret** (`SMTP_PASSWORD`; username not secret) |
+| `S3_ENABLED` | Object-storage toggle | Disabled when false or unset in production (`storage.rs:45-67`) | Disabled unless explicitly enabled with all required fields | Partial storage configuration | Enabled with missing endpoint/bucket/keys → fail-fast; config tests | Not secret |
+| `S3_ENDPOINT`, `S3_BUCKET`, `S3_REGION`, `S3_ACCESS_KEY`, `S3_SECRET_KEY` | Storage endpoint/bucket/credentials | Required only when storage is enabled (`storage.rs:69-95`) | Required only when enabled; staging-only endpoints forbidden in production | Dev/staging endpoints in production | Enabled with missing values → fail-fast; redaction tests for secret key | **Secret** (`S3_SECRET_KEY`; other values not secret, documented without values) |
+| `S3_PUBLIC_URL` | Public URL for storage objects | **Optional**; when absent it is derived as `<endpoint>/<bucket>` (`storage.rs:209-216`); when present it must be a validated HTTP(S) URI | Optional; may be set only when storage is enabled; derived default is acceptable | Invalid URI values | Invalid URI → fail-fast; absence falls back to the derived default and is verified by config tests | Not secret |
+| `WORKER_HEALTH_PORT` | Worker health/metrics listener port | 8081 bound to `0.0.0.0` (`workers/main.rs:64-73`) | Private/loopback bind or scrape-only network control per METRICS option | Public unauthenticated bind in production under METRICS-A | Exposure without the selected restriction → deployment/test failure; listener tests | Not secret |
+| `WORKER_SEQUENCER_POLL_MS`, `WORKER_DISPATCHER_POLL_MS`, `WORKER_EXPIRY_SWEEP_MS`, `WORKER_RECONCILER_POLL_MS` | Worker loop poll intervals | 150 / 150 / 15000 / 30000 ms (`lib.rs:192-202`) | Proposed unchanged (these feed the M6-OD-06 T-03 staleness thresholds) | Non-positive values | Parse failure → fail-fast | Not secret |
+| `WORKER_MAX_ATTEMPTS`, `WORKER_BATCH_SIZE`, `WORKER_LEASE_SECONDS`, `WORKER_OUTBOX_RETENTION_DAYS` | Worker attempts, batching, lease, retention | 5 / 10 / 30 s / 7 days (`lib.rs:198-201`) | Proposed unchanged; batch/lease changes belong to T02/Phase 2, not this package | Non-positive values | Parse failure → fail-fast | Not secret |
+| `TRUSTED_PROXY_IPS` | Trusted proxy parsing for client IPs | Parsed at startup (`lib.rs:246-247`) | Required accurate proxy list when behind a load balancer; misconfiguration documented | Trusting arbitrary proxies in production | Proxy-trust misconfiguration → documented startup failure or rejected requests; config tests | Not secret |
+| `MAX_JSON_BODY_BYTES`, `MAX_WEBHOOK_BODY_BYTES`, `MAX_WS_FRAME_BYTES` | Request body and WebSocket frame limits | 262144 / 524288 / 65536 bytes (`lib.rs:248-250`) | Proposed unchanged unless owner selects lower limits | Zero/negative values | Parse failure → fail-fast | Not secret |
+| `RATE_LIMIT_ENABLED` | Rate-limit toggle | true (`lib.rs:251`) | Proposed true in production | Disabled in production without an accepted-risk record | Disabling requires an accepted-risk record; config tests | Not secret |
+| Fixed per-route rate limits (auth verify 15, auth reset 10, auth refresh 30, auth ws-ticket 30, checkout/payment 80, webhooks 120, ops 240, public 300, API default 240 per minute) | Route-group request quotas | Hard-coded values (`lib.rs:252-260`) | Proposed unchanged unless owner amends specific quotas | Disabled/zero quotas that would nullify the toggle | Quota changes are a separately recorded owner amendment; behavior tests | Not secret |
+| `RUST_LOG` | Tracing/log filtering for both binaries | `EnvFilter::try_from_default_env()` with fallback `info,sqlx::query=warn,tower_http=info`; the production image sets the same value (`infra/Dockerfile.rust:58-63`); production emits JSON logs, development compact (`api/main.rs:211-224`, `workers/main.rs:96-109`) | Proposed production: JSON structured logs at `info` (or an owner-selected level) with `sqlx::query=warn` so SQL statements and parameters are not logged; **invalid or unsafe directives** (for example `sqlx=trace`, `sqlx::query=debug`, or any directive that would emit SQL payloads, secrets, or personal data) are rejected or sanitized to the safe fallback with the rejection recorded | Unsafe directives such as `sqlx=trace`, `sqlx::query=debug`, or broad `trace` in production | Invalid directive currently falls back silently to the safe filter (current behavior); proposed production handling: unsafe directives fail fast or are sanitized with a startup test recording the rejection; redaction tests assert no SQL payloads, secrets, or personal data in emitted logs | Directive string itself is not secret; **log contents are treated as sensitive** and covered by redaction tests |
+| `OWNER_EMAIL`, `OWNER_PASSWORD` (CLI) | One-shot bootstrap credentials | Required **only for the `--bootstrap-owner` CLI invocation** (`main.rs:87-95`) | CLI-only provisioning per BOOT option; credentials cleaned up after provisioning | Persisted CLI credentials after provisioning | Missing for CLI → fail-fast; cleanup verified in tests | **Secret** (`OWNER_PASSWORD`; email not secret) |
+| `OWNER_NAME`, `OWNER_PHONE`, `OWNER_EMPLOYEE_CODE` (CLI) | Optional bootstrap profile fields | **Optional**: NAME defaults to "PIZZORA Owner", PHONE defaults to "9999999999", EMPLOYEE_CODE optional (`main.rs:96-106`) | Optional with current defaults; not required | — | Defaults verified by tests; not required variables | Not secret |
+| `BOOTSTRAP_OWNER_EMAIL`, `BOOTSTRAP_OWNER_PASSWORD`, `BOOTSTRAP_OWNER_NAME`, `BOOTSTRAP_OWNER_PHONE` | Env-var auto-provisioning | Auto-provisions whenever email and password are non-empty (`main.rs:122-146`) | **Forbidden in production** — presence fails startup fast (BOOT-A) | Any non-empty value in production | Presence in production → fail-fast; startup test | **Secret** (`BOOTSTRAP_OWNER_PASSWORD`; email/name/phone not secret) |
+
+## 3. Recommended option set
+
+**A across all five areas**, with B for CORS and metrics available only through the explicit accepted-risk-plus-amendment path:
+
+1. **CORS-A:** production origin allowlist, no wildcard origin, credentials off by default.
+2. **METRICS-A:** restricted/private metrics exposure on **both** API and worker listeners, with the scope amendment and exclusive serialized ownership in §5.
+3. **BOOT-A:** one-shot bootstrap owner provisioning only; production fail-fast on `BOOTSTRAP_OWNER_*`; existing-account refusal outside recovery mode; positive/negative repeat-invocation tests.
+4. **SEC-A:** production fail-fast secret validation with redaction tests and no secret values in logs/errors.
+5. **MATRIX:** the complete variable-level matrix in §2 D-05.5 approved row by row, with fail-fast on contradictory settings.
+
+## 4. Scope and exclusions
+
+- **In scope for this decision:** policy selection for the five areas, the proposed production matrix, and the compatibility posture recorded for each.
+- **Out of scope:** any code/config change, any client (Android/Kotlin/web) work, any production or shared-environment operation, any schema or migration change, any new authentication mechanism, any secret-store integration, Worker Phase 2, and committed-COD behavior.
+- **Compatibility notes:** CORS restriction is a **client-visible behavior change** for cross-origin callers; the owner must supply the exact production origin list or explicitly accept the current posture as recorded risk (which also requires the T03 §6 criterion 1 amendment). Metrics restriction changes operational access patterns on **both** listeners and must be coordinated with M6-OD-06 and M6-OD-07. Bootstrap changes affect **repeat-invocation behavior and account mutation semantics**, not merely provisioning mechanics; no statement that existing accounts are unaffected may be made without the proposed tests.
+
+## 5. Implementation consequences (if approved)
+
+1. A scoped assignment covering `router.rs` CORS configuration per environment; API metrics exposure in `routes/ops.rs`; bootstrap gating in `main.rs` and `pizzora-auth/src/bootstrap.rs`; configuration validation and redaction tests in `pizzora-config`; and the production matrix document.
+2. **Scope amendment and exclusive ownership (R-02 requirement):** the worker listener files — `pizzora-workers/src/http.rs` and `pizzora-workers/src/main.rs` — and the auth bootstrap file `pizzora-auth/src/bootstrap.rs` lie **outside T03's authoritative implementation scope** (API router/middleware/state and `pizzora-config`) and outside T04's current scope (worker metrics/http, not worker main or auth bootstrap). Any implementation touching them therefore requires, **before any task becomes `READY`**:
+   - an **explicit owner-approved T03 (and where relevant T04) scope amendment and synchronization** of those task documents and the dependency records to name these files; and
+   - **orchestrator-assigned exclusive, serialized file ownership** for each file (one active writer per file at a time). **"Co-owned" is not an acceptable ownership model** and is not used anywhere in this package.
+3. No new endpoints; no authentication-model change; no migration.
+4. Evidence required: CORS behavior tests; per-listener exposure tests; bootstrap positive/negative repeat-invocation tests; redaction and fail-fast tests for every production-required family; the complete production configuration inventory with no secret values; hermetic gates (fmt/Clippy/check/workspace); independent review; and a compatibility note for any client-visible change.
+5. Interactions: the config inventory feeds M6-OD-07 (staging environment inventory); the metrics policy constrains M6-OD-06 scrape design on both listeners; any permissive selection additionally requires the T03 contract amendment and an M6-OD-06/T08 limitation entry.
+
+## 6. Acceptance criteria — independent per-area, option-specific IDs
+
+Criteria are **independent per area and keyed by option ID**, so any mixed owner selection is coherent: no criterion bundles two areas, and no valid combination simultaneously requires and forbids the same behavior. **Direction-only approval leaves T03 `PLANNED`.**
+
+| Area | Option | Acceptance requirements |
+|---|---|---|
+| **CORS-A** | Restrict (recommended) | No wildcard origin in the production profile; owner-supplied origin list; CORS behavior tests pass; compatibility impact documented. |
+| **CORS-B** | Permissive accepted risk | Explicit accepted-risk record **and** the T03 §6 criterion 1 contract amendment recorded; compatibility effect documented; M6-OD-06/T08 limitation entry. Without these, this option is not acceptable. |
+| **CORS-C** | Global restrict | All CORS-A requirements plus the development restriction documented. |
+| **METRICS-A** | Restrict both listeners | Both listeners restricted per the selected mechanism with **per-listener acceptance evidence**; the §5 scope amendment and exclusive serialized ownership recorded before implementation; listener tests pass. |
+| **METRICS-B** | Public accepted risk | Explicit accepted-risk record **and** the T03 contract amendment; observability/deployment limitation documented. |
+| **METRICS-C** | Disable both in production | Both listeners disabled; the M6-OD-06/T08 observability limitation recorded. |
+| **BOOT-A** | One-shot CLI only (recommended) | Production `BOOTSTRAP_OWNER_*` presence fails startup fast; CLI preconditions enforced (fresh database or owner-authorized recovery mode); existing-email invocation outside recovery mode refused; **positive/negative repeat-invocation tests pass** (second run fails or is a verified no-op with no password-hash/name/phone/verification/active-state/role mutation); credential cleanup verified; no secret persistence in logs/errors/artifacts. |
+| **BOOT-B** | Dev-only env path + guarded CLI | All BOOT-A production requirements; the env path additionally demonstrated to be inert in production; the same repeat-invocation tests pass. |
+| **BOOT-C** | Current behavior accepted risk | Explicit accepted-risk record; tests **demonstrating** the repeat-mutation behavior (password reset, reactivation, OWNER upsert) are produced; existing accounts are **not** described as unaffected. |
+| **SEC-A** | Fail-fast + redaction (recommended) | Fail-fast validation for every production-required family in the matrix (JWT, database, outbox encryption, Razorpay, SMTP, storage when enabled); redaction tests pass for each secret-marked variable; no secret values in logs/errors/artifacts. |
+| **SEC-B** | Current checks only | Current per-variable checks documented; coverage gaps recorded explicitly as limitations for the T08 gate. |
+| **MATRIX** | Complete variable matrix | Every row in §2 D-05.5 has a recorded production requirement, forbidden values, contradiction handling, verification evidence, and redaction status; an incomplete matrix leaves T03 gated. |
+
+**Lifecycle:** independent review and the full verification lifecycle remain mandatory; no task becomes `READY` from this package.
+
+## 7. Current decision state
+
+**AWAITING OWNER.** This package is preparation only. No option is selected, no implementation is authorized, and M6-OPS-T03 remains `PLANNED` behind this gate.

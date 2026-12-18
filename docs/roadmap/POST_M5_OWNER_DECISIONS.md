@@ -71,35 +71,43 @@
 
 **Impact.** T02 implementation cannot start before this decision; the accepted single-consumer topology is preserved in all options.
 
+**Decision package (prepared 2026-12-17; independent final re-review ACCEPT 2026-12-18):** [M6-OD-04_WORKER_RELIABILITY.md](decisions/M6-OD-04_WORKER_RELIABILITY.md) — bounded supervisor lifecycle, concrete proposed-not-approved restart/backoff/storm policy, required/optional startup and terminal readiness, graceful drain with parent/child quiescence, duplicate-loop avoidance with explicit at-least-once external-effect limitations, configurable dispatcher concurrency through `pizzora-config`, and serialized T02/T04 shared-file ownership. Single-consumer topology is preserved; fencing, multi-instance operation, schema migration, Worker Phase 2, and committed-COD changes remain separately gated or excluded. Remains AWAITING OWNER.
+
 ## M6-OD-05 — Security/config policy (CORS, `/metrics`, limits, bootstrap)
 
-**Background.** The router currently uses `allow_origin(Any)`; `/metrics` is a public route; bootstrap-owner and SMTP fail-fast coverage is not evidenced at policy level ([POST_M5_TECHNICAL_ASSESSMENT.md](POST_M5_TECHNICAL_ASSESSMENT.md) §3 rows 10–11).
+**Background.** The router currently uses `allow_origin(Any)`. Two unauthenticated metrics surfaces exist: the API `/metrics` route and the worker health server's `/metrics`, which binds `0.0.0.0:<WORKER_HEALTH_PORT>` (Dockerfile exposes both ports). Bootstrap currently resets password hash, full name, phone, verification, and active state and upserts active OWNER membership when the email already exists; the CLI has no persisted one-shot guard, and `BOOTSTRAP_OWNER_*` re-provisions on every start where set. Production-required configuration families include JWT, outbox encryption, and all three Razorpay values; SMTP/storage/Redis/migration defaults differ by environment. ([POST_M5_TECHNICAL_ASSESSMENT.md](POST_M5_TECHNICAL_ASSESSMENT.md) §3 rows 10–11 plus current-source verification.)
 
-**Options.** (a) Approve explicit production CORS origins + restricted `/metrics` exposure + documented bootstrap policy (development posture may stay permissive); (b) approve partial policy; (c) keep current posture and record it as accepted risk.
+**Options.** (a) Approve explicit production CORS origins + restricted exposure on **both** metrics listeners + one-shot bootstrap provisioning with a repeat-invocation guard (development posture may stay permissive); (b) approve partial policy; (c) keep current posture and record it as accepted risk — **which also requires the T03 §6 criterion 1 contract amendment and the observability/T08 limitation entry**.
 
-**Recommendation.** (a), with the concrete origin list and `/metrics` restriction supplied by the owner at decision time.
+**Recommendation.** (a), with the concrete origin list and the exposure mechanism for both listeners supplied by the owner at decision time.
 
-**Impact.** Option (a) changes client-visible behavior for cross-origin callers; compatibility impact is part of the decision. Option (c) must be recorded explicitly to be legitimate.
+**Impact.** Option (a) changes client-visible behavior for cross-origin callers; compatibility impact is part of the decision. Option (c) must be recorded explicitly to be legitimate and requires the T03 contract amendment; acceptance is evaluated independently per area (CORS-A/B/C, METRICS-A/B/C, BOOT-A/B/C, SEC-A/B, MATRIX), so any mixed selection is coherent. Any implementation touching `pizzora-workers/src/http.rs`, `pizzora-workers/src/main.rs`, or `pizzora-auth/src/bootstrap.rs` additionally requires an explicit owner-approved T03/T04 scope amendment and orchestrator-assigned exclusive serialized file ownership — never "co-owned".
+
+**Decision package (prepared 2026-12-17; independent final re-review ACCEPT 2026-12-18):** [M6-OD-05_SECURITY_CONFIGURATION.md](decisions/M6-OD-05_SECURITY_CONFIGURATION.md) — options, trade-offs, recommendation, and independent per-area option-specific acceptance IDs for CORS origins/credentials, API **and worker** `/metrics` exposure, one-shot bootstrap provisioning with current repeat-mutation semantics documented and enforceable repeat tests, secret validation with redaction statuses, and the complete variable-level secret-free proposed production configuration matrix (purpose/default/proposed requirement/forbidden values/contradiction handling/redaction) including runtime, security, payment, proxy, body, WS, rate-limit, JWT, database, Redis, SMTP, storage, outbox, and CLI-optional `OWNER_*` semantics. Remains AWAITING OWNER.
 
 ## M6-OD-06 — Observability thresholds and alert policy
 
-**Background.** No alert thresholds, dashboards, or worker depth indicators exist; M6-OPS-T04 proposes an indicator/threshold catalog.
+**Background.** API and workers already expose outbox pending/dead-letter/unsequenced gauges, refunds pending (and failed on workers), high-water and last-sequence gauges, pool-state series, and per-loop health/heartbeat metrics. The gaps are **derived age/growth/rate indicators**, owner-approved alert thresholds/SLOs, dashboards, health/readiness semantic mapping (including degraded-readiness and startup-grace behavior), correlation-field consistency across services, and log-field sensitive-data policy (current `client_ip` and raw request paths). M6-OPS-T04 proposes an indicator/threshold catalog.
 
-**Options.** (a) Approve threshold catalog drafted by T04 (owner reviews before implementation); (b) supply owner-defined thresholds; (c) defer observability.
+**Options.** (a) Approve the **full selected** indicator-and-threshold catalog in the decision package before any implementation **including raw indicators** (a direction-only approval leaves T04 `PLANNED` and requires a later threshold decision); (b) supply owner-defined thresholds instead; (c) defer observability.
 
 **Recommendation.** (a).
 
-**Impact.** Without it, T04 can still implement raw indicators but no alerting; the T08 gate records the gap.
+**Impact.** Without the full selected catalog approval, **no T04 implementation is authorized, including raw indicators**; the T08 gate records the gap. The minimal option's indicator subset likewise requires owner approval before implementation.
+
+**Decision package (prepared 2026-12-17; independent final re-review ACCEPT 2026-12-18):** [M6-OD-06_OBSERVABILITY.md](decisions/M6-OD-06_OBSERVABILITY.md) — minimal versus expanded observability options against the actual existing series with the split lane sets (dispatched payment/refund/email/broadcast; dead-letter-marked email/broadcast only), concrete proposed-not-approved threshold/SLO catalog with computable sources (**mean** latency from the existing duration sum and request-count series with ratio-of-rates aggregation and no percentile claim, refunds-table reconciliation-age query, `pizzora_outbox_unsequenced_total`), distinct stale/degraded and hard-down/unhealthy readiness thresholds with explicit post-grace zero-heartbeat outcome and no-T02 equal weights, cardinality/sensitive-data reconciliation for existing labels and current `client_ip`/raw-path logs, and a default limited to worker/event/cycle correlation with the request-linkage gap recorded (optional owner-selected propagation contract with named API writers and scoped tests; persisted columns separately gated). Remains AWAITING OWNER.
 
 ## M6-OD-07 — Isolated staging environment authorization
 
-**Background.** T05 needs a separate, disposable, owner-authorized staging environment (own PostgreSQL/Redis/secrets, Mailpit, sandbox payments). No staging evidence exists today.
+**Background.** T05 needs a separate, disposable, owner-authorized staging environment (own PostgreSQL/Redis/secrets, Mailpit, sandbox payments). No staging evidence exists today. Hard predecessors are the T03 config inventory, T04 indicators, the T06 evidence matrix, and migration-strategy input for T07; a rollback drill must be worker-inclusive and matched-generation with forward-only schema handling and outbox/email compatibility or quarantine (architecture §9.3/§13).
 
-**Options.** (a) Authorize staging as described with an exclusive slot; (b) authorize a reduced rehearsal (build + smoke only, no payment sandbox); (c) decline staging.
+**Options.** (a) Authorize full staging as described with an exclusive slot; (b) authorize a **reduced rehearsal — build + smoke only (health endpoints, auth flow (non-payment), catalog read paths, worker loop activity, metrics scrape), no payment sandbox and no Mailpit**, with untested payment/email limitations and no migration or rollback rehearsal recorded as T08 limitations; (c) decline staging.
 
 **Recommendation.** (a) or (b); (c) leaves a permanent NO-GO input at the T08 gate.
 
-**Impact.** Boundary: loopback/disposable where applicable, no production access, no real money, verified cleanup by exact identity.
+**Impact.** Boundary: loopback/disposable where applicable, no production access, no real money, verified cleanup by exact identity. Hard predecessors are not weakened; any reduced-dependency path requires a separate owner-approved T05 dependency amendment, not an automatic fallback.
+
+**Decision package (prepared 2026-12-17; independent final re-review ACCEPT 2026-12-18):** [M6-OD-07_ISOLATED_STAGING.md](decisions/M6-OD-07_ISOLATED_STAGING.md) — full versus reduced isolated rehearsal options with one identical reduced definition (build + smoke only, no payment sandbox, no Mailpit), separate disposable staging PostgreSQL/Redis/secrets, sandbox payment provider and Mailpit qualified **full-option-only everywhere** (the reduced option uses neither and records both gaps), migration rehearsal on a fresh staging database, exact-HEAD provenance capture, worker-inclusive matched-generation rollback with forward-only schema handling, outbox/email quarantine or compatibility proof and explicit NO-GO criteria, and hard T03/T04/T06 predecessors preserved with any reduced-dependency alternative requiring a separate owner-approved T05 amendment. Remains AWAITING OWNER.
 
 ## M6-OD-08 — UD-06 shared-environment evidence path (owner/DBA)
 
@@ -150,6 +158,8 @@
 **Recommendation.** (a), to avoid duplicate scope; closure evidence produced by T01, status edit orchestrator-owned.
 
 **Impact.** If (b), M1-T03 could be prioritized before any M6-OPS approval; that is the owner's call and not inferred from this proposal.
+
+**Decision package (prepared 2026-12-17; independent final re-review ACCEPT 2026-12-18):** [M6-OD-12_M1_T03_CLOSURE_OPTIONS.md](decisions/M6-OD-12_M1_T03_CLOSURE_OPTIONS.md) — original M1-T03 acceptance criteria, exact T01 evidence from the 79-path/99-operation preparation baseline to the four added operations and final 82-path/103-operation parity, explicit operational error-envelope exceptions, and separate close-by-reference, standalone-prioritization, and leave-open options. Close-by-reference is recommended only after explicit owner acceptance; M1-T03 remains PLANNED and no automatic closure or new implementation is authorized. Remains AWAITING OWNER.
 
 ## M6-OD-13 — WebSocket contract representation — **APPROVED (W-C HYBRID) 2026-12-17**
 
