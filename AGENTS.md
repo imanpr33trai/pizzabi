@@ -40,6 +40,8 @@ If instructions or records conflict, stop the affected work, preserve all work a
 
 ### C.1 Orchestrator
 
+The orchestrator is the sole user-communication point. By default, it coordinates assignments, evidence, independent review, integration, and shared status/Git operations rather than personally performing the assigned implementation. Implementors own scoped work; independent reviewers verify it independently.
+
 The orchestrator owns:
 
 - Task selection within owner authorization, dependency checks, scoped assignments, and exclusive file-ownership allocation.
@@ -77,6 +79,7 @@ Every verdict must cite actionable evidence: severity, exact file/symbol or test
 
 Coordination is report-driven, not pane-driven.
 
+- When Herdr is available, it is the primary agent coordination environment. Reuse existing Herdr panes and agents rather than creating replacement topologies. After compaction or restart, rediscover live pane identities and responsibilities from current evidence and the orchestrator; historical pane mappings are not current facts. Never hardcode permanent pane mappings.
 - Agents proactively send concise inspection, milestone, blocker, and final reports directly through the orchestrator-configured channel. A report identifies the task, current evidence, changed files, commands/results, uncertainties, and next required gate.
 - The orchestrator must not continuously watch, poll, capture, or follow agent panes or terminal output. Terminal activity is not proof of progress, and terminal silence is not proof of idleness, blockage, or completion.
 - Do not create watchers, polling scripts, cron jobs, background monitors, or other monitoring infrastructure without an explicit owner request. A long-running authorized build or test is work execution, not permission to monitor agents.
@@ -115,12 +118,12 @@ Parallelize only genuinely independent work.
 - Serialize Cargo commands that contend for the same `rust/target` outputs or otherwise interfere. Independent source ownership alone does not make conflicting builds safe.
 - Grant live-database work an explicit exclusive slot. Implementation and independent-review live runs are separate serialized runs with separate preflight and cleanup evidence.
 - Use isolated worktrees only when needed and explicitly coordinated. Their creation does not isolate a shared Git index, shared branch, shared database, or external service, and it does not authorize deleting another worktree.
-- Do not spawn unnecessary agents, repeat assigned work, or create competing implementations. Prefer the smallest team that preserves independent review.
+- Do not spawn unnecessary agents, repeat assigned work, or create competing implementations. Prefer the smallest team that preserves independent review. Subagents or Task-style agents must not replace existing Herdr agents by default: allow them only through an explicit owner-approved exception, or when Herdr is genuinely unavailable and the owner approves the alternative. Every such delegation retains scoped ownership, direct reporting, and independent review.
 - Before integration, re-check current Git state and ownership because concurrent assignments may have changed the baseline.
 
 ## G. Git Rules
 
-Before any Git mutation, and at every task startup or recovery, discover the actual repository root, branch, HEAD, working-tree status, and worktrees. Inspect remotes and divergence before integration or push. Do not trust a saved snapshot or prior report as current state.
+Before any Git mutation, and at every task startup or recovery, discover the actual repository root, branch, HEAD, working-tree status, and worktrees. Inspect remotes and divergence before integration or push. Do not trust a saved snapshot or prior report as current state. Recovery after compaction or restart also requires reconciling the current scoped assignment, completed milestones, and live identities. Confirm that no existing assignment is duplicated; do not replace topology or replay remembered work blindly.
 
 - Preserve user work, concurrent agent work, untracked files, task branches, and all existing worktrees. In particular, never modify, stage, delete, or commit the untracked Android schema as part of Rust work.
 - Follow existing task-branch and commit conventions only when they fit the assigned scope. History includes task branches such as `m5-q1-impl` and `ud10-quote-identity`, and subjects such as `docs(...):`, `feat(api):`, `fix(rust):`, and `test(api):`; these are examples, not authorization to create a branch or commit.

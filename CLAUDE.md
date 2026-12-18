@@ -12,8 +12,9 @@ At the beginning of a session, after compaction or restart, and before resuming 
 2. Restate the current owner assignment internally: authorized outcome, exact write files, allowed read-only inspection, prohibited operations, verification requirements, and reporting channel. Do not substitute a remembered or inferred scope.
 3. Follow `docs/roadmap/README.md`: inspect the current project status, task index, next-task recommendation, selected individual task document, and applicable owner/architecture decisions when the assignment concerns roadmap work.
 4. Inspect actual repository root, branch, HEAD, working-tree status, and worktrees. Before integration or publication, also inspect remotes and divergence. Treat all pre-existing tracked and untracked work as owned by someone else until evidence establishes otherwise.
-5. Confirm exclusive file ownership and active constraints with the orchestrator when the assignment does not already make them unambiguous. Do not infer ownership from having read or most recently edited a file.
-6. Establish the applicable gates from `AGENTS.md` §E. Documentation-only work still requires source/config inspection, complete document re-reads, path/command checks, Markdown/diff validation, and independent review; it does not require application builds, application tests, or database access.
+5. When Herdr is available, reuse its existing panes and agents. After compaction or restart, rediscover live pane identities and responsibilities through the orchestrator rather than relying on remembered mappings or replacing topology.
+6. Confirm exclusive file ownership and active constraints with the orchestrator when the assignment does not already make them unambiguous. Do not infer ownership from having read or most recently edited a file.
+7. Establish the applicable gates from `AGENTS.md` §E. Documentation-only work still requires source/config inspection, complete document re-reads, path/command checks, Markdown/diff validation, and independent review; it does not require application builds, application tests, or database access.
 
 If direct reporting is configured, send an inspection or milestone report before substantial editing and whenever a blocker or scope conflict appears.
 
@@ -32,7 +33,7 @@ Use only tools actually exposed in the current session and follow their schemas.
 | Git | Run read-only Git inspection through the authorized shell first. Stage only explicit assigned paths and inspect diffs before any authorized commit. All mutations and remote operations remain subject to `AGENTS.md` §G and orchestrator ownership. |
 | Tests and checks | Use the exact applicable commands in `AGENTS.md` §H from `rust/`; use document-only checks for a document-only task. Observe actual exit status and output. Do not invent scripts, wrappers, test totals, or a successful result. |
 | Exploration | Use available read-only exploration tools for bounded questions. Do not recursively explore the entire repository when a task document and targeted search can answer the question. |
-| Subagents | Use `subagent`, `Task`, or the exposed delegation mechanism only when the orchestrator permits delegation. Give a bounded read-only or exclusively owned write scope and require direct evidence. A subagent inherits no unspoken authorization. |
+| Subagents | Do not replace existing Herdr agents with `subagent`, `Task`, or an exposed delegation mechanism by default. Allow that alternative only through an explicit owner-approved exception, or when Herdr is genuinely unavailable and the owner approves the fallback. Give a bounded read-only or exclusively owned write scope and require direct evidence and independent review. A subagent inherits no unspoken authorization. |
 | Permission-sensitive actions | Use `question`, Claude Code's user-prompt mechanism, or the orchestrator channel to resolve missing authorization. A denial, unavailable tool, or ambiguous approval is a stop condition, not an invitation to try another route. |
 
 Do not assume browser, database, terminal-pane, remote-host, background-process, scheduling, package-installation, or monitoring capabilities merely because they exist in another environment. Do not answer an unfamiliar permission dialog or expose credentials to make a tool work.
@@ -50,7 +51,7 @@ Keep context proportional to the assignment:
 
 ## 4. Delegation and Independent Verification
 
-Delegation does not transfer the orchestrator's responsibilities or remove independent review.
+Delegation does not transfer the orchestrator's responsibilities or remove independent review. The orchestrator is the sole user-communication point and, by default, coordinates rather than personally performing assigned implementation. Implementors own scoped work; independent reviewers verify it independently.
 
 - Delegate only independent, necessary work. Assign at most one active writer to each file and serialize shared files, Git state, integration, builds that contend for outputs, and live resources.
 - Give each subagent the minimum context and exact boundaries it needs, including prohibited operations and direct reporting requirements. Do not ask it to discover its own authorization.
@@ -70,7 +71,7 @@ Follow `AGENTS.md` §D and use only the orchestrator-configured direct channel a
 
 ## 6. Recovery After Interruption or Context Loss
 
-Recovery is state reconciliation, not automatic replay.
+Recovery is state reconciliation, not automatic replay. After compaction or restart, rediscover live Herdr pane identities and responsibilities through the orchestrator and confirm that no existing assignment is duplicated before resuming.
 
 1. Re-read `AGENTS.md`, this file, the explicit assignment, and the selected task/decision records. Identify the last confirmed milestone from your own reports and durable evidence, not from assumptions about prior terminal activity.
 2. Inspect current branch, HEAD, status, worktrees, and the exact owned-file diffs. Concurrent work may have advanced the baseline; never restore an older remembered version over it.
