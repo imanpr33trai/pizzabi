@@ -1,10 +1,10 @@
-# Post-M5 Owner Decision Register — Proposed M6-OPS (ALL DECISIONS AWAITING OWNER)
+# Post-M5 Owner Decision Register — Proposed M6-OPS
 
 | Field | Value |
 |---|---|
 | Date | 2026-12-16 |
 | Baseline | Branch `rust-m4-auth`, HEAD `ada8dd348a8445218a58b0e948cea3336905bfe1` |
-| Status | **Decision register.** M6-OD-02 and M6-OD-03 are **APPROVED WITH AMENDMENTS (owner, 2026-12-16)**; **M6-OD-13 and M6-OD-14 are APPROVED (owner, 2026-12-17)** — T01 implementation strategy only. All other entries remain AWAITING OWNER DECISION — nothing unapproved here is inferred or self-granted. |
+| Status | **Decision register.** M6-OD-02 and M6-OD-03 are **APPROVED WITH AMENDMENTS (owner, 2026-12-16)**; **M6-OD-13 and M6-OD-14 are APPROVED (owner, 2026-12-17)** — T01 implementation strategy only; **M6-OD-04 is APPROVED (owner, 2026-12-18)** — bounded supervisor architecture only, with implementation still separately assigned. All other entries remain AWAITING OWNER DECISION — nothing unapproved here is inferred or self-granted. |
 | Precedence note | This register supports [M1-T08](tasks/M1-T08.md) (owner-decision umbrella) and [BLOCKED.md](BLOCKED.md); it does not replace them and edits no status records. |
 | Companion documents | [NEXT_MILESTONE_PROPOSAL.md](NEXT_MILESTONE_PROPOSAL.md) · [NEXT_MILESTONE_TASK_BREAKDOWN.md](NEXT_MILESTONE_TASK_BREAKDOWN.md) · [NEXT_MILESTONE_DEPENDENCIES.md](NEXT_MILESTONE_DEPENDENCIES.md) · [POST_M5_TECHNICAL_ASSESSMENT.md](POST_M5_TECHNICAL_ASSESSMENT.md) |
 
@@ -17,7 +17,7 @@
 | M6-OD-01 | Broader M5 exit/owner acceptance | M6-OPS-T08 gate input | AWAITING OWNER |
 | M6-OD-02 | M6-OPS milestone approval and roadmap registration | All M6-OPS tasks | **APPROVED WITH AMENDMENTS 2026-12-16** |
 | M6-OD-03 | Per-task scope approval (T01–T08, incl. residual verification dimensions) | T02–T06 specifics | **APPROVED WITH AMENDMENTS 2026-12-16** |
-| M6-OD-04 | Worker supervisor architecture (+ any lease-fencing migration) | M6-OPS-T02 implementation | AWAITING OWNER |
+| M6-OD-04 | Worker supervisor architecture (+ any lease-fencing migration) | M6-OPS-T02 implementation | **APPROVED 2026-12-18 (bounded supervisor; implementation separately assigned; no fencing/migration)** |
 | M6-OD-05 | Security/config policy (CORS, `/metrics`, limits, bootstrap) | M6-OPS-T03 | AWAITING OWNER |
 | M6-OD-06 | Observability thresholds and alert policy | M6-OPS-T04 | AWAITING OWNER |
 | M6-OD-07 | Isolated staging environment authorization | M6-OPS-T05 | AWAITING OWNER |
@@ -61,7 +61,9 @@
 
 **Recorded decision (owner, 2026-12-16).** All eight tasks are approved **as structure with amendments**: [M6-OPS-T01](tasks/M6-OPS-T01.md) and [M6-OPS-T06](tasks/M6-OPS-T06.md) are `READY` for their authorized scopes only — T01: detailed requirements/specification and implementation preparation (exact acceptance criteria established in the task document; implementation not started; does not require M6-OD-12; M1-T03 closure/status remains a separate orchestrator/owner action after evidence); T06: residual payment/order/worker operational evidence matrix and implementation preparation only (no new test implementation in this registration; committed-COD behavior and Worker Phase 2 explicitly excluded; completed M5 evidence not reopened). T02–T05 remain `PLANNED` behind M6-OD-04/05/06/07; T07/T08 remain `BLOCKED` on M6-OD-08/09. No task other than T01/T06 is `READY`, and none may become `READY` until its authorization and prerequisites are satisfied.
 
-## M6-OD-04 — Worker supervisor architecture (+ any lease-fencing migration)
+## M6-OD-04 — Worker supervisor architecture (+ any lease-fencing migration) — **APPROVED (BOUNDED SUPERVISOR) 2026-12-18**
+
+**Status: APPROVED (owner, 2026-12-18) for the recommended bounded supervisor architecture only. Prior AWAITING OWNER status, options, recommendation, and independently reviewed package content are preserved below as request-time history.**
 
 **Background.** Workers spawn four loops with drain but no restart/backoff/fencing policy ([POST_M5_TECHNICAL_ASSESSMENT.md](POST_M5_TECHNICAL_ASSESSMENT.md) §3 rows 6–7). A supervisor contract is proposed in M6-OPS-T02; lease fencing would additionally require an additive migration beyond immutable `0001`–`0012`.
 
@@ -71,7 +73,9 @@
 
 **Impact.** T02 implementation cannot start before this decision; the accepted single-consumer topology is preserved in all options.
 
-**Decision package (prepared 2026-12-17; independent final re-review ACCEPT 2026-12-18):** [M6-OD-04_WORKER_RELIABILITY.md](decisions/M6-OD-04_WORKER_RELIABILITY.md) — bounded supervisor lifecycle, concrete proposed-not-approved restart/backoff/storm policy, required/optional startup and terminal readiness, graceful drain with parent/child quiescence, duplicate-loop avoidance with explicit at-least-once external-effect limitations, configurable dispatcher concurrency through `pizzora-config`, and serialized T02/T04 shared-file ownership. Single-consumer topology is preserved; fencing, multi-instance operation, schema migration, Worker Phase 2, and committed-COD changes remain separately gated or excluded. Remains AWAITING OWNER.
+**Decision package (prepared 2026-12-17; independent final re-review ACCEPT 2026-12-18):** [M6-OD-04_WORKER_RELIABILITY.md](decisions/M6-OD-04_WORKER_RELIABILITY.md) — bounded supervisor lifecycle, concrete proposed-not-approved restart/backoff/storm policy, required/optional startup and terminal readiness, graceful drain with parent/child quiescence, duplicate-loop avoidance with explicit at-least-once external-effect limitations, configurable dispatcher concurrency through `pizzora-config`, and serialized T02/T04 shared-file ownership. Single-consumer topology is preserved; fencing, multi-instance operation, schema migration, Worker Phase 2, and committed-COD changes remain separately gated or excluded. The package was AWAITING OWNER at independent final review.
+
+**Recorded decision (owner, 2026-12-18).** **M6-OD-04 APPROVED — recommended bounded supervisor architecture.** The owner selected **“Approve bounded supervisor (Recommended)”**. The approved design policy comprises the package's recommended lifecycle and `STARTING`/terminal readiness; third-consecutive-ordinary-error replacement after parent/child quiescence; backoff `2,4,8,16,32,64,128,256,300,300…` seconds with the five-start/60-second per-loop storm circuit and no automatic restart after `FATAL`; detection-only normal-operation hang handling; required sequencer/dispatcher and optional expiry/reconciler classification; structured drain with deadline abort-and-join to `FATAL`; `WORKER_DISPATCH_CONCURRENCY` default 4 and clamp `1..=16` through `pizzora-config`; and duplicate-loop avoidance with at-least-once external-effect limitations. Single-consumer topology is preserved. Fencing, multi-instance orchestration, schema migration, Worker Expiry Phase 2, committed-COD changes, and environment access are not approved. **T02 remains `PLANNED`** and requires a separate scoped implementation assignment, exact exclusive file ownership with serialized T02/T04 shared files, verification, and independent review.
 
 ## M6-OD-05 — Security/config policy (CORS, `/metrics`, limits, bootstrap)
 

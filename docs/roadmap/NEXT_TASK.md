@@ -1,12 +1,13 @@
 # Next Recommended Task
 
-## Current follow-up after M6-OPS-T01 completion (2026-12-17)
+## Current follow-up after M6-OD-04 architecture approval (2026-12-18)
 
-**Status:** [M6-OPS](milestones/M6-OPS.md) is **approved with amendments** as the active development milestone (owner decisions M6-OD-02/M6-OD-03 in [POST_M5_OWNER_DECISIONS.md](POST_M5_OWNER_DECISIONS.md)); the owner approved **M6-OD-13 (W-C HYBRID)** and **M6-OD-14 (IN-PLACE EXTENSION)** on 2026-12-17, and **T01's implementation is now complete and integrated at `8540b5d`**. M6-OPS is 2/8 completed, 0 ready, 4 planned, 2 blocked; the milestone remains distinct from any production deployment authorization, and no production-readiness claim is made.
+**Status:** [M6-OPS](milestones/M6-OPS.md) is **approved with amendments** as the active development milestone (owner decisions M6-OD-02/M6-OD-03 in [POST_M5_OWNER_DECISIONS.md](POST_M5_OWNER_DECISIONS.md)); the owner approved **M6-OD-13 (W-C HYBRID)** and **M6-OD-14 (IN-PLACE EXTENSION)** on 2026-12-17, and **T01's implementation is now complete and integrated at `8540b5d`**. **M6-OD-04 bounded supervisor architecture was approved on 2026-12-18**, but T02 remains `PLANNED` until a separate scoped implementation assignment. M6-OPS is 2/8 completed, 0 ready, 4 planned, 2 blocked; the milestone remains distinct from any production deployment authorization, and no production-readiness claim is made.
 
-**Recommended next work — no M6-OPS implementation without further owner decisions.** All remaining work is gated:
+**Recommended next work — no M6-OPS implementation without task-specific scoped assignments and remaining owner decisions.** M6-OD-04 design approval does not start T02; all remaining work is gated:
 
-- **M6-OD-04 (worker supervisor architecture) → [M6-OPS-T02](tasks/M6-OPS-T02.md), M6-OD-05 (security/config policy) → [M6-OPS-T03](tasks/M6-OPS-T03.md), M6-OD-06 (observability thresholds/alert policy) → [M6-OPS-T04](tasks/M6-OPS-T04.md), M6-OD-07 (isolated staging authorization) → [M6-OPS-T05](tasks/M6-OPS-T05.md):** all remain `PLANNED`; no implementation.
+- **M6-OD-04 (worker supervisor architecture) → [M6-OPS-T02](tasks/M6-OPS-T02.md):** **APPROVED 2026-12-18** for the bounded supervisor design only. T02 remains `PLANNED`; no implementation without a separate scoped assignment and exact exclusive file ownership.
+- **M6-OD-05 (security/config policy) → [M6-OPS-T03](tasks/M6-OPS-T03.md), M6-OD-06 (observability thresholds/alert policy) → [M6-OPS-T04](tasks/M6-OPS-T04.md), M6-OD-07 (isolated staging authorization) → [M6-OPS-T05](tasks/M6-OPS-T05.md):** all remain `PLANNED`; no implementation or environment execution.
 - **M6-OD-08 (UD-06 owner/DBA evidence/declaration) → [M6-OPS-T07](tasks/M6-OPS-T07.md)** and **M6-OD-09 (cutover authorization boundary) → [M6-OPS-T08](tasks/M6-OPS-T08.md):** both remain `BLOCKED`.
 - **M6-OD-10 (committed-COD treatment)** and **M6-OD-11 (Worker Expiry Phase 2)** remain exclusions, not work items.
 - **M6-OD-12 (M1-T03 absorption/closure disposition):** M1-T03 remains `PLANNED` even though T01's global contract evidence is complete — its status change remains an orchestrator/owner action. Evidence note: [M6_OPS_T01_M1_T03_CLOSURE_EVIDENCE.md](../reviews/M6_OPS_T01_M1_T03_CLOSURE_EVIDENCE.md).
@@ -19,7 +20,7 @@
 **Explicitly gated (do not start without the orchestrator's scoped assignment):**
 
 - [M6-OPS-T01](tasks/M6-OPS-T01.md) — `COMPLETED` for its full authorized scope at `8540b5d`; no further implementation work remains for this task. M1-T03 closure/status remains a separate orchestrator/owner action (M6-OD-12).
-- [M6-OPS-T02](tasks/M6-OPS-T02.md) — `PLANNED`, gated on M6-OD-04 (worker supervisor architecture); no implementation.
+- [M6-OPS-T02](tasks/M6-OPS-T02.md) — `PLANNED`; M6-OD-04 bounded supervisor architecture approved 2026-12-18, but no implementation without a separate scoped assignment and serialized T02/T04 shared-file ownership.
 - [M6-OPS-T03](tasks/M6-OPS-T03.md) — `PLANNED`, gated on M6-OD-05 (security/config policy); no implementation.
 - [M6-OPS-T04](tasks/M6-OPS-T04.md) — `PLANNED`, gated on M6-OD-06 (observability threshold/alert decision); no implementation.
 - [M6-OPS-T05](tasks/M6-OPS-T05.md) — `PLANNED`, gated on M6-OD-07 (isolated staging authorization); no environment execution.

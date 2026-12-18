@@ -4,11 +4,11 @@
 |---|---|
 | Task ID | M6-OPS-T02 |
 | Milestone | [M6-OPS](../milestones/M6-OPS.md) |
-| Status | **PLANNED** — gated; no implementation |
+| Status | **PLANNED** — M6-OD-04 architecture approved; no implementation assignment |
 | Priority | HIGH |
 | Complexity | **L/XL** |
-| Authorization / gate | Structure approved (M6-OD-02/03); **implementation gated on M6-OD-04** worker supervisor architecture decision; any lease-fencing migration separately gated |
-| Dependencies | M6-OD-04 before implementation; T04 may consume the resulting health contract |
+| Authorization / gate | Structure approved (M6-OD-02/03); **M6-OD-04 bounded supervisor architecture APPROVED 2026-12-18**; implementation still requires a separate scoped assignment; no fencing or migration authorized |
+| Dependencies | M6-OD-04 design gate satisfied; separate implementation assignment and exact file ownership required; T04 may consume the resulting health contract with serialized shared-file ownership |
 
 ## 1. Problem
 
@@ -31,12 +31,12 @@ Bounded self-recovery and explicit degraded states prevent silent stalls before 
 
 ## 4. Implementation scope (post-gate)
 
-`rust/crates/pizzora-workers/src/*` only, per the approved design; no other crates unless the design decision names them. Until M6-OD-04 lands: design/policy work only.
+The approved [M6-OD-04 design](../decisions/M6-OD-04_WORKER_RELIABILITY.md) names `rust/crates/pizzora-config/src/lib.rs` and bounded `rust/crates/pizzora-workers` source/test areas. No implementation is authorized until a separate scoped assignment establishes exact exclusive ownership, including serialized T02/T04 ownership of shared worker `metrics.rs` and `http.rs`. No other crate, schema, migration, fencing, or environment scope is authorized.
 
 ## 5. Dependencies
 
-- M6-OD-04 (hard gate for implementation; migration authorization separate).
-- Parallel-safe with T01/T03/T06; T04 aligns to its health contract when available.
+- M6-OD-04 bounded supervisor design approved 2026-12-18; a separate scoped implementation assignment remains mandatory, and migration/fencing authorization remains separate.
+- Parallel-safe with T01/T03/T06 only for genuinely disjoint work; T04 aligns to the health contract when available and shares worker `metrics.rs`/`http.rs` only through exclusive serialized assignments.
 
 ## 6. Acceptance criteria (for the future implementation scope)
 
@@ -60,11 +60,11 @@ Design decision record (when assigned); worker runtime notes; readiness-semantic
 
 ## 10. Explicit exclusions
 
-No implementation before M6-OD-04; no schema migration or lease-fencing change without separate authorization; no second consumer authority; no Worker Phase 2; no shared-environment or production access; no unrelated runtime redesign.
+No implementation without a separate scoped assignment following the approved M6-OD-04 design; no schema migration or lease-fencing change without separate authorization; no second consumer authority; no Worker Phase 2; no shared-environment or production access; no unrelated runtime redesign.
 
 ## 11. Authorization and gate
 
-`PLANNED`. The owner approved the task as structure (M6-OD-02/03, 2026-12-16) but retained the individual gate: implementation cannot start until M6-OD-04 (worker supervisor architecture) is recorded. No implementation has started.
+`PLANNED`. The owner approved the task as structure (M6-OD-02/03, 2026-12-16) and approved the M6-OD-04 bounded supervisor architecture on 2026-12-18. That decision approves design policy only; implementation cannot start until a separate scoped assignment establishes exact files, exclusive ownership, verification, and independent review. No implementation has started.
 
 ## 12. Related documents
 
@@ -76,3 +76,4 @@ No implementation before M6-OD-04; no schema migration or lease-fencing change w
 |---|---|---|
 | 2026-12-16 | Proposed `PLANNED` | Owner-approved planning pass |
 | 2026-12-16 | Registered **`PLANNED`** | Approved as structure (M6-OD-02/03); implementation gated on M6-OD-04; no implementation started |
+| 2026-12-18 | **`PLANNED` — unchanged** | [M6-OD-04 bounded supervisor architecture approved](../decisions/M6-OD-04_WORKER_RELIABILITY.md); design gate satisfied, but no implementation begins without a separate scoped assignment; no fencing, migration, or environment access authorized |

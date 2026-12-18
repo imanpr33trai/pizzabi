@@ -3,12 +3,12 @@
 | Field | Value |
 |---|---|
 | Decision ID | **M6-OD-04** |
-| Status | **AWAITING OWNER** — decision preparation only; nothing here is approved or implemented |
+| Status | **APPROVED (owner, 2026-12-18) — bounded supervisor architecture only; no implementation authorized** |
 | Related task | [M6-OPS-T02](../tasks/M6-OPS-T02.md) — Worker runtime reliability and supervisor contract (`PLANNED`, gated on this decision) |
 | Baseline | Branch `rust-m4-auth`, HEAD `1887aa4c47bae1c31bd673167ceba26d8bf37115`; remote ref `refs/heads/rust-m4-auth` matched |
 | Evidence sources | Current `runtime.rs`, `sequencer.rs`, `dispatcher.rs`, `expiry_sweep.rs`, `reconciler.rs`, `metrics.rs`, `http.rs`, `main.rs`, `pizzora-config/src/lib.rs`, `pizzora-db/src/outbox.rs`, `pizzora-payments/src/outbox_dispatch.rs`, and `rust/crates/pizzora-workers/tests/pg18_workers.rs` |
 
-> This package presents options and a recommendation. It grants no implementation scope, no behavior change, and no environment access. Implementation, if any, requires a separate scoped assignment with independent review and the full verification lifecycle. All values, state names, thresholds, backoff values, and policies below remain proposed-not-approved until the owner records them.
+> This package preserves the options and recommendation reviewed before the owner decision. On 2026-12-18 the owner approved the recommended bounded supervisor architecture, including its concrete lifecycle, backoff/storm, readiness, drain, and concurrency proposals as **design policy**. Unselected alternatives remain unapproved. This decision grants no implementation scope, behavior change, or environment access; implementation requires a separate scoped assignment with independent review and the full verification lifecycle.
 
 ## 1. Problem statement
 
@@ -250,6 +250,8 @@ Only `pizzora-config` and `pizzora-workers` are named for this future implementa
 - **M6-OPS-T08:** may record residual limitations; it does not gain production-readiness or cutover authorization.
 - **D-02 / Worker Phase 2:** remains separate and unauthorized.
 
-## 9. Current decision state
+## 9. Recorded owner decision and current state
 
-**AWAITING OWNER.** This is a decision-preparation package only. No option is selected, no implementation is authorized, and M6-OPS-T02 remains `PLANNED` behind this gate.
+**APPROVED (owner, 2026-12-18) — recommended bounded supervisor architecture.** The owner selected **“Approve bounded supervisor (Recommended)”** after independent final re-review ACCEPT. This approves the recommended D-04.1 through D-04.7 design policy: explicit lifecycle and `STARTING`/terminal readiness; third-consecutive-ordinary-error replacement; the `2,4,8,16,32,64,128,256,300,300…` second backoff schedule with the per-loop five-start/60-second storm circuit and `FATAL` behavior; detection-only normal-operation hang handling; required sequencer/dispatcher and optional expiry/reconciler classification; structured drain with deadline abort-and-join to `FATAL`; dispatcher concurrency default 4 with clamp `1..=16` owned by `pizzora-config`; and duplicate-loop avoidance with explicit at-least-once external-effect limitations.
+
+The request-time **AWAITING OWNER** state and all unselected alternatives are preserved above as history. Single-consumer topology remains mandatory. This approval does **not** authorize implementation, fencing, multi-instance operation, schema migration, Worker Expiry Phase 2, committed-COD changes, or any environment access. **M6-OPS-T02 remains `PLANNED`** and requires a separate scoped implementation assignment, exact exclusive file ownership (including serialized T02/T04 shared files), focused and regression verification, and independent review before any integration.

@@ -1,6 +1,6 @@
 # M6-OPS — Rust Production Readiness and Controlled Cutover Preparation
 
-**Status: APPROVED WITH AMENDMENTS as the active development milestone on 2026-12-16 (owner decisions M6-OD-02/M6-OD-03). No implementation has started. This milestone is distinct from any production deployment or cutover authorization.**
+**Status: APPROVED WITH AMENDMENTS as the active development milestone on 2026-12-16 (owner decisions M6-OD-02/M6-OD-03). T01 implementation is complete; T02 implementation has not started. This milestone is distinct from any production deployment or cutover authorization.**
 
 > M6-OPS is a new Rust-roadmap milestone registered in [TASK_INDEX.md](../TASK_INDEX.md). It is **not** the legacy HTML "M6" record visible in [PROJECT_STATUS.md](../PROJECT_STATUS.md); that legacy record is preserved untouched.
 
@@ -15,9 +15,9 @@ Recorded in [POST_M5_OWNER_DECISIONS.md](../POST_M5_OWNER_DECISIONS.md) (M6-OD-0
 - The owner approved M6-OPS **with amendments** as the next development milestone and authorized milestone registration and roadmap updates. M5 completion and history are preserved untouched.
 - All eight tasks are approved **as structure**; the orchestrator retains individual authorization/dependency gates per task.
 - At registration, T01 and T06 were `READY` for their authorized task scopes only (detailed requirements/specification and implementation preparation for T01; residual evidence matrix and implementation preparation for T06). T01's authorized preparation scope has since completed and independently accepted as-is; T06 completed its authorized evidence-matrix scope. Implementation itself has not started for either.
-- T02–T05 remain `PLANNED` behind their respective owner gates (M6-OD-04/05/06/07). **T01's implementation gates M6-OD-13 and M6-OD-14 were approved by the owner on 2026-12-17**, so T01 is `READY` for implementation execution — which still requires a separate scoped assignment with independent review and the full lifecycle. T07 remains `BLOCKED` on M6-OD-08 (UD-06 owner/DBA evidence). T08 remains `BLOCKED` on M6-OD-09 (cutover authorization boundary).
+- T02–T05 remain `PLANNED`. **M6-OD-04 was approved on 2026-12-18 for the bounded supervisor architecture only**; T02 still requires a separate scoped implementation assignment and remains unchanged. T03–T05 remain behind M6-OD-05/06/07. **T01's implementation gates M6-OD-13 and M6-OD-14 were approved by the owner on 2026-12-17**, so T01 was made `READY` for implementation execution at that historical gate; its full authorized scope is now completed in the task table. T07 remains `BLOCKED` on M6-OD-08 (UD-06 owner/DBA evidence). T08 remains `BLOCKED` on M6-OD-09 (cutover authorization boundary).
 - Scope restrictions in force: no production deployment/cutover, no production DB, no unauthorized shared environment, no schema migration, no supervisor/lease-fencing change, no committed-COD behavior change, no Worker Phase 2, no unrelated feature work.
-- The only `READY` record is T01 (implementation execution under the approved W-C HYBRID / in-place strategy). A task becomes `READY` only through the orchestrator after the owner decision and prerequisites specific to its next scope are satisfied.
+- No task is currently `READY`. T01's earlier implementation-ready state is historical and its full authorized scope is completed; M6-OD-04 approval does not make T02 ready. A task becomes `READY` only through the orchestrator after the owner decision and prerequisites specific to its next scope are satisfied.
 
 ## Source documents (proposal history preserved)
 
@@ -36,7 +36,7 @@ The individual task documents under [tasks/](../tasks/) are the **authoritative 
 | Task | Status | Complexity | Objective / gate summary |
 |---|---|---|---|
 | [M6-OPS-T01](../tasks/M6-OPS-T01.md) | **COMPLETED** (2026-12-17, full authorized scope) | L | Global API contract/OpenAPI completion under M6-OD-13 W-C HYBRID and M6-OD-14 in-place extension; integrated at `8540b5d`: OpenAPI coverage 82 paths / 103 method operations / parity 103/103 with the four missing operations added; W-C HYBRID via `x-pizzora-websocket` plus [WebSocket contract](../../M6_OPS_T01_WEBSOCKET_CONTRACT.md); parity tests M6OPS-T01-P01..P08 8/0; hermetic workspace 168/0/135 (ignored tests not passing, not executed); fmt/Clippy/check PASS; independent review **ACCEPT** ([review](../../reviews/M6_OPS_T01_IMPLEMENTATION_INDEPENDENT_REVIEW.md)) after the ignored-count correction (121 → 135) |
-| [M6-OPS-T02](../tasks/M6-OPS-T02.md) | PLANNED | L/XL | Worker runtime reliability/supervisor contract; gated on M6-OD-04 architecture decision; no implementation |
+| [M6-OPS-T02](../tasks/M6-OPS-T02.md) | PLANNED | L/XL | Worker runtime reliability/supervisor contract; [M6-OD-04 bounded supervisor architecture approved 2026-12-18](../decisions/M6-OD-04_WORKER_RELIABILITY.md); no implementation without a separate scoped assignment |
 | [M6-OPS-T03](../tasks/M6-OPS-T03.md) | PLANNED | M/L | Security and configuration hardening closure; gated on M6-OD-05 policy decision; no implementation |
 | [M6-OPS-T04](../tasks/M6-OPS-T04.md) | PLANNED | M/L | Observability and health readiness; gated on M6-OD-06 thresholds/alert decision; no implementation |
 | [M6-OPS-T05](../tasks/M6-OPS-T05.md) | PLANNED | L | Deployment provenance and isolated staging rehearsal; gated on M6-OD-07 staging authorization; no environment execution |
@@ -51,7 +51,7 @@ Milestone progress after the T01 implementation-ready sync (2026-12-17): **1/8 c
 - Milestone approval: **satisfied 2026-12-16 (approved with amendments)**; per-task gates retained by the orchestrator.
 - T01: implementation gates **M6-OD-13 (W-C HYBRID)** and **M6-OD-14 (in-place extension)** are **approved 2026-12-17**; implementation execution requires a separate scoped assignment with independent review and the full verification lifecycle.
 - T06: no further owner gate for its authorized preparation scope; any gap-closing execution requires a separate scoped assignment with its own review.
-- T02 → M6-OD-04 (worker supervisor architecture; any lease-fencing migration separately gated). T04 may consume the T02 health contract when it lands.
+- T02 → M6-OD-04 bounded supervisor architecture **approved 2026-12-18**; implementation still requires a separate scoped assignment, and fencing/migration remains unauthorized. T04 may consume the T02 health contract only with exclusive serialized ownership of shared worker `metrics.rs`/`http.rs`.
 - T03 → M6-OD-05 (CORS/`/metrics`/limits/bootstrap policy). T04 → M6-OD-06 (thresholds/alert policy). T05 → M6-OD-07 (isolated staging authorization) plus T03/T04/T06 outputs and migration-strategy input.
 - T07 → M6-OD-08 (UD-06 owner/DBA evidence/declaration; agents never access shared environments). T08 → T01–T07 complete or explicitly accepted limitations, plus M6-OD-09 (cutover authorization boundary).
 
