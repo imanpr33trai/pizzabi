@@ -7,8 +7,8 @@
 | Status | **PLANNED** — gated; no implementation |
 | Priority | MEDIUM |
 | Complexity | **M/L** |
-| Authorization / gate | Structure approved (M6-OD-02/03); **M6-OD-06 PARTIAL/DIRECTION-ONLY OWNER DECISION 2026-12-19** records Expanded observability/D-06.2 and specific design directions/policies only; T-01–T-10 and proposed SLOs remain unapproved; full selected catalog/SLO approval plus a separate scoped implementation assignment, exact exclusive/serialized shared-file ownership with T02, and required review remain gates |
-| Dependencies | Remaining full selected M6-OD-06 catalog/SLO approval; T02 health contract remains optional request-time history without implying M6-OD-04 implementation; exact exclusive/serialized ownership of shared worker files with T02; feeds T05 smoke checks and T08; redaction tests required at implementation |
+| Authorization / gate | Structure approved (M6-OD-02/03); **M6-OD-06 PARTIAL OWNER DECISION 2026-12-19 (same-date threshold-catalog amendment)** approves Expanded observability/D-06.2 direction, Health Option A/current behavior, client_ip hashing/raw-path replacement, worker/event/cycle correlation, and threshold catalog T-01–T-10 exactly as reviewed; proposed SLO values remain OPEN. A separate scoped implementation assignment, exact exclusive/serialized shared-file ownership with T02, verification, and independent review remain gates |
+| Dependencies | Open proposed SLO values (explicit T08 limitation and later optional decision); T02 health contract remains optional request-time history without implying M6-OD-04 implementation; exact exclusive/serialized ownership of shared worker files with T02; feeds T05 smoke checks and T08; redaction tests required at implementation |
 
 ## 1. Problem
 
@@ -28,11 +28,11 @@ Makes degradation visible instead of silent; a go/no-go gate without observabili
 
 ## 4. Implementation scope (post-gate)
 
-`rust/crates/pizzora-api/src/metrics.rs`, health modules; `rust/crates/pizzora-workers/src/metrics.rs`, `http.rs`; documentation. Read-only DB access only. The 2026-12-19 M6-OD-06 partial/direction-only decision does not complete this gate: the T-01–T-10 catalog and proposed SLOs remain unapproved, and no implementation is authorized. Shared worker files also require exact exclusive/serialized ownership with T02. No implementation is authorized by this synchronization.
+`rust/crates/pizzora-api/src/metrics.rs`, health modules; `rust/crates/pizzora-workers/src/metrics.rs`, `http.rs`; documentation. Read-only DB access only. The 2026-12-19 M6-OD-06 partial owner decision and same-date threshold-catalog amendment do not authorize implementation: the T-01–T-10 threshold catalog is approved exactly as reviewed, while proposed SLO values remain OPEN with no SLO approved and are recorded as an explicit T08 limitation and later optional decision. Shared worker files also require exact exclusive/serialized ownership with T02. No implementation is authorized by this synchronization.
 
 ## 5. Dependencies
 
-- M6-OD-06 is a **PARTIAL/DIRECTION-ONLY OWNER DECISION**; the remaining hard gate for thresholds/alerting is explicit approval of the full selected catalog/SLO set.
+- M6-OD-06 is a **PARTIAL OWNER DECISION with a same-date threshold-catalog amendment**: T-01–T-10 threshold policy is approved exactly as reviewed, while proposed SLO values remain OPEN and are an explicit T08 limitation plus a later optional decision.
 - T02 health contract remains optional request-time history; its selected current-behavior direction does not imply M6-OD-04 implementation, and existing last-beat metrics remain the no-T02 fallback if T02 is deferred.
 - Shared worker files require exact exclusive/serialized ownership with T02 before any implementation.
 
@@ -58,11 +58,11 @@ Runbook-style indicator catalog with thresholds and escalation notes; readiness-
 
 ## 10. Explicit exclusions
 
-No thresholds/alerting before M6-OD-06; no schema change; no external monitoring-service integration; no production or shared-environment access; no Worker Phase 2.
+No implementation, deployed dashboard, alert deployment, external platform adoption, or schema change before a separate scoped implementation assignment and applicable verification/independent-review gates; no schema change; no external monitoring-service integration; no production or shared-environment access; no Worker Phase 2.
 
 ## 11. Authorization and gate
 
-`PLANNED`. The owner approved the task as structure (M6-OD-02/03, 2026-12-16) but retained the individual gate: thresholds and alerting cannot be finalized until M6-OD-06 is recorded. No implementation has started.
+`PLANNED`. The owner approved the task as structure (M6-OD-02/03, 2026-12-16) and recorded **M6-OD-06 as a PARTIAL OWNER DECISION on 2026-12-19, with a same-date threshold-catalog amendment**: Expanded observability/D-06.2 direction, Health Option A/current behavior with the existing `HEALTHY`/`UNHEALTHY` mapping, `client_ip` hashing with raw paths replaced by route template or unmatched, worker/event/cycle correlation, and threshold catalog T-01–T-10 exactly as reviewed are approved. Proposed SLO values remain OPEN, no SLO is approved, and that unresolved status is recorded as an explicit T08 limitation plus a later optional decision. No implementation, deployed dashboard, alert deployment, external platform adoption, schema change, or environment access is authorized. Any T04 implementation still requires a separate scoped implementation assignment, exact exclusive/serialized shared-file ownership with T02 including worker `metrics.rs`/`http.rs`, verification, and independent review. No implementation has started.
 
 ## 12. Related documents
 
@@ -74,3 +74,4 @@ No thresholds/alerting before M6-OD-06; no schema change; no external monitoring
 |---|---|---|
 | 2026-12-16 | Proposed `PLANNED` | Owner-approved planning pass |
 | 2026-12-16 | Registered **`PLANNED`** | Approved as structure (M6-OD-02/03); gated on M6-OD-06; no implementation started |
+| 2026-12-19 | Remains **`PLANNED`** — threshold-catalog amendment recorded | M6-OD-06 remains a partial owner decision: T-01–T-10 threshold policy is approved exactly as reviewed, while proposed SLO values remain OPEN with no SLO approved and are recorded as an explicit T08 limitation and later optional decision; no implementation, dashboard, alert deployment, platform adoption, schema change, or environment access is authorized, and scoped assignment/exclusive serialized shared-file ownership with T02/verification/independent review remain gates |

@@ -3,14 +3,14 @@
 | Field | Value |
 |---|---|
 | Decision ID | **M6-OD-06** |
-| Status | **PARTIAL/DIRECTION-ONLY OWNER DECISION (recorded 2026-12-19)** — D-06.2 expanded direction and Health Option A selected; client_ip hashing and worker/event/cycle correlation approved design policy. No numeric threshold, window, grace, hold-down, escalation, or SLO value is approved. Nothing here authorizes implementation, dashboards, or alert deployment |
-| Owner dispositions | Recorded 2026-12-19: **D-06.2 expanded direction selected** (no implementation/deployed dashboard/platform); **catalog and SLOs direction only** (T-01–T-10 and proposed SLOs, no values approved); **Health Option A — keep current behavior** (no response-shape change); **hash client_ip** (approved design policy, tests at implementation); **worker/event/cycle correlation default** (approved design policy, request linkage remains a recorded gap) |
+| Status | **PARTIAL OWNER DECISION — THRESHOLD CATALOG APPROVED (owner amendment 2026-12-19)** — T-01 through T-10 approved as threshold policy (values verbatim, unchanged); **all proposed SLOs remain open proposals, none approved**. No implementation, dashboard, or alert deployment is authorized; T04 remains `PLANNED` pending a separate scoped assignment |
+| Owner dispositions | Recorded 2026-12-19: **D-06.2 expanded direction selected** (no implementation/deployed dashboard/platform); **catalog and SLOs direction only** (T-01–T-10 and proposed SLOs, no values approved); **Health Option A — keep current behavior** (no response-shape change); **hash client_ip** (approved design policy, tests at implementation); **worker/event/cycle correlation default** (approved design policy, request linkage remains a recorded gap). **Amended 2026-12-19: threshold catalog APPROVED as threshold policy (T-01–T-10, values verbatim); SLOs remain open proposals** |
 | Related task | [M6-OPS-T04](../tasks/M6-OPS-T04.md) — Observability and health readiness (`PLANNED`, gated on this decision) |
 | Baseline | Branch `rust-m4-auth`, HEAD `1887aa4c47bae1c31bd673167ceba26d8bf37115` |
 | Correction state | Corrected after independent review R-01/R-06/R-07/R-08/R-09 and re-review R-01/R-06/R-07/R-09 ([review](../../reviews/M6_OPS_OD_05_06_07_INDEPENDENT_REVIEW.md), [re-review](../../reviews/M6_OPS_OD_05_06_07_INDEPENDENT_REREVIEW.md)); both preserved as history |
 | Source of problem | [POST_M5_OWNER_DECISIONS.md](../POST_M5_OWNER_DECISIONS.md) M6-OD-06; static inspection of API `health.rs`/`metrics.rs`/`middleware.rs`/`main.rs`/`services/checkout.rs`/`services/kitchen.rs` and workers `metrics.rs`/`http.rs`/`main.rs`/`runtime.rs`, plus `pizzora-db/src/outbox.rs` and the refunds table definition in migration `0001` |
 
-> This package presents options and a recommendation, now supplemented by the **recorded owner dispositions in §12**. The owner selected the **D-06.2 expanded direction** and **Health Option A (keep current worker behavior)**, with client_ip hashing and the worker/event/cycle correlation default as approved design policy. All thresholds, windows, grace, hold-downs, escalation, and SLOs below remain **concrete proposals — not approved policy**. No implementation, dashboard deployment, or alerting change is authorized, and no direction-only approval unlocks implementation: **T04 remains `PLANNED` until the full selected indicator-and-threshold catalog is owner-approved — including any raw-indicator work.**
+> This package presents options and a recommendation, now supplemented by the **recorded owner dispositions in §13** and the **threshold-catalog amendment in §12**. The owner selected the **D-06.2 expanded direction** and **Health Option A (keep current worker behavior)**, with client_ip hashing and the worker/event/cycle correlation default as approved design policy. **The owner amendment of 2026-12-19 approves T-01 through T-10 — indicators, numeric thresholds, windows/evaluation, startup grace, hold-downs, and escalation — as threshold policy, with the values below verbatim and unchanged. All proposed SLOs remain open proposals: none is approved.** No implementation, dashboard deployment, or alerting change is authorized. **T04 remains `PLANNED`**: implementation still requires a separate scoped assignment, exact exclusive/serialized shared-file ownership with T02, the established metrics exposure policy, verification, and independent review.
 
 ## 1. Problem statement — actual inventory versus real gaps
 
@@ -62,9 +62,9 @@
 
 Adopt an external alerting/monitoring/tracing platform now. **Not recommended for this decision:** it adds an external dependency and architecture change requiring its own owner decision, and it does not replace the indicators above. Recorded for completeness only; any such platform is a separate gated decision.
 
-## 3. Concrete proposed-not-approved threshold/SLO catalog
+## 3. Threshold catalog — APPROVED as threshold policy (owner amendment, 2026-12-19); SLOs remain open proposals
 
-**Every value below is a proposal for owner approval, not approved policy.** T04 implementation — **including raw-indicator work** — may start only after the owner approves the full selected catalog (or an amended one). If the owner approves only the direction, M6-OD-06 must be split into a direction decision and a later threshold decision, with T04 remaining `PLANNED` until the second approval.
+**Owner amendment (2026-12-19):** T-01 through T-10 — their indicators, numeric thresholds, windows/evaluation, startup grace, hold-downs, and escalation — are **APPROVED as threshold policy**, with the values below **verbatim and unchanged**. The proposed SLOs remain **open proposals: none is approved** (see §12). T04 implementation — **including raw-indicator work** — still requires a separate scoped assignment, exact exclusive/serialized shared-file ownership with T02, the established metrics exposure policy (M6-OD-05), verification, and independent review; **no implementation, dashboard, or alert deployment is authorized by this approval.**
 
 | # | Indicator (existing source) | Proposed threshold (not approved) | Window / evaluation | Startup grace | Hold-down | Escalation |
 |---|---|---|---|---|---|---|
@@ -81,9 +81,9 @@ Adopt an external alerting/monitoring/tracing platform now. **Not recommended fo
 
 **Indicator-source validation:** T-02 is explicitly a **mean**, computable from the existing sum-and-count series only (`pizzora_http_request_duration_seconds_sum` and `pizzora_http_requests_total`/`pizzora_http_route_requests_total`); **no percentile latency is claimed from existing data**, because the implementation stores only a cumulative duration sum and request counts, with no histogram, buckets, samples, or quantile source. T-09 uses the concrete refunds-table query above rather than an undefined "reconciliation queue". T-10 uses `pizzora_outbox_unsequenced_total` directly rather than the `pizzora_realtime_high_water_seq`/`pizzora_stream_last_seq` aliases (which render the same value). T-03 and T-04 use only the real loop-health series; no dispatched-lane or dead-letter-lane series is assumed for lanes that do not exist (dead-letter-marked has **email/broadcast lanes only**).
 
-**Proposed SLOs (not approved):** API availability 99.5% monthly; **mean** request duration < 2 s on read routes (matching T-02's warning; the mean is computable from the existing sum/count series, and **no percentile SLO is proposed from existing data**); worker cycle success > 99% per loop per day; outbox pending oldest-age < 15 min at steady state. Each SLO is presented for owner approval alongside the catalog; none is an approved policy.
+**Proposed SLOs — OPEN PROPOSALS, none approved (owner amendment 2026-12-19):** API availability 99.5% monthly; **mean** request duration < 2 s on read routes (matching T-02's warning; the mean is computable from the existing sum/count series, and **no percentile SLO is proposed from existing data**); worker cycle success > 99% per loop per day; outbox pending oldest-age < 15 min at steady state. **None of these SLO values is approved.** The absence of approved SLOs is an **explicit limitation for the T08 gate**, and a later optional SLO decision may approve, amend, or decline them.
 
-**Evaluation policy (proposed):** warnings never page directly without their hold-down; pages require the stated hold-down plus the escalation column; deploys get the startup grace before any alert is eligible; all alert payloads must exclude secrets and personal data.
+**Evaluation policy (approved as threshold policy, 2026-12-19):** warnings never page directly without their hold-down; pages require the stated hold-down plus the escalation column; deploys get the startup grace before any alert is eligible; all alert payloads must exclude secrets and personal data.
 
 ## 4. Health/readiness — current versus proposed (R-07 correction)
 
@@ -152,7 +152,7 @@ The stale (3×) and hard-down (10×) thresholds are distinct, so a loop beyond t
 
 **D-06.2 (expanded observability)** with a hard approval gate:
 
-- **Gate:** the owner approves the full selected indicator-and-threshold catalog (§3) before any implementation **including raw indicators**. A direction-only approval leaves T04 `PLANNED` and requires a later threshold decision.
+- **Gate:** the owner approves the full selected indicator-and-threshold catalog (§3) before any implementation **including raw indicators**. A direction-only approval leaves T04 `PLANNED` and requires a later threshold decision. *(Superseded in part by the 2026-12-19 amendment in §12: the threshold catalog is approved; SLOs remain open proposals — see §12 and §14.)*
 - **Implementation (separate scoped assignment):** derived indicators, health-semantics documentation per §4, correlation field catalog per §6, redaction tests per §5, and the dashboard specification; verified with hermetic tests and an optional authorized disposable live run.
 
 D-06.1 remains an acceptable reduced scope if the owner prefers minimal change; it must then record the derived-age/backlog/refund/dead-letter alerting gap as an accepted limitation for the T08 gate, and **its indicator subset also requires owner approval before implementation**.
@@ -171,12 +171,22 @@ D-06.1 remains an acceptable reduced scope if the owner prefers minimal change; 
 
 ## 11. Acceptance criteria (for the decision and any future implementation)
 
-1. The owner selects an option (or a documented reduced variant) and the indicator catalog; **numeric thresholds and SLOs are approved only when the owner approves the full selected §3 catalog explicitly** — direction-only approval leaves T04 gated, and no raw-indicator implementation proceeds without that approval.
+1. The owner selects an option (or a documented reduced variant) and the indicator catalog. **Thresholds are approved (owner amendment 2026-12-19); SLOs remain open proposals — none is approved.** T04 implementation still requires a separate scoped assignment, exact exclusive/serialized shared-file ownership with T02, the established metrics exposure policy, verification, and independent review — no raw-indicator or other implementation proceeds without that assignment.
 2. Any implementation satisfies: all derived indicators read-only with bounded queries and **validated sources per §3**; **no duplicate base series**; cardinality bounds per §5 with redaction tests for `client_ip` and raw request paths; structured correlation fields per §6 present in the named files, with the **request-linkage gap recorded unless the optional propagation contract is explicitly selected**; §4 health semantics documented with the no-T02 fallback and every precedence row tested, including the post-grace zero-heartbeat outcome; dashboard specification reviewed.
 3. Hermetic gates and independent review pass; any live run uses a current exclusive slot with exact preflight and cleanup.
 4. No task becomes `READY` from this package.
 
-## 12. Recorded owner dispositions (2026-12-19)
+## 12. Threshold-catalog amendment disposition (owner, 2026-12-19)
+
+**Owner amendment (2026-12-19): "Approve thresholds, leave SLOs open."** Recorded exactly:
+
+1. **Approved — threshold policy:** T-01 through T-10, including their indicators, numeric thresholds, windows/evaluation, startup grace, hold-downs, and escalation **as proposed in §3**, are **APPROVED as threshold policy**. The §3 values are verbatim and unchanged by this amendment.
+2. **Not approved — SLOs:** all proposed SLO values remain **OPEN PROPOSALS: none is approved**. The **absence of approved SLOs is an explicit limitation for the T08 gate**, and a **later optional SLO decision** may approve, amend, or decline them.
+3. **Overall state:** M6-OD-06 is a **PARTIAL OWNER DECISION with the threshold catalog approved**; it **remains not full approval because the SLOs are unresolved**. **No implementation is authorized and T04 is not transitioned.**
+4. **T04 implementation requirements (unchanged):** a **separate scoped assignment**, **exact exclusive/serialized shared-file ownership with T02**, the **established metrics exposure policy** (M6-OD-05), **verification**, and **independent review**. **No implementation, dashboard, alert deployment, or environment work is authorized by this amendment.**
+5. **Non-alteration:** no threshold value in §3 was changed by this amendment; only the approval status moved from proposed to approved-as-threshold-policy.
+
+## 13. Recorded owner dispositions (2026-12-19)
 
 The owner made the following explicit selections on **2026-12-19**. They are recorded here exactly, **without converting them into full M6-OD-06 approval**. The options, recommendation, actual metric inventory, split lane sets, complete proposed threshold/SLO catalog, health current/proposed table, cardinality/sensitive-data analysis, and prior review/re-review history in §§1–11 are preserved unchanged as request-time design/history and remain the design baseline for later scoped decisions.
 
@@ -190,6 +200,6 @@ The owner made the following explicit selections on **2026-12-19**. They are rec
 
 **Distinction to preserve:** the D-06.2 direction, Health Option A, client_ip hashing, and the correlation default are **selected design policy only** — they authorize no implementation, no dashboard deployment, no alert deployment, and no platform adoption. The numeric catalog and SLOs are **unresolved**: no threshold, window, grace, hold-down, escalation, or SLO value is approved. **T04 remains `PLANNED`.**
 
-## 13. Current decision state
+## 14. Current decision state
 
-**PARTIAL/DIRECTION-ONLY OWNER DECISION (recorded 2026-12-19).** The owner selected the **D-06.2 expanded direction** (no implementation, deployed dashboard, or platform change) and **Health Option A** (current worker HEALTHY/UNHEALTHY behavior kept, no response-shape change), with **client_ip hashing** and the **worker/event/cycle correlation default** approved as design policy. The **T-01–T-10 catalog and the proposed SLOs remain direction-only**: no numeric threshold, window, grace, hold-down, escalation, or SLO value is approved. **This is not full M6-OD-06 approval.** M6-OPS-T04 remains `PLANNED`; no implementation, dashboard, or alert deployment is authorized by these dispositions.
+**PARTIAL OWNER DECISION — THRESHOLD CATALOG APPROVED (owner amendment 2026-12-19); SLOs remain open proposals.** The owner previously selected the **D-06.2 expanded direction** (no implementation, deployed dashboard, or platform change), **Health Option A** (current worker HEALTHY/UNHEALTHY behavior kept, no response-shape change), **client_ip hashing**, and the **worker/event/cycle correlation default** as approved design policy. The 2026-12-19 amendment **approves T-01 through T-10 as threshold policy** (indicators, numeric thresholds, windows/evaluation, startup grace, hold-downs, and escalation — values verbatim, unchanged). **All proposed SLOs remain open proposals: none is approved**, and their absence is an explicit T08 limitation with a later optional SLO decision. **This is not full M6-OD-06 approval because the SLOs are unresolved.** M6-OPS-T04 remains `PLANNED`; implementation still requires a separate scoped assignment, exact exclusive/serialized shared-file ownership with T02, the established metrics exposure policy, verification, and independent review. **No implementation, dashboard, or alert deployment is authorized by these dispositions.**
