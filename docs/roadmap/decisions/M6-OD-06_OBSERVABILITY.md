@@ -3,13 +3,14 @@
 | Field | Value |
 |---|---|
 | Decision ID | **M6-OD-06** |
-| Status | **AWAITING OWNER** — decision preparation only; nothing here is approved or implemented |
+| Status | **PARTIAL/DIRECTION-ONLY OWNER DECISION (recorded 2026-12-19)** — D-06.2 expanded direction and Health Option A selected; client_ip hashing and worker/event/cycle correlation approved design policy. No numeric threshold, window, grace, hold-down, escalation, or SLO value is approved. Nothing here authorizes implementation, dashboards, or alert deployment |
+| Owner dispositions | Recorded 2026-12-19: **D-06.2 expanded direction selected** (no implementation/deployed dashboard/platform); **catalog and SLOs direction only** (T-01–T-10 and proposed SLOs, no values approved); **Health Option A — keep current behavior** (no response-shape change); **hash client_ip** (approved design policy, tests at implementation); **worker/event/cycle correlation default** (approved design policy, request linkage remains a recorded gap) |
 | Related task | [M6-OPS-T04](../tasks/M6-OPS-T04.md) — Observability and health readiness (`PLANNED`, gated on this decision) |
 | Baseline | Branch `rust-m4-auth`, HEAD `1887aa4c47bae1c31bd673167ceba26d8bf37115` |
 | Correction state | Corrected after independent review R-01/R-06/R-07/R-08/R-09 and re-review R-01/R-06/R-07/R-09 ([review](../../reviews/M6_OPS_OD_05_06_07_INDEPENDENT_REVIEW.md), [re-review](../../reviews/M6_OPS_OD_05_06_07_INDEPENDENT_REREVIEW.md)); both preserved as history |
 | Source of problem | [POST_M5_OWNER_DECISIONS.md](../POST_M5_OWNER_DECISIONS.md) M6-OD-06; static inspection of API `health.rs`/`metrics.rs`/`middleware.rs`/`main.rs`/`services/checkout.rs`/`services/kitchen.rs` and workers `metrics.rs`/`http.rs`/`main.rs`/`runtime.rs`, plus `pizzora-db/src/outbox.rs` and the refunds table definition in migration `0001` |
 
-> This package presents options and a recommendation. All thresholds and SLOs below are **concrete proposals for owner review, not approved policy**. No implementation, dashboard deployment, or alerting change is authorized by this package, and no direction-only approval unlocks implementation: **T04 remains `PLANNED` until the full selected indicator-and-threshold catalog is owner-approved — including any raw-indicator work.**
+> This package presents options and a recommendation, now supplemented by the **recorded owner dispositions in §12**. The owner selected the **D-06.2 expanded direction** and **Health Option A (keep current worker behavior)**, with client_ip hashing and the worker/event/cycle correlation default as approved design policy. All thresholds, windows, grace, hold-downs, escalation, and SLOs below remain **concrete proposals — not approved policy**. No implementation, dashboard deployment, or alerting change is authorized, and no direction-only approval unlocks implementation: **T04 remains `PLANNED` until the full selected indicator-and-threshold catalog is owner-approved — including any raw-indicator work.**
 
 ## 1. Problem statement — actual inventory versus real gaps
 
@@ -175,6 +176,20 @@ D-06.1 remains an acceptable reduced scope if the owner prefers minimal change; 
 3. Hermetic gates and independent review pass; any live run uses a current exclusive slot with exact preflight and cleanup.
 4. No task becomes `READY` from this package.
 
-## 12. Current decision state
+## 12. Recorded owner dispositions (2026-12-19)
 
-**AWAITING OWNER.** This package is preparation only. No option is selected, no implementation is authorized, and M6-OPS-T04 remains `PLANNED` behind this gate.
+The owner made the following explicit selections on **2026-12-19**. They are recorded here exactly, **without converting them into full M6-OD-06 approval**. The options, recommendation, actual metric inventory, split lane sets, complete proposed threshold/SLO catalog, health current/proposed table, cardinality/sensitive-data analysis, and prior review/re-review history in §§1–11 are preserved unchanged as request-time design/history and remain the design baseline for later scoped decisions.
+
+| Area | Owner selection (2026-12-19) | Recorded effect | Remaining gate |
+|---|---|---|---|
+| **Scope** | "Expanded observability / **D-06.2**" | **Selected direction only.** No implementation, no deployed dashboard, and no platform change is authorized. **No external monitoring/tracing platform is adopted**; that remains a separate decision. | Implementation, dashboard deployment, and platform adoption each require their own later scoped decisions and assignments. |
+| **Indicator catalog and SLOs** | **"Direction only"** for T-01 through T-10 and the proposed SLOs | **No numeric threshold, window, grace, hold-down, escalation, or SLO value is approved.** The complete catalog in §3 and the proposed SLOs are preserved as proposals only. | A **later explicit catalog/SLO decision** is required; **T04 remains `PLANNED` until the full selected catalog is approved.** |
+| **Worker health/readiness** | **"Keep current behavior / Health Option A"** | The **current worker HEALTHY/UNHEALTHY mapping is the selected behavior**; **no response-shape compatibility change is approved** (the §4 Option B precedence table remains request-time option/history, unselected). The documented current/proposed table and the no-T02 fallback are preserved as request-time history/options; **no M6-OD-04 implementation is implied.** | Any future response-shape change (including the Option B degraded mapping) remains an owner-approved compatibility decision. |
+| **Sensitive logs** | **"Hash client_ip"** | **Approved design policy only:** production `client_ip` is **hashed**, raw request paths are **replaced by the route template or `{unmatched}`**, and **redaction tests are required at implementation**. | Redaction tests must pass at implementation; **no implementation is authorized now.** |
+| **Correlation** | **"Worker/event/cycle default"** | **Approved design policy only:** the default correlation field catalog (`correlation_id`, `outbox_event_id`, `loop`/`cycle_id`, `service`) applies, and **API request→outbox→worker linkage explicitly remains a recorded gap**. | The **optional end-to-end propagation design and any persisted column remain unselected and separately gated** as their own decisions. |
+
+**Distinction to preserve:** the D-06.2 direction, Health Option A, client_ip hashing, and the correlation default are **selected design policy only** — they authorize no implementation, no dashboard deployment, no alert deployment, and no platform adoption. The numeric catalog and SLOs are **unresolved**: no threshold, window, grace, hold-down, escalation, or SLO value is approved. **T04 remains `PLANNED`.**
+
+## 13. Current decision state
+
+**PARTIAL/DIRECTION-ONLY OWNER DECISION (recorded 2026-12-19).** The owner selected the **D-06.2 expanded direction** (no implementation, deployed dashboard, or platform change) and **Health Option A** (current worker HEALTHY/UNHEALTHY behavior kept, no response-shape change), with **client_ip hashing** and the **worker/event/cycle correlation default** approved as design policy. The **T-01–T-10 catalog and the proposed SLOs remain direction-only**: no numeric threshold, window, grace, hold-down, escalation, or SLO value is approved. **This is not full M6-OD-06 approval.** M6-OPS-T04 remains `PLANNED`; no implementation, dashboard, or alert deployment is authorized by these dispositions.

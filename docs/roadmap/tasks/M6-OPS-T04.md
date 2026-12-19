@@ -7,8 +7,8 @@
 | Status | **PLANNED** — gated; no implementation |
 | Priority | MEDIUM |
 | Complexity | **M/L** |
-| Authorization / gate | Structure approved (M6-OD-02/03); **thresholds/alerting gated on M6-OD-06** observability threshold/alert decision |
-| Dependencies | M6-OD-06 for thresholds; optionally the T02 health contract; feeds T05 smoke checks and T08 |
+| Authorization / gate | Structure approved (M6-OD-02/03); **M6-OD-06 PARTIAL/DIRECTION-ONLY OWNER DECISION 2026-12-19** records Expanded observability/D-06.2 and specific design directions/policies only; T-01–T-10 and proposed SLOs remain unapproved; full selected catalog/SLO approval plus a separate scoped implementation assignment, exact exclusive/serialized shared-file ownership with T02, and required review remain gates |
+| Dependencies | Remaining full selected M6-OD-06 catalog/SLO approval; T02 health contract remains optional request-time history without implying M6-OD-04 implementation; exact exclusive/serialized ownership of shared worker files with T02; feeds T05 smoke checks and T08; redaction tests required at implementation |
 
 ## 1. Problem
 
@@ -28,12 +28,13 @@ Makes degradation visible instead of silent; a go/no-go gate without observabili
 
 ## 4. Implementation scope (post-gate)
 
-`rust/crates/pizzora-api/src/metrics.rs`, health modules; `rust/crates/pizzora-workers/src/metrics.rs`, `http.rs`; documentation. Read-only DB access only. Until M6-OD-06 lands: indicator definition work only.
+`rust/crates/pizzora-api/src/metrics.rs`, health modules; `rust/crates/pizzora-workers/src/metrics.rs`, `http.rs`; documentation. Read-only DB access only. The 2026-12-19 M6-OD-06 partial/direction-only decision does not complete this gate: the T-01–T-10 catalog and proposed SLOs remain unapproved, and no implementation is authorized. Shared worker files also require exact exclusive/serialized ownership with T02. No implementation is authorized by this synchronization.
 
 ## 5. Dependencies
 
-- M6-OD-06 (hard gate for thresholds/alerting).
-- Soft: T02 health contract for worker indicators; falls back to existing last-beat metrics if T02 is deferred.
+- M6-OD-06 is a **PARTIAL/DIRECTION-ONLY OWNER DECISION**; the remaining hard gate for thresholds/alerting is explicit approval of the full selected catalog/SLO set.
+- T02 health contract remains optional request-time history; its selected current-behavior direction does not imply M6-OD-04 implementation, and existing last-beat metrics remain the no-T02 fallback if T02 is deferred.
+- Shared worker files require exact exclusive/serialized ownership with T02 before any implementation.
 
 ## 6. Acceptance criteria (for the future implementation scope)
 
