@@ -3,14 +3,14 @@
 | Field | Value |
 |---|---|
 | Decision ID | **M6-OD-05** |
-| Status | **PARTIAL OWNER DECISION (recorded 2026-12-18)** — design policy approved for metrics, bootstrap, and secrets; CORS origins direction-only and production matrix direction-only. Nothing here authorizes implementation or environment access |
-| Owner dispositions | Recorded 2026-12-18: **CORS-A direction only** (origin list deferred); **METRICS-A private/loopback binding** (design policy only, both listeners); **BOOT-A** approved design policy; **SEC-A** approved design policy; **MATRIX direction only** (no row or value approved) |
+| Status | **PARTIAL OWNER DECISION — PRODUCTION MATRIX APPROVED (owner amendment 2026-12-20)** — the complete variable-level production configuration matrix is approved as production design policy (rows verbatim, unchanged); **CORS origins remain direction-only** (exact origins deferred, no concrete allowlist). Nothing here authorizes implementation or environment access |
+| Owner dispositions | Recorded 2026-12-18: **CORS-A direction only** (origin list deferred); **METRICS-A private/loopback binding** (design policy only, both listeners); **BOOT-A** approved design policy; **SEC-A** approved design policy; **MATRIX direction only** (no row or value approved). **Amended 2026-12-20: the complete production configuration matrix is APPROVED as production design policy (rows verbatim); CORS origins remain direction-only** |
 | Related task | [M6-OPS-T03](../tasks/M6-OPS-T03.md) — Security and configuration hardening closure (`PLANNED`, gated on this decision) |
 | Baseline | Branch `rust-m4-auth`, HEAD `1887aa4c47bae1c31bd673167ceba26d8bf37115` |
 | Correction state | Corrected after independent review R-02/R-03/R-04/R-05 and re-review R-02/R-04/R-05 ([review](../../reviews/M6_OPS_OD_05_06_07_INDEPENDENT_REVIEW.md), [re-review](../../reviews/M6_OPS_OD_05_06_07_INDEPENDENT_REREVIEW.md)); both preserved as history |
 | Source of problem | [POST_M5_OWNER_DECISIONS.md](../POST_M5_OWNER_DECISIONS.md) M6-OD-05; static inspection of `router.rs`, `routes/ops.rs`, `main.rs`, `middleware.rs`, `pizzora-auth/src/bootstrap.rs`, `pizzora-config/src/lib.rs`, `outbox_crypto.rs`, `storage.rs`, `pizzora-workers/src/http.rs`, `pizzora-workers/src/main.rs`, and `infra/Dockerfile.rust` |
 
-> This package presents options and a recommendation, now supplemented by the **recorded owner dispositions in §7**. It grants no implementation scope, no behavior change, and no environment access. Implementation, if any, requires a separate scoped assignment with independent review. The dispositions do not constitute full M6-OD-05 approval.
+> This package presents options and a recommendation, now supplemented by the **recorded owner dispositions in §8** and the **production-matrix amendment in §7**. The owner approved the **complete variable-level production configuration matrix as production design policy on 2026-12-20** (rows verbatim, unchanged), alongside the earlier **METRICS-A private/loopback binding**, **BOOT-A**, and **SEC-A** design policies. **CORS origins remain direction-only**: no exact production origin is approved and no concrete allowlist exists. **This is not full M6-OD-05 approval.** It grants no implementation scope, no behavior change, and no environment access. Implementation, if any, requires a separate scoped assignment with independent review.
 
 ## 1. Problem statement
 
@@ -60,9 +60,9 @@ Current semantics are in §1 item 3. Options:
 | **B** | Keep current per-variable checks and document coverage without new tests. | Minimal change; leaves unverified redaction gaps. Acceptance = **SEC-B** with the coverage gaps recorded as limitations. |
 | **C** | Introduce a central secret-store integration now. | Out of scope for this decision; adds an external dependency and architecture change requiring its own approval. |
 
-### D-05.5 Production configuration safety — complete variable-level secret-free matrix
+### D-05.5 Production configuration safety — complete variable-level matrix, APPROVED as production design policy (owner amendment, 2026-12-20)
 
-The complete proposed production matrix is presented **in this package**, at variable level with purpose, current default, proposed production requirement, forbidden values, contradiction handling, verification, and redaction status. Values are proposed for owner disposition, not approved. If the owner does not approve a matrix here, M6-OD-05 must be recorded as a **direction-only decision and T03 remains `PLANNED`** until a later matrix is approved — implementation may not start on direction alone.
+The complete production matrix is presented **in this package**, at variable level with purpose, current default, production requirement, forbidden values, contradiction handling, verification, and redaction status. **Owner amendment (2026-12-20): "Approve matrix as proposed" — the matrix below is APPROVED as production design policy, with every row/value/purpose/default/requirement/forbidden-value/contradiction-handling/verification/redaction disposition verbatim and unchanged.** No matrix value was altered by the amendment. **CORS origins remain direction-only** (see §7), so M6-OD-05 is still not fully approved and T03 remains `PLANNED` — implementation may not start until the CORS-origin decision and the other §5 requirements are satisfied.
 
 | Variable(s) | Purpose | Current default (source-verified) | Proposed production requirement | Forbidden values in production | Contradiction handling and verification | Redaction status |
 |---|---|---|---|---|---|---|
@@ -105,7 +105,7 @@ The complete proposed production matrix is presented **in this package**, at var
 2. **METRICS-A:** restricted/private metrics exposure on **both** API and worker listeners, with the scope amendment and exclusive serialized ownership in §5.
 3. **BOOT-A:** one-shot bootstrap owner provisioning only; production fail-fast on `BOOTSTRAP_OWNER_*`; existing-account refusal outside recovery mode; positive/negative repeat-invocation tests.
 4. **SEC-A:** production fail-fast secret validation with redaction tests and no secret values in logs/errors.
-5. **MATRIX:** the complete variable-level matrix in §2 D-05.5 approved row by row, with fail-fast on contradictory settings.
+5. **MATRIX:** the complete variable-level matrix in §2 D-05.5 approved row by row, with fail-fast on contradictory settings. *(Approved as production design policy by the 2026-12-20 amendment in §7 — rows verbatim, unchanged.)*
 
 ## 4. Scope and exclusions
 
@@ -125,7 +125,7 @@ The complete proposed production matrix is presented **in this package**, at var
 
 ## 6. Acceptance criteria — independent per-area, option-specific IDs
 
-Criteria are **independent per area and keyed by option ID**, so any mixed owner selection is coherent: no criterion bundles two areas, and no valid combination simultaneously requires and forbids the same behavior. **Direction-only approval leaves T03 `PLANNED`.**
+Criteria are **independent per area and keyed by option ID**, so any mixed owner selection is coherent: no criterion bundles two areas, and no valid combination simultaneously requires and forbids the same behavior. **Direction-only approval leaves T03 `PLANNED`.** *(Amended 2026-12-20: the production matrix is now approved as production design policy — see §7 — while CORS origins remain direction-only, so T03 still requires the exact CORS-origin decision.)*
 
 | Area | Option | Acceptance requirements |
 |---|---|---|
@@ -140,11 +140,21 @@ Criteria are **independent per area and keyed by option ID**, so any mixed owner
 | **BOOT-C** | Current behavior accepted risk | Explicit accepted-risk record; tests **demonstrating** the repeat-mutation behavior (password reset, reactivation, OWNER upsert) are produced; existing accounts are **not** described as unaffected. |
 | **SEC-A** | Fail-fast + redaction (recommended) | Fail-fast validation for every production-required family in the matrix (JWT, database, outbox encryption, Razorpay, SMTP, storage when enabled); redaction tests pass for each secret-marked variable; no secret values in logs/errors/artifacts. |
 | **SEC-B** | Current checks only | Current per-variable checks documented; coverage gaps recorded explicitly as limitations for the T08 gate. |
-| **MATRIX** | Complete variable matrix | Every row in §2 D-05.5 has a recorded production requirement, forbidden values, contradiction handling, verification evidence, and redaction status; an incomplete matrix leaves T03 gated. |
+| **MATRIX** | Complete variable matrix | **APPROVED as production design policy by the 2026-12-20 amendment (rows verbatim, unchanged).** At implementation, config and fail-fast tests must verify every recorded production requirement, forbidden value, contradiction handling, and redaction disposition exactly as recorded in §2 D-05.5; any future value change requires a new owner amendment. |
 
 **Lifecycle:** independent review and the full verification lifecycle remain mandatory; no task becomes `READY` from this package.
 
-## 7. Recorded owner dispositions (2026-12-18)
+## 7. Production-matrix amendment disposition (owner, 2026-12-20)
+
+**Owner amendment (2026-12-20): "Approve matrix as proposed."** Recorded exactly:
+
+1. **Approved — production design policy:** the **complete variable-level production configuration matrix in §2 D-05.5** is **APPROVED as production design policy**, with **every row, value, purpose, default, requirement, forbidden-value, contradiction-handling, verification, and redaction disposition verbatim and unchanged**. **No matrix value was altered by this amendment.**
+2. **Unchanged prior partial state:** **METRICS-A private/loopback binding** (both listeners), **BOOT-A**, and **SEC-A** remain approved design policy; **CORS-A remains DIRECTION ONLY** — exact production origins are deferred and **no concrete allowlist exists**.
+3. **Overall state:** M6-OD-05 is a **PARTIAL OWNER DECISION with the production matrix approved**; it **remains not full approval because the CORS origins are unresolved**.
+4. **T04→T03 gating (unchanged):** **T03 remains `PLANNED`** and still requires the **exact CORS-origin decision**, a **separate scoped implementation assignment**, the required **T03/T04 scope amendment and exclusive serialized ownership** for `pizzora-workers/src/http.rs`, `pizzora-workers/src/main.rs`, and `pizzora-auth/src/bootstrap.rs`, **verification**, and **independent review**. **No implementation, environment, migration, payment, email, or production operation is authorized by this amendment.**
+5. **Non-alteration:** no matrix row, value, purpose, default, requirement, forbidden value, contradiction handling, verification note, or redaction disposition in §2 D-05.5 was changed by this amendment; only the approval status moved from proposed to approved-as-production-design-policy.
+
+## 8. Recorded owner dispositions (2026-12-18)
 
 The owner made the following explicit selections on **2026-12-18**. They are recorded here exactly, **without converting them into full M6-OD-05 approval**. The options, recommendations, and acceptance IDs in §§1–6 are preserved unchanged as request-time design/history and remain the design baseline for later scoped decisions.
 
@@ -158,6 +168,6 @@ The owner made the following explicit selections on **2026-12-18**. They are rec
 
 **Distinction to preserve:** the dispositions for metrics, bootstrap, and secrets are **design policy approvals only** — they do not select a deployment topology, an implementation assignment, or an environment. CORS origins and the production matrix are **unresolved**: no origin list exists and no matrix row or value is approved. **No implementation or environment authority is granted by any of these dispositions, and T03 remains `PLANNED`.**
 
-## 8. Current decision state
+## 9. Current decision state
 
-**PARTIAL OWNER DECISION (recorded 2026-12-18).** Design policy is approved only for metrics exposure (**METRICS-A private/loopback binding**, both listeners), bootstrap provisioning (**BOOT-A**), and secret validation (**SEC-A**). CORS origins remain **direction-only with no concrete allowlist**, and the production matrix has **no approved rows or values** (direction only). **This is not full M6-OD-05 approval.** M6-OPS-T03 remains `PLANNED`; no implementation or environment authority is granted by these dispositions.
+**PARTIAL OWNER DECISION — PRODUCTION MATRIX APPROVED (owner amendment 2026-12-20); CORS origins remain unresolved.** The complete variable-level production configuration matrix is **approved as production design policy** (rows verbatim, unchanged), alongside **METRICS-A private/loopback binding** (both listeners), **BOOT-A**, and **SEC-A**. **CORS origins remain direction-only with no concrete allowlist**, so **this is not full M6-OD-05 approval.** M6-OPS-T03 remains `PLANNED` and still requires the exact CORS-origin decision, a separate scoped implementation assignment, the required T03/T04 scope amendment and exclusive serialized ownership for `pizzora-workers/src/http.rs`, `pizzora-workers/src/main.rs`, and `pizzora-auth/src/bootstrap.rs`, verification, and independent review. **No implementation, environment, migration, payment, email, or production operation is authorized by these dispositions.**
