@@ -7,8 +7,8 @@
 | Status | **PLANNED** — gated; no environment execution |
 | Priority | HIGH |
 | Complexity | **L** |
-| Authorization / gate | Structure approved (M6-OD-02/03); **execution gated on M6-OD-07** isolated staging authorization |
-| Dependencies | M6-OD-07 plus T03 (config inventory/policy), T04 (indicators for smoke checks), T06 (verification matrix), and migration-strategy input for T07 |
+| Authorization / gate | Structure approved (M6-OD-02/03); **M6-OD-07 APPROVED 2026-12-20** for Full isolated rehearsal/D-07.1 resource class only, for a future exclusive rehearsal slot; no resource creation/execution now; hard T03/T04/T06/T07 inputs plus separate scoped assignment, exact resources/preflight/cleanup/ownership/exclusive slot, verification, and independent review remain gates |
+| Dependencies | Approved T03 config inventory, approved T04 indicators/implementation outputs, completed T06 verification matrix, and migration-strategy input for T07; exact isolated/disposable/private staging resources named in a later scoped assignment; orchestrator-granted exclusive slot and independent review; feeds T08 |
 
 ## 1. Problem
 
@@ -29,12 +29,13 @@ A rehearsal plus provenance package is the strongest non-production evidence tha
 
 ## 4. Implementation scope (post-gate)
 
-Documentation plus staging-environment operation only. Application code changes only if the rehearsal exposes a defect — then separately scoped with their own review. Until M6-OD-07 lands: provenance documentation only.
+Documentation plus staging-environment operation only. Application code changes only if the rehearsal exposes a defect — then separately scoped with their own review. M6-OD-07 (2026-12-20) approves the Full isolated rehearsal/D-07.1 resource class for a future exclusive rehearsal slot only; no resource creation or execution is authorized now. The later scoped assignment must name exact isolated/disposable/private resources, preflight and cleanup, ownership, and the exclusive slot, after the mandatory T03/T04/T06/T07 inputs are satisfied.
 
 ## 5. Dependencies
 
-- M6-OD-07 (hard gate for environment execution) with an orchestrator-granted exclusive slot.
-- T03/T04/T06 outputs; migration-strategy input for T07.
+- M6-OD-07 is approved for the Full isolated rehearsal/D-07.1 resource class, but staging remains gated on a later scoped assignment with an orchestrator-granted exclusive slot.
+- Hard predecessors remain mandatory before staging execution or `READY`: approved T03 config inventory, approved T04 indicators/implementation outputs, completed T06 verification matrix, and migration-strategy input for T07.
+- The later scoped assignment must name exact isolated/disposable/private resources, preflight and cleanup, ownership, and the exclusive slot; independent review remains required.
 
 ## 6. Acceptance criteria (for the future execution scope)
 
@@ -58,11 +59,11 @@ Rehearsal report and provenance record under `docs/reviews/` when assigned; no r
 
 ## 10. Explicit exclusions
 
-No production access or deployment; no shared environments; no real money; no environment execution before M6-OD-07; no CI workflow edits as part of this task.
+No resource creation or staging execution now; no production access or deployment; no shared environments; no real money, live payment provider, or real email; no protected-data import; no second worker family; no implicit down migration; no CI workflow edits; no environment execution before the mandatory T03/T04/T06/T07 inputs, scoped assignment, and exclusive slot; no Worker Phase 2 or committed-COD work.
 
 ## 11. Authorization and gate
 
-`PLANNED`. The owner approved the task as structure (M6-OD-02/03, 2026-12-16) but retained the individual gate: no staging environment execution until M6-OD-07 is recorded. If staging authorization is later declined, the task is recorded BLOCKED with the precise blocker. No environment work has started.
+`PLANNED`. The owner approved the task as structure (M6-OD-02/03, 2026-12-16) and approved **M6-OD-07 on 2026-12-20 for the Full isolated rehearsal / D-07.1 resource class only**, comprising separate disposable staging PostgreSQL/Redis/secrets, Mailpit, sandbox payment provider only, fresh migration rehearsal, exact-HEAD provenance, full smoke checks, worker-inclusive matched-generation rollback, exact-identity cleanup, and rehearsal evidence. The resource class is authorized for a future exclusive rehearsal slot only; no resource creation or execution is authorized now. The later scoped assignment must name exact isolated/disposable/private resources, preflight and cleanup, ownership, and the exclusive slot. Hard predecessors remain mandatory before staging execution or `READY`: approved T03 config inventory, approved T04 indicators/implementation outputs, completed T06 verification matrix, and migration-strategy input for T07. T05 execution also requires a separate scoped implementation assignment, an exclusive slot, and independent review. Staging remains distinct from M6-OD-09 production cutover. No environment work has started.
 
 ## 12. Related documents
 
@@ -74,3 +75,4 @@ No production access or deployment; no shared environments; no real money; no en
 |---|---|---|
 | 2026-12-16 | Proposed `PLANNED` | Owner-approved planning pass |
 | 2026-12-16 | Registered **`PLANNED`** | Approved as structure (M6-OD-02/03); execution gated on M6-OD-07; no environment work started |
+| 2026-12-20 | Remains **`PLANNED`** — staging authorization approved | M6-OD-07 approved Full isolated rehearsal/D-07.1 for separate disposable staging PostgreSQL/Redis/secrets, Mailpit, sandbox payment provider only, fresh migration rehearsal, exact-HEAD provenance, full smoke checks, worker-inclusive matched-generation rollback, exact-identity cleanup, and rehearsal evidence; authorized for a future exclusive rehearsal slot only with no resource creation/execution now; mandatory T03/T04/T06/T07 inputs, scoped assignment, exclusive slot, and independent review remain gates; staging remains distinct from production cutover |
