@@ -3,13 +3,14 @@
 | Field | Value |
 |---|---|
 | Decision ID | **M6-OD-12** |
-| Status | **AWAITING OWNER** — decision preparation only; nothing here is approved, closed, or implemented |
-| Related task | [M1-T03](../tasks/M1-T03.md) — Define error response and HTTP status contracts / OpenAPI expansion (`PLANNED`) |
+| Status | **APPROVED — CLOSE BY REFERENCE (owner, 2026-12-20)**: Option A / D-12.1 selected. It authorizes **orchestrator/owner documentation/status synchronization only** — M1-T03 closed by reference to the integrated, independently accepted T01 evidence. No implementation, routes, schemas, tests, migration, or environment execution is authorized |
+| Owner disposition | Recorded 2026-12-20: **"Close by reference (Recommended)" / Option A (D-12.1) APPROVED**. D-12.2 (standalone prioritization) and D-12.3 (leave open) remain **unselected alternatives**. The closure creates **no implementation, routes, schemas, tests, migration, environment execution, M6-OPS completion, production-readiness, or production-cutover authority**, and does **not satisfy M6-OD-08/09/10/11** |
+| Related task | [M1-T03](../tasks/M1-T03.md) — Define error response and HTTP status contracts / OpenAPI expansion (`PLANNED`; closure by reference authorized, status synchronization is an orchestrator/owner action) |
 | Related completed task | [M6-OPS-T01](../tasks/M6-OPS-T01.md) — Global API contract and OpenAPI completion (integrated and independently accepted) |
 | Baseline | Branch `rust-m4-auth`, HEAD `1887aa4c47bae1c31bd673167ceba26d8bf37115`; remote ref `refs/heads/rust-m4-auth` matched |
 | Evidence anchor | T01 integration commit `8540b5ddca7054eb3968d2197871821687489a38` — `feat(api): complete global OpenAPI contract` |
 
-> This package presents closure options and a recommendation. It grants no implementation scope, no behavior change, and no environment access. Any status change is an orchestrator/owner action. M1-T03 does not close automatically from the evidence.
+> This package presented closure options and a recommendation; the owner has now selected **"Close by reference (Recommended)" / Option A (D-12.1)** on **2026-12-20** — recorded in §10. The selection authorizes **orchestrator/owner documentation/status synchronization only**: M1-T03 is closed by reference to the integrated, independently accepted T01 evidence. It grants no implementation scope, no behavior change, and no environment access, creates no routes/schemas/tests/migration, implies no M6-OPS completion or production-readiness/cutover authority, and does not satisfy M6-OD-08/09/10/11. The options and recommendation below are preserved as request-time history.
 
 ## 1. Problem statement
 
@@ -107,6 +108,18 @@ This option accepts the T01 evidence as the M1-T03 deliverable and avoids duplic
 - **M6-OPS-T02:** supervisor lifecycle decisions remain separately gated and are not implied by T01 evidence.
 - **M6-OPS-T08:** T01 supplies one contract-completeness input, but T08 still needs its own readiness gate and all other required inputs.
 
-## 10. Current decision state
+## 10. Recorded owner disposition (2026-12-20)
 
-**AWAITING OWNER.** This is a decision-preparation package only. No option is selected, M1-T03 remains `PLANNED`, no implementation is authorized, and no closure is recorded.
+**Owner selection (2026-12-20): "Close by reference (Recommended)" — Option A / D-12.1 — APPROVED.** Recorded exactly:
+
+1. **What was selected:** the owner chose **Close by reference (Recommended)** — closing M1-T03 **by reference to the integrated, independently accepted T01 implementation and its closure evidence**, without reimplementing OpenAPI or inventing new endpoints.
+2. **What it authorizes:** **orchestrator/owner documentation/status synchronization only.** The orchestrator/owner records M1-T03's disposition using the existing T01 artifacts — the implementation commit `8540b5d`, the preparation report, the independent **ACCEPT** review, and the closure evidence note — and states that the **82-route / 103-operation** scope is satisfied by reference, per §8 criterion 2. M1-T03's task document and related milestone/index/status records are updated **only by the orchestrator/owner** with evidence links and the no-duplicate rationale; registry counts, if changed, are recomputed from actual rows.
+3. **What it does not authorize or create:** **no implementation, no routes, no schemas, no tests, no migration, and no environment execution**; **no M6-OPS completion claim** (M6-OPS remains 2/8 with T02–T05 planned/gated and T07/T08 blocked); **no production-readiness or production-cutover authority**; and it **does not satisfy M6-OD-08 (UD-06), M6-OD-09 (cutover boundary), M6-OD-10 (committed-COD), or M6-OD-11 (Worker Phase 2)** — each remains an independent decision.
+4. **Unselected alternatives:** **D-12.2 (prioritize M1-T03 as a separate standalone implementation task)** and **D-12.3 (leave M1-T03 `PLANNED`/open)** remain recorded as **unselected**.
+5. **M1-T03 itself was not edited by this record.** Its task document, the register, and all roadmap/status files remain outside this package; the closure-by-reference disposition recorded here is what the orchestrator/owner synchronizes from.
+
+**T01 evidence relied on (as recorded in §3, unchanged):** the **79/99 preparation baseline** (four named additions closing the gap: R16 `PATCH`+`DELETE /api/v1/me/addresses/{id}`, R35 `POST /api/v1/orders/{id}/reorder`, R18 `PATCH /api/v1/owner/staff/{userId}`); final **82 paths / 103 operations / parity 103/103**; operational **error-envelope exceptions** (health/live, openapi.json, metrics success-only; health/ready 200/503) deliberately excluded by P05; **auth/permission marking** via `x-pizzora-auth`/`x-pizzora-permission`; the **W-C HYBRID WebSocket contract** under M6-OD-13; parity tests **M6OPS-T01-P01..P08, 8 passed / 0 failed**; hermetic workspace **168 passed / 0 failed / 135 ignored** at `8540b5d` with **the 135 ignored tests not passing and not executed**; independent review **ACCEPT**; and the [M1-T03 closure evidence note](../../reviews/M6_OPS_T01_M1_T03_CLOSURE_EVIDENCE.md). **No new behavior is inferred and no ignored test is claimed passing.**
+
+## 11. Current decision state
+
+**APPROVED — CLOSE BY REFERENCE (owner, 2026-12-20): Option A / D-12.1 selected.** M1-T03 is **closed by reference to the integrated, independently accepted T01 evidence**, with the disposition authorizing **orchestrator/owner documentation/status synchronization only**. **No implementation, routes, schemas, tests, migration, or environment execution is created or authorized; no M6-OPS completion, production-readiness, or production-cutover authority is granted; and M6-OD-08/09/10/11 remain unsatisfied.** D-12.2 and D-12.3 remain recorded as unselected alternatives, and M1-T03's own status synchronization is an orchestrator/owner action performed in the roadmap documents, not by this package.

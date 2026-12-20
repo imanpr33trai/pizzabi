@@ -106,6 +106,13 @@ No production deployment or cutover execution, production or production-clone da
 - Hard predecessors remain mandatory before staging execution or T05 `READY`: approved T03 config inventory, approved T04 indicators/implementation outputs, completed T06 matrix, and migration-strategy input for T07. T05 execution also requires a separate scoped assignment, exclusive slot, and independent review.
 - Staging remains distinct from M6-OD-09 production cutover. No production/shared environment, real money/live payment provider/real email, protected-data import, second worker family, implicit down migration, CI change, Worker Phase 2, or committed-COD work is authorized.
 
+## M6-OD-12 M1-T03 closure synchronization (2026-12-20)
+
+- M6-OPS milestone and task counts remain unchanged at **2/8 completed; 0 ready; 4 planned; 2 blocked; 0 cancelled**. M1-T03's closure does not add or remove any M6-OPS task record.
+- The owner approved **M6-OD-12 — Close by reference (Recommended)**: [M1-T03](../tasks/M1-T03.md) transitioned from `PLANNED` to `COMPLETED` by reference to accepted, integrated M6-OPS-T01 evidence at `8540b5d`.
+- Evidence: [T01 implementation report](../../reviews/M6_OPS_T01_IMPLEMENTATION_REPORT.md), [T01 independent review **ACCEPT**](../../reviews/M6_OPS_T01_IMPLEMENTATION_INDEPENDENT_REVIEW.md), [M1-T03 closure evidence](../../reviews/M6_OPS_T01_M1_T03_CLOSURE_EVIDENCE.md), [W-C WebSocket contract](../../M6_OPS_T01_WEBSOCKET_CONTRACT.md), and the [M6-OD-12 package](../decisions/M6-OD-12_M1_T03_CLOSURE_OPTIONS.md). Operational error-envelope exceptions and the **135 ignored tests** at `8540b5d` (not executed/not passing) remain limitations.
+- This is documentation/status only. No new implementation, route, DTO, schema, test, migration, or environment execution is authorized, and M6-OD-12 no longer remains a pending M1-T03 gate. T02–T05 remain `PLANNED` behind their recorded gates, and T07/T08 remain `BLOCKED`.
+
 ## Authorization boundary
 
 Nothing in this milestone authorizes production access, deployment, cutover, shared-environment operations, or real-money activity. A future cutover, if any, requires the M6-OD-09 boundary decision and its own separately authorized milestone. Recommendations and approved structure do not substitute for per-task authorization.
