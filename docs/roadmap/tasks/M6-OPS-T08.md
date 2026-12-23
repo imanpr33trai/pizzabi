@@ -7,8 +7,8 @@
 | Status | **BLOCKED** — on M6-OD-09 |
 | Priority | HIGH |
 | Complexity | **M** |
-| Authorization / gate | Structure approved (M6-OD-02/03); **blocked on M6-OD-09** cutover authorization boundary |
-| Dependencies | T01–T07 complete **or** their limitations explicitly owner-accepted; M6-OD-09 |
+| Authorization / gate | Structure approved (M6-OD-02/03); **M6-OD-09 APPROVED 2026-12-22 ("Define boundary now")** defines the future cutover boundary (fresh Rust-owned production DB ENV-12/D9-04, fresh empty schema via the sole migrator, no protected-data import without a separate authorized plan, future owner-approved DNS/traffic switch with rollback path, owner-approved rollback plan and maintenance/freeze window); **remains `BLOCKED`** — the boundary is one defined input and T08 still requires the full input set plus separate future cutover authorization/go-no-go |
+| Dependencies | T01–T07 complete **or** their limitations explicitly owner-accepted; M6-OD-09 boundary defined (2026-12-22) as one input; T05 staging rehearsal when executed; T07 UD-06 owner/DBA returns; separate future cutover authorization/go-no-go |
 
 ## 1. Problem
 
@@ -31,8 +31,8 @@ Documentation/assembly only.
 
 ## 5. Dependencies
 
-- M6-OD-09 (cutover authorization boundary) — the gate cannot be finalized without it.
-- T01–T07 (or explicitly accepted limitations). If any input is BLOCKED and its limitation is not accepted, the gate is recorded **NO-GO (incomplete inputs)** rather than improvised.
+- M6-OD-09 is **APPROVED (2026-12-22) for "Define boundary now"**: the future cutover boundary is defined (fresh Rust-owned production DB ENV-12/D9-04 subject to separate provisioning authorization; fresh empty schema via the sole migrator; no protected-data import without a separate authorized plan; future explicit owner-approved DNS/traffic switch with rollback path; owner-approved rollback plan and explicit maintenance/freeze window) and is one defined input for this gate; the gate cannot be finalized without the full input set.
+- T01–T07 (or explicitly accepted limitations), the T05 staging rehearsal when executed, and the T07 UD-06 owner/DBA returns. If any input is BLOCKED and its limitation is not accepted, the gate is recorded **NO-GO (incomplete inputs)** rather than improvised. Separate future cutover authorization/go-no-go remains required.
 
 ## 6. Acceptance criteria
 
@@ -60,7 +60,7 @@ No production deployment, cutover execution, data migration, DNS/traffic change,
 
 ## 11. Authorization and gate
 
-**BLOCKED** on M6-OD-09 (cutover authorization boundary). The owner approved the task as structure (M6-OD-02/03, 2026-12-16); the gate itself remains open.
+**BLOCKED** on M6-OD-09 completion inputs. The owner approved the task as structure (M6-OD-02/03, 2026-12-16) and, on 2026-12-22, approved **M6-OD-09 "Define boundary now"**: the future cutover boundary is defined (fresh Rust-owned production DB ENV-12/D9-04 subject to separate provisioning authorization; fresh empty schema via the sole migrator with no protected-data import without a separate authorized plan; future explicit owner-approved DNS/traffic switch with rollback path; owner-approved rollback plan plus explicit maintenance/freeze window) and is now one defined input. **T08 remains `BLOCKED`**: it still requires the full input set — T01–T07 outputs/evidence, the T05 staging rehearsal when executed, the T07 UD-06 owner/DBA returns, and separate future cutover authorization/go-no-go. The M6-OD-09 decision authorizes no production execution, provisioning, DNS/traffic action, data migration, rollback action, freeze window, production readiness, or deployment now; the gate itself remains open.
 
 ## 12. Related documents
 
@@ -72,3 +72,4 @@ No production deployment, cutover execution, data migration, DNS/traffic change,
 |---|---|---|
 | 2026-12-16 | Proposed `PLANNED` (BLOCKED classification) | Owner-approved planning pass |
 | 2026-12-16 | Registered **`BLOCKED`** | Approved as structure (M6-OD-02/03); remains blocked on M6-OD-09 cutover authorization boundary |
+| 2026-12-22 | Remains **`BLOCKED`** — cutover boundary defined as one input | M6-OD-09 APPROVED for "Define boundary now": future cutover boundary defined (fresh Rust-owned production DB ENV-12/D9-04 subject to separate provisioning authorization; fresh empty schema via the sole migrator; no protected-data import without a separate authorized plan; future explicit owner-approved DNS/traffic switch with rollback path; owner-approved rollback plan and explicit maintenance/freeze window); T08 still requires the full input set (T01–T07 outputs/evidence, T05 staging rehearsal when executed, T07 UD-06 owner/DBA returns, separate future cutover authorization/go-no-go); no production execution, provisioning, DNS/traffic action, data migration, rollback action, freeze window, production readiness, or deployment authorized now |
